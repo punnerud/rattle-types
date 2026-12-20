@@ -1,0 +1,1273 @@
+{
+ "files": {
+  "samples/crc32.py": {
+   "crc32": {
+    "assumes": [
+     "trusted builtin range"
+    ],
+    "body": "37639a552c393488c7922a15c714d40717142ccfadcb4d5531fdadfa8daa3b33",
+    "calls": [],
+    "interface": "00eec07a94de337af5a5d181700f66e2cc7a375760e452e06e2b640c8fc50068",
+    "kind": "core",
+    "obligations": [
+     {
+      "assumes": [
+       [
+        "declared",
+        "crc: int, as declared"
+       ],
+       [
+        "declared",
+        "data: bytes, as declared"
+       ]
+      ],
+      "attempts": [
+       [
+        "search",
+        120,
+        true
+       ],
+       [
+        "constants",
+        6400,
+        true
+       ]
+      ],
+      "kind": "shift",
+      "proof": "54c2768d9d05d00f5a606a837a526d74c00e93067d4ee15441304494692d2500",
+      "result": "proved"
+     },
+     {
+      "assumes": [
+       [
+        "declared",
+        "crc: int, as declared"
+       ],
+       [
+        "declared",
+        "data: bytes, as declared"
+       ]
+      ],
+      "attempts": [
+       [
+        "search",
+        69,
+        true
+       ],
+       [
+        "constants",
+        6400,
+        true
+       ]
+      ],
+      "kind": "shift",
+      "proof": "54c2768d9d05d00f5a606a837a526d74c00e93067d4ee15441304494692d2500",
+      "result": "proved"
+     }
+    ],
+    "result": "proved",
+    "subtree": "7e10116552ded13bcdd66331e074d3a6750f6faedbf8fada21c7d794d3c697a4"
+   }
+  },
+  "samples/ean13.py": {
+   "check_digit": {
+    "assumes": [
+     "trusted builtin ValueError",
+     "trusted builtin len",
+     "trusted builtin range"
+    ],
+    "body": "e89a0d9915edd4c9ad23e3be1dcc04bc59a06f932738317e8e30d3b99ad75102",
+    "calls": [],
+    "interface": "ef132864e9fa4139681772c8d2efdc6c9c054af75c985c7189939093fbb31899",
+    "kind": "core",
+    "obligations": [
+     {
+      "assumes": [
+       [
+        "declared",
+        "digits: list, as declared"
+       ],
+       [
+        "operators",
+        "operators, attribute reads, tests and iteration on values of unknown type change nothing that is used here"
+       ]
+      ],
+      "attempts": [
+       [
+        "search",
+        3760,
+        true
+       ],
+       [
+        "omega",
+        4031,
+        true
+       ]
+      ],
+      "kind": "index",
+      "proof": "3c6c8e8676f8a86a0de0c85dc5d08a9c04b29c368d723eef5b12740237c082f3",
+      "result": "proved"
+     },
+     {
+      "assumes": [],
+      "attempts": [
+       [
+        "search",
+        256,
+        true
+       ],
+       [
+        "constants",
+        7883,
+        true
+       ]
+      ],
+      "kind": "divisor",
+      "proof": "3ec837c293ae0e29eb43bc95aba414400e6aa8b5e300054596d4868f9a8673b4",
+      "result": "proved"
+     },
+     {
+      "assumes": [
+       [
+        "guess",
+        "total: a number"
+       ]
+      ],
+      "attempts": [
+       [
+        "search",
+        221,
+        true
+       ],
+       [
+        "constants",
+        1677,
+        true
+       ]
+      ],
+      "kind": "divisor",
+      "proof": "a3d0d0212105c0421a0ad2e8adbab41f74d2c17f760cf95013112fea68fd356f",
+      "result": "proved"
+     }
+    ],
+    "result": "proved",
+    "subtree": "0543a571e4d2f334df842d7896cb61b32355766dfeaf1803b9e5e495633cc8f4"
+   },
+   "valid": {
+    "assumes": [
+     "trusted builtin len"
+    ],
+    "body": "fdd9a56d1e6afeef740564a2d91e271d96c89a22ac833bd4e0d30486016ed3d1",
+    "calls": [
+     "check_digit"
+    ],
+    "interface": "fac19d0a8a91fefd67452b9ba7de0a6d6256307d67c529a6c0d173bcd9e2d8a8",
+    "kind": "core",
+    "obligations": [
+     {
+      "assumes": [],
+      "attempts": [
+       [
+        "search",
+        350,
+        false
+       ]
+      ],
+      "kind": "index",
+      "proof": null,
+      "reason": "a length that an unknown call may change",
+      "result": "unknown"
+     }
+    ],
+    "result": "not proved",
+    "subtree": "1006e40b8e70373ebcfa363abf9f86f66a646d5419f1591d3e40f9b5618fd146"
+   }
+  },
+  "samples/lists.py": {
+   "first_nonempty": {
+    "assumes": [],
+    "body": "d91d8f5ff2f3ba5ff428420aeea5ee0f8dc53dbc54d6b63ae89ff0e795977e22",
+    "calls": [],
+    "interface": "a053b9c4ff5920f5d4624c5b815e842cab6ed933cd3230cbd3b2041581719ddf",
+    "kind": "core",
+    "obligations": [],
+    "result": "no obligations",
+    "subtree": "4f1248ac35930f8dd99478cd1bb073631b2ee63f3a5f0127501993fb79991dc1"
+   },
+   "histogram": {
+    "assumes": [],
+    "body": "6278fbcd7745a5aaf283d9044635b6f34d473c1575d941095fb143c40208207e",
+    "calls": [],
+    "interface": "6fb7e6fe516bc668f5ea06640d41089d59dd97dede5a74112760c7b2d03845a7",
+    "kind": "core",
+    "obligations": [
+     {
+      "assumes": [],
+      "attempts": [
+       [
+        "search",
+        7369,
+        false
+       ]
+      ],
+      "example": "data = b'\\x80\\x00', buckets = -1",
+      "kind": "index",
+      "proof": null,
+      "result": "refuted"
+     },
+     {
+      "assumes": [
+       [
+        "declared",
+        "buckets: int, as declared"
+       ],
+       [
+        "declared",
+        "data: bytes, as declared"
+       ]
+      ],
+      "attempts": [
+       [
+        "search",
+        1258,
+        true
+       ],
+       [
+        "omega",
+        13478,
+        true
+       ]
+      ],
+      "example": "data = b'\\x7f\\x00\\x7f', buckets = 0",
+      "kind": "divisor",
+      "proof": null,
+      "result": "refuted"
+     }
+    ],
+    "result": "not proved",
+    "subtree": "3b60aa8d02fe0d463bb424d4caabb38354d854bae584c6c6747ffcd12f023ba7"
+   },
+   "insertion_sort": {
+    "assumes": [
+     "trusted builtin len",
+     "trusted builtin range"
+    ],
+    "body": "bddce68edc59ade9fb83aae22dfca1961e0b9248baa2c9414d271b034d7b38db",
+    "calls": [],
+    "interface": "6791f79fda320a20e6c942c9e43ea06c467d789dc0c3eab841c8129917031c78",
+    "kind": "core",
+    "obligations": [
+     {
+      "assumes": [
+       [
+        "declared",
+        "xs: list, as declared"
+       ],
+       [
+        "operators",
+        "operators, attribute reads, tests and iteration on values of unknown type change nothing that is used here"
+       ]
+      ],
+      "attempts": [
+       [
+        "search",
+        5503,
+        true
+       ],
+       [
+        "omega",
+        3661,
+        true
+       ]
+      ],
+      "kind": "index",
+      "proof": "b98d563e7677ab77eea4875850a1168279c633cef7107e29d4b9f0b8638f8cad",
+      "result": "proved"
+     },
+     {
+      "assumes": [
+       [
+        "declared",
+        "xs: list, as declared"
+       ],
+       [
+        "operators",
+        "operators, attribute reads, tests and iteration on values of unknown type change nothing that is used here"
+       ]
+      ],
+      "attempts": [
+       [
+        "search",
+        34814,
+        true
+       ],
+       [
+        "omega",
+        32024,
+        true
+       ]
+      ],
+      "kind": "index",
+      "proof": "ffbf0b0d9a94353cf0160e8400eefccff2400f4a40fae412f035426f51dedca2",
+      "result": "proved"
+     },
+     {
+      "assumes": [
+       [
+        "declared",
+        "xs: list, as declared"
+       ],
+       [
+        "operators",
+        "operators, attribute reads, tests and iteration on values of unknown type change nothing that is used here"
+       ]
+      ],
+      "attempts": [
+       [
+        "search",
+        17452,
+        true
+       ],
+       [
+        "omega",
+        34172,
+        true
+       ]
+      ],
+      "kind": "index",
+      "proof": "5e8f57837a69ed1c6d6076b264cdca3f204e73f36c740899ec970971f6ee3961",
+      "result": "proved"
+     },
+     {
+      "assumes": [
+       [
+        "declared",
+        "xs: list, as declared"
+       ],
+       [
+        "operators",
+        "operators, attribute reads, tests and iteration on values of unknown type change nothing that is used here"
+       ]
+      ],
+      "attempts": [
+       [
+        "search",
+        8507,
+        true
+       ],
+       [
+        "omega",
+        31757,
+        true
+       ]
+      ],
+      "kind": "index",
+      "proof": "6dcb17da703ccc3eb180c6d493ddc828414f6e48ac218c11ecb6b7f9d84fe44e",
+      "result": "proved"
+     },
+     {
+      "assumes": [
+       [
+        "declared",
+        "xs: list, as declared"
+       ],
+       [
+        "operators",
+        "operators, attribute reads, tests and iteration on values of unknown type change nothing that is used here"
+       ]
+      ],
+      "attempts": [
+       [
+        "search",
+        10836,
+        true
+       ],
+       [
+        "omega",
+        34172,
+        true
+       ]
+      ],
+      "kind": "index",
+      "proof": "5e8f57837a69ed1c6d6076b264cdca3f204e73f36c740899ec970971f6ee3961",
+      "result": "proved"
+     }
+    ],
+    "result": "proved",
+    "subtree": "1847897f27fef8ade31dd13f6a8367ddeaeb945c59b8ac241aee87c9e57e101c"
+   },
+   "median_of_three": {
+    "assumes": [],
+    "body": "7a2dd17e23d936ff7604e84b24f721ebb08ceffa755dfcd2a7a6d420479f737b",
+    "calls": [],
+    "interface": "326e776a3d3002adafe4964f97f9a1f463f6237a61dddb02e5a74b707097e26f",
+    "kind": "core",
+    "obligations": [],
+    "result": "no obligations",
+    "subtree": "bb6cce6bb2eb37684728a9ecb9002a4c6748a13242430d5b683a394576ea1219"
+   },
+   "sieve": {
+    "assumes": [
+     "trusted builtin range",
+     "trusted call out.append"
+    ],
+    "body": "24fa2a0adf6fc7f9da78da59cdc425a5c0256124d7967ba0ae166ae72ed7a92b",
+    "calls": [],
+    "interface": "27fb92c383091eda9a9b4851de9c6f31948443bd8e1a04f8fa71004495369639",
+    "kind": "core",
+    "obligations": [
+     {
+      "assumes": [
+       [
+        "declared",
+        "n: int, as declared"
+       ]
+      ],
+      "attempts": [
+       [
+        "search",
+        9676,
+        true
+       ],
+       [
+        "omega",
+        25406,
+        true
+       ]
+      ],
+      "kind": "index",
+      "proof": "ea680d5e228575b5b32fdea9e74e2c90f1d50fa4bd870a5e8087c2a0e028f6d0",
+      "result": "proved"
+     },
+     {
+      "assumes": [],
+      "attempts": [
+       [
+        "search",
+        896,
+        false
+       ]
+      ],
+      "kind": "index",
+      "proof": null,
+      "reason": "nothing is known of an argument or its length, and the condition could not be moved",
+      "result": "unknown"
+     }
+    ],
+    "result": "not proved",
+    "subtree": "c3779cd97b3ee4a399d987c72ca7962e4773366d79b01c7f01c1c2fe169b19bc"
+   }
+  },
+  "samples/numbers.py": {
+   "gcd": {
+    "assumes": [
+     "trusted builtin abs"
+    ],
+    "body": "b00beb153c75557365619de1e6d6d4d516afe5679aa1046851fdbd393e62b981",
+    "calls": [],
+    "interface": "f653e63bc8b5238947367bd652f35fb3c4fbdc9074ff36e17ee1bcd79c499659",
+    "kind": "core",
+    "obligations": [
+     {
+      "assumes": [
+       [
+        "declared",
+        "a: int, as declared"
+       ],
+       [
+        "declared",
+        "b: int, as declared"
+       ]
+      ],
+      "attempts": [
+       [
+        "search",
+        177,
+        true
+       ],
+       [
+        "omega",
+        8187,
+        true
+       ]
+      ],
+      "kind": "divisor",
+      "proof": "03dbd2bd3d9264922f4846cbfae2036ef77cfee8c29a71520490e903f363d27b",
+      "result": "proved"
+     }
+    ],
+    "result": "proved",
+    "subtree": "54dc78163bc52e1a7a89b458466ab341678ff36bf01cbe0c1740a3e86317425f"
+   },
+   "isqrt": {
+    "assumes": [
+     "trusted builtin ValueError"
+    ],
+    "body": "654f8be647bff05b2a45c61ed61218eb6d6c979844a6c99f8f95f8c39e2fad8a",
+    "calls": [],
+    "interface": "794279488eaee379351f1c273a325ce56b89f041c8a145b10364d13cbcf8d016",
+    "kind": "core",
+    "obligations": [
+     {
+      "assumes": [
+       [
+        "declared",
+        "n: int, as declared"
+       ]
+      ],
+      "attempts": [
+       [
+        "search",
+        238,
+        true
+       ],
+       [
+        "constants",
+        7607,
+        true
+       ]
+      ],
+      "kind": "divisor",
+      "proof": "3ec837c293ae0e29eb43bc95aba414400e6aa8b5e300054596d4868f9a8673b4",
+      "result": "proved"
+     },
+     {
+      "assumes": [],
+      "attempts": [
+       [
+        "search",
+        682,
+        false
+       ]
+      ],
+      "kind": "divisor",
+      "proof": null,
+      "reason": "a number or length that a loop changes",
+      "result": "unknown"
+     }
+    ],
+    "result": "not proved",
+    "subtree": "7562c126babc9d4e0da2fa58fbce272c07920bd33fbbbf69ef7c30a4dd8a9d57"
+   },
+   "mod_pow": {
+    "assumes": [
+     "trusted builtin ValueError"
+    ],
+    "body": "06d996adea1bb926ffc50a69969456d11782e94bf73beea69cfbf74098488b50",
+    "calls": [],
+    "interface": "a2158cc37c314e25659bdbab0c8e144bc724746aaee042a39fab61b13c9ad935",
+    "kind": "core",
+    "obligations": [
+     {
+      "assumes": [
+       [
+        "declared",
+        "mod: int, as declared"
+       ]
+      ],
+      "attempts": [
+       [
+        "search",
+        211,
+        true
+       ],
+       [
+        "omega",
+        2616,
+        true
+       ]
+      ],
+      "example": "base = 1, exp = 3, mod = 0",
+      "kind": "divisor",
+      "proof": null,
+      "result": "refuted"
+     },
+     {
+      "assumes": [
+       [
+        "declared",
+        "base: int, as declared"
+       ],
+       [
+        "declared",
+        "mod: int, as declared"
+       ]
+      ],
+      "attempts": [
+       [
+        "search",
+        115,
+        true
+       ],
+       [
+        "omega",
+        3477,
+        true
+       ]
+      ],
+      "kind": "divisor",
+      "proof": "03dbd2bd3d9264922f4846cbfae2036ef77cfee8c29a71520490e903f363d27b",
+      "result": "proved"
+     },
+     {
+      "assumes": [
+       [
+        "declared",
+        "base: int, as declared"
+       ],
+       [
+        "declared",
+        "mod: int, as declared"
+       ]
+      ],
+      "attempts": [
+       [
+        "search",
+        80,
+        true
+       ],
+       [
+        "omega",
+        3477,
+        true
+       ]
+      ],
+      "kind": "divisor",
+      "proof": "03dbd2bd3d9264922f4846cbfae2036ef77cfee8c29a71520490e903f363d27b",
+      "result": "proved"
+     },
+     {
+      "assumes": [
+       [
+        "declared",
+        "base: int, as declared"
+       ],
+       [
+        "declared",
+        "mod: int, as declared"
+       ]
+      ],
+      "attempts": [
+       [
+        "search",
+        149,
+        true
+       ],
+       [
+        "omega",
+        3477,
+        true
+       ]
+      ],
+      "kind": "divisor",
+      "proof": "03dbd2bd3d9264922f4846cbfae2036ef77cfee8c29a71520490e903f363d27b",
+      "result": "proved"
+     },
+     {
+      "assumes": [
+       [
+        "declared",
+        "exp: int, as declared"
+       ]
+      ],
+      "attempts": [
+       [
+        "search",
+        91,
+        true
+       ],
+       [
+        "constants",
+        5497,
+        true
+       ]
+      ],
+      "kind": "shift",
+      "proof": "54c2768d9d05d00f5a606a837a526d74c00e93067d4ee15441304494692d2500",
+      "result": "proved"
+     }
+    ],
+    "result": "not proved",
+    "subtree": "bb2435cf4fdd03d5fcd0c273155ca7dc116137e445fd2abb458453967338f08d"
+   },
+   "round_half_even": {
+    "assumes": [
+     "trusted builtin abs"
+    ],
+    "body": "90fd215ad8f9e33e1dc8342b31236fc59185ecbb27c7f7180c89e073844c2a62",
+    "calls": [],
+    "interface": "6b77337b1ab646b6d6c6df2d1cf07025a9d7befc9f075f51a6493a4409f181f5",
+    "kind": "core",
+    "obligations": [
+     {
+      "assumes": [
+       [
+        "declared",
+        "a: int, as declared"
+       ],
+       [
+        "declared",
+        "b: int, as declared"
+       ]
+      ],
+      "attempts": [
+       [
+        "search",
+        538,
+        true
+       ],
+       [
+        "omega",
+        8553,
+        true
+       ]
+      ],
+      "example": "a = 2, b = 0",
+      "kind": "divisor",
+      "proof": null,
+      "result": "refuted"
+     },
+     {
+      "assumes": [
+       [
+        "declared",
+        "a: int, as declared"
+       ],
+       [
+        "declared",
+        "b: int, as declared"
+       ]
+      ],
+      "attempts": [
+       [
+        "search",
+        693,
+        true
+       ],
+       [
+        "constants",
+        1669,
+        true
+       ]
+      ],
+      "kind": "divisor",
+      "proof": "3ec837c293ae0e29eb43bc95aba414400e6aa8b5e300054596d4868f9a8673b4",
+      "result": "proved"
+     }
+    ],
+    "result": "not proved",
+    "subtree": "e1daad6ab91a18decba5973409ec735445566d972ad42c9c9aacb78c7c751e12"
+   }
+  },
+  "samples/rle.py": {
+   "pack": {
+    "assumes": [
+     "trusted builtin bytes",
+     "trusted builtin len"
+    ],
+    "body": "0510ae0f3e027131aa9cf8b9ce619a3f218d59500842d489b5d31eb2b3906315",
+    "calls": [],
+    "interface": "b58a96dc5d465cebafd0d2fcc2041620193a92bdedc0959d95f3a727c42ccbed",
+    "kind": "core",
+    "obligations": [
+     {
+      "assumes": [
+       [
+        "declared",
+        "data: bytes, as declared"
+       ]
+      ],
+      "attempts": [
+       [
+        "search",
+        14504,
+        true
+       ],
+       [
+        "omega",
+        43509,
+        true
+       ]
+      ],
+      "kind": "index",
+      "proof": "1dddd9f1a08605382842399dcf2bee9567406594853079a0c8d8a18e866bcb29",
+      "result": "proved"
+     },
+     {
+      "assumes": [
+       [
+        "declared",
+        "data: bytes, as declared"
+       ]
+      ],
+      "attempts": [
+       [
+        "search",
+        3648,
+        true
+       ],
+       [
+        "omega",
+        17989,
+        true
+       ]
+      ],
+      "kind": "index",
+      "proof": "ee0500dc785665fa540833e9525a11f569bd84bb8b6a6fa5ada297790a42330b",
+      "result": "proved"
+     },
+     {
+      "assumes": [
+       [
+        "declared",
+        "data: bytes, as declared"
+       ]
+      ],
+      "attempts": [
+       [
+        "search",
+        3219,
+        true
+       ],
+       [
+        "omega",
+        17989,
+        true
+       ]
+      ],
+      "kind": "index",
+      "proof": "ee0500dc785665fa540833e9525a11f569bd84bb8b6a6fa5ada297790a42330b",
+      "result": "proved"
+     }
+    ],
+    "result": "proved",
+    "subtree": "352e542fdb98bad5fddc995740eef7f6cffc408bdbcd86e8602e162cc74de2cd"
+   },
+   "unpack": {
+    "assumes": [
+     "trusted builtin ValueError",
+     "trusted builtin len",
+     "trusted builtin range"
+    ],
+    "body": "9b0d08825bbf8ec27351b9a2483457dc19589b21ecfee46c51c35b6e4d6ac164",
+    "calls": [],
+    "interface": "b3787230698cd99df9cf1fe6f9efae8a2be42ff8b24e098235183f20c28cb0b3",
+    "kind": "core",
+    "obligations": [
+     {
+      "assumes": [
+       [
+        "declared",
+        "data: bytes, as declared"
+       ]
+      ],
+      "attempts": [
+       [
+        "search",
+        222,
+        true
+       ],
+       [
+        "constants",
+        2556,
+        true
+       ]
+      ],
+      "kind": "divisor",
+      "proof": "3ec837c293ae0e29eb43bc95aba414400e6aa8b5e300054596d4868f9a8673b4",
+      "result": "proved"
+     },
+     {
+      "assumes": [
+       [
+        "declared",
+        "data: bytes, as declared"
+       ]
+      ],
+      "attempts": [
+       [
+        "search",
+        3456,
+        true
+       ],
+       [
+        "omega",
+        7584,
+        true
+       ]
+      ],
+      "kind": "index",
+      "proof": "0686ec95bf3f822aa550f9728417e7401c2468b07e7fec27b1dd3aef9821af8b",
+      "result": "proved"
+     }
+    ],
+    "result": "proved",
+    "subtree": "7d65004b77c96817e6ba27324cc9e4528b6b6b0de20bfde33bdd5ec2606f9e7d"
+   }
+  },
+  "samples/search.py": {
+   "find": {
+    "assumes": [
+     "trusted builtin len"
+    ],
+    "body": "64b9ba6df46a6b2b6c69eeca01aa76bddfeb9a053b0e4ea6713f9dfc25fc2bac",
+    "calls": [
+     "lower_bound"
+    ],
+    "interface": "fa88d231beea5197437d13f0c566e270e03b61de6ef93113eb5091a657df8c7a",
+    "kind": "core",
+    "obligations": [
+     {
+      "assumes": [],
+      "attempts": [
+       [
+        "search",
+        523,
+        false
+       ]
+      ],
+      "kind": "index",
+      "proof": null,
+      "reason": "a length that an unknown call may change",
+      "result": "unknown"
+     }
+    ],
+    "result": "not proved",
+    "subtree": "4a2dddf75db9fc996301ffc7ee6c880271b5f98ddf2afc6808581fe27b5ffbb2"
+   },
+   "lower_bound": {
+    "assumes": [
+     "trusted builtin len"
+    ],
+    "body": "b4c223fae5d415b7c0639d8c7d2c9a9fb93b9af5434ca770469be9b2fe8838e9",
+    "calls": [],
+    "interface": "5841fc2b215e23cc4427d899f3a1f093cbc8bce6a3262de0b91bdbcd9589ee4c",
+    "kind": "core",
+    "obligations": [
+     {
+      "assumes": [
+       [
+        "declared",
+        "xs: list, as declared"
+       ]
+      ],
+      "attempts": [
+       [
+        "search",
+        281,
+        true
+       ],
+       [
+        "constants",
+        1556,
+        true
+       ]
+      ],
+      "kind": "divisor",
+      "proof": "3ec837c293ae0e29eb43bc95aba414400e6aa8b5e300054596d4868f9a8673b4",
+      "result": "proved"
+     },
+     {
+      "assumes": [
+       [
+        "declared",
+        "xs: list, as declared"
+       ],
+       [
+        "operators",
+        "operators, attribute reads, tests and iteration on values of unknown type change nothing that is used here"
+       ]
+      ],
+      "attempts": [
+       [
+        "search",
+        36230,
+        true
+       ],
+       [
+        "omega",
+        51097,
+        true
+       ]
+      ],
+      "kind": "index",
+      "proof": "301a774a1497e70288a8d88cc73b5160e0d7451f2a7d7e54a4e5ae0dd426ac4a",
+      "result": "proved"
+     }
+    ],
+    "result": "proved",
+    "subtree": "f52d389d0b741cfd25c1767c1bdc7f4ceb16916f11e4d47b5c3f819ac1639d4a"
+   }
+  },
+  "samples/sums.py": {
+   "total": {
+    "assumes": [],
+    "body": "78748c55990b5845f7f108ea10eb1e1a88e608fb0a133b21fef675e670b6515d",
+    "calls": [],
+    "interface": "9f5dbeadaac017c33824deae046cc66112ef0cb5a0373e63ea0fdf9078728061",
+    "kind": "core",
+    "obligations": [],
+    "result": "no obligations",
+    "subtree": "470f6ec95230c53c9c3f8b283dcf96df4a16d4f7883daac9b7128ff0829eebb5"
+   }
+  },
+  "samples/varint.py": {
+   "decode": {
+    "assumes": [
+     "trusted builtin range"
+    ],
+    "body": "d17317c04bd935040d249f0018ab4bbff005eca7cecfb739b847aa41dba56906",
+    "calls": [
+     "size"
+    ],
+    "interface": "34c228b2be65a3326e64e1a3c676d44ac520528e32b2c08196d79059561e1da7",
+    "kind": "core",
+    "obligations": [
+     {
+      "assumes": [
+       [
+        "declared",
+        "data: bytes, as declared"
+       ],
+       [
+        "declared",
+        "pos: int, as declared"
+       ]
+      ],
+      "attempts": [
+       [
+        "search",
+        691,
+        true
+       ],
+       [
+        "omega",
+        4895,
+        true
+       ]
+      ],
+      "kind": "shift",
+      "proof": "11850264d7b8979366ab12c68724bcc21dd258c1a48000d08d618e1eea33c0c7",
+      "result": "proved"
+     },
+     {
+      "assumes": [],
+      "attempts": [
+       [
+        "search",
+        383,
+        false
+       ]
+      ],
+      "kind": "index",
+      "proof": null,
+      "reason": "a number or length that a loop changes",
+      "result": "unknown"
+     }
+    ],
+    "result": "not proved",
+    "subtree": "4a4ed56524a5597ed3fa5432eac37429b8f4b25f136ac1efeac0e418cf2a1677"
+   },
+   "encode": {
+    "assumes": [
+     "trusted builtin ValueError",
+     "trusted builtin bytes",
+     "trusted call out.append"
+    ],
+    "body": "9e97f475fb0ec07b7805cfb5f8e7cba23bc1f96eb23ea1a20e94847e5a0021d0",
+    "calls": [],
+    "interface": "804f8b9005e7a71e58e6814064c8b8b711c8d28dbbb7a0d4357e8b7e78d28c7c",
+    "kind": "core",
+    "obligations": [
+     {
+      "assumes": [
+       [
+        "declared",
+        "n: int, as declared"
+       ]
+      ],
+      "attempts": [
+       [
+        "search",
+        176,
+        true
+       ],
+       [
+        "constants",
+        6558,
+        true
+       ]
+      ],
+      "kind": "shift",
+      "proof": "e8ad8b5f63be9812f1474f84317a5f0756b5b848b78ae352f17a88d1bf61a1b2",
+      "result": "proved"
+     }
+    ],
+    "result": "proved",
+    "subtree": "235693909defdf4b214d7939fd53eebe5989f144d9f30b9808fa650d65e74aeb"
+   },
+   "size": {
+    "assumes": [],
+    "body": "c370be9ace52dd100f551936fd5ed54ede454d92d7267b2c0d13c984d83eb002",
+    "calls": [],
+    "interface": "198fbf91e1574a75f43283fe3b186937b258310c7b6a20da1fb963ebcc25e507",
+    "kind": "core",
+    "obligations": [
+     {
+      "assumes": [],
+      "attempts": [
+       [
+        "search",
+        321,
+        false
+       ]
+      ],
+      "example": "data = b'\\x00\\xff', pos = 5",
+      "kind": "index",
+      "proof": null,
+      "result": "refuted"
+     }
+    ],
+    "result": "not proved",
+    "subtree": "ecb51346c4b207493c91a67de544cc14d92f2d9b7e746656c79373ce62542d3e"
+   }
+  },
+  "samples/zigzag.py": {
+   "unzigzag": {
+    "assumes": [],
+    "body": "690820a4780fca918015c9ace90d00733dbe00d8473f794c71ebda7f28cb0ec3",
+    "calls": [],
+    "interface": "822790d5fc64f88030e3597baa8f2dbe334d4c378eeb08b89df878217cfe48be",
+    "kind": "core",
+    "obligations": [
+     {
+      "assumes": [
+       [
+        "declared",
+        "z: int, as declared"
+       ]
+      ],
+      "attempts": [
+       [
+        "search",
+        179,
+        true
+       ],
+       [
+        "constants",
+        6666,
+        true
+       ]
+      ],
+      "kind": "shift",
+      "proof": "54c2768d9d05d00f5a606a837a526d74c00e93067d4ee15441304494692d2500",
+      "result": "proved"
+     }
+    ],
+    "result": "proved",
+    "subtree": "b866811de3921f51852b65c3465e952b4613a9f99104ac61daeb8cf375bc2615"
+   },
+   "zigzag": {
+    "assumes": [],
+    "body": "725227fd3c3011e640e3ac285a65fa70ff9dee69ea1a74d7c619d3f47626765b",
+    "calls": [],
+    "interface": "277370cd0eda7f1aa1ea08be901ad9857f583cb360e00a27251eb0bd8ba3d3c1",
+    "kind": "core",
+    "obligations": [
+     {
+      "assumes": [
+       [
+        "declared",
+        "n: int, as declared"
+       ]
+      ],
+      "attempts": [
+       [
+        "search",
+        237,
+        true
+       ],
+       [
+        "constants",
+        4964,
+        true
+       ]
+      ],
+      "kind": "shift",
+      "proof": "54c2768d9d05d00f5a606a837a526d74c00e93067d4ee15441304494692d2500",
+      "result": "proved"
+     },
+     {
+      "assumes": [
+       [
+        "declared",
+        "bits: int, as declared"
+       ],
+       [
+        "declared",
+        "n: int, as declared"
+       ]
+      ],
+      "attempts": [
+       [
+        "search",
+        344,
+        true
+       ],
+       [
+        "omega",
+        1277,
+        true
+       ]
+      ],
+      "example": "n = 2, bits = 0",
+      "kind": "shift",
+      "proof": null,
+      "result": "refuted"
+     },
+     {
+      "assumes": [
+       [
+        "declared",
+        "bits: int, as declared"
+       ],
+       [
+        "declared",
+        "n: int, as declared"
+       ]
+      ],
+      "attempts": [
+       [
+        "search",
+        343,
+        true
+       ],
+       [
+        "omega",
+        1783,
+        true
+       ]
+      ],
+      "kind": "shift",
+      "proof": "1c7b67ff2acf6c49a46dace1f1edc9cc32fc155fa6f986f5ba80a2da0b9bb134",
+      "result": "proved"
+     }
+    ],
+    "result": "not proved",
+    "subtree": "2d93f31819d9d84d6af2e91b66ffdd6c118f0fbb9f18da7256b8ae9c12b31b3d"
+   }
+  }
+ },
+ "format": 1,
+ "prover": "src-3634ee2af1f811e3cf1f23e993f4b8101778bc00b0e1cd3ed79713360ffaf5e6.bid-89b52ef3685d3259ae31a10cafcdd670",
+ "root": "8e085ce83eaebd2212f8fa6019025a3bda3a9db8623f6389b1c3a53aff6e68bb",
+ "versions": {
+  "checker": "a67e27605e23853438891136235043231a1b5d4cf79b739ba6b856e124f2b842",
+  "language": "python",
+  "language version": "3.15.3",
+  "model": "a0b6dbd3618a6fe2e309d15e5a49ac1ef8f6df2e3a1bdf02847d68677194dab9",
+  "obligations": "3fc1672678e0440fea88f6e09bda399c4cd257f188381a4101624724f172b618",
+  "translator": "54d8c4561881ce6faeb3f40474fa905976a9174aa495f05b00a2d766e93fe9ff",
+  "trusted": "ccc8f610b1330b27672a9a1f746278e6cb2d097b777856d5e3fdd863309f7afc"
+ }
+}
