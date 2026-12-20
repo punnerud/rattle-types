@@ -22,7 +22,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from survey import Library, own_text, units
 
-SEED, SIZE, DEV = "rattle-python milestone A", 300, 300
+SEED, SIZE, DEV = "rattle-python milestone A", 300, 300   # the repo's old name; kept, the sample is frozen
 DIVISION, SHIFT = (ast.FloorDiv, ast.Mod, ast.Div), (ast.LShift, ast.RShift)
 
 

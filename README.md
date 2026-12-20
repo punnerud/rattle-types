@@ -1,6 +1,7 @@
-# rattle-python
+# rattle-types
 
-Rattle-style types for ordinary Python functions, checked by [AnTT](https://github.com/punnerud/rattle), Rattle's
+A type system on a shared core tree, with Python as the first language adapter (`pyport/`; the language-neutral part
+is `shared/`). Rattle-style types for ordinary Python functions, checked by [AnTT](https://github.com/punnerud/rattle), Rattle's
 proof checker. The goal is to give **many** Python functions types such as `0 <= i < len(xs)`, prove them
 automatically where possible, and recheck only what changed. Porting single functions to Rattle comes second.
 
