@@ -24,7 +24,17 @@ class NoFit(Exception):
     """An edited core AST that this residual cannot carry back to Python."""
 
 
+def only_core(x):
+    """A core tree holds core nodes and plain values, nothing else: no node of the checking path (loose.py) above all."""
+    for v in x if isinstance(x, tuple) else [getattr(x, f.name) for f in fields(x)]:
+        if isinstance(v, tuple):
+            only_core(v)
+        elif type(v) is not NODES.get(type(v).__name__) and not (v is None or type(v) in (int, bool, bytes, str)):
+            raise TypeError(f"{type(v).__module__}.{type(v).__name__} is no node of the porting core")
+
+
 def node(cls):
+    cls.__post_init__ = only_core
     return dataclass(frozen=True, repr=True)(cls)
 
 

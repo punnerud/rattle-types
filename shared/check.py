@@ -1,0 +1,1627 @@
+"""The meaning of the checking tree: which obligations it has, and what is known at each of them.
+
+`check(function, language)` runs the tree on unknown values. Every path keeps its hypotheses: facts about numbers that
+never change (a variable that is assigned gets a new number). What can change is in the state: which value a name has,
+how long a list is, what an attribute holds, which keys a map has. `State.forget` is the only place where that is lost.
+
+Nothing is decided here. The result is a list of goals with hypotheses; prove.py gives them to AnTT. What IS trusted
+here: that the goals are all there, and that their hypotheses hold on the path. DESIGN.md section 9.
+
+A hypothesis may rest on an assumption about a type. It is a Tag, it stays with the hypothesis and with the numbers
+made under it, and whatever is proved from it carries it.
+"""
+from dataclasses import dataclass, field
+from . import tree as T
+from .linear import Lin, Meter, Work, atom, follows, lin, make
+
+CAP, STEPS, WORK, ROUNDS, DEPTH = 8, 30_000, 12_000, 6, 3    # paths kept apart, nodes run, work for the helper,
+                                                             # turns of a loop's analysis, nested loops
+SCALAR = {"int", "bool", "float", "none", "text", "bytes"}
+SIZED = {"text", "bytes", "tuple", "list", "range"}
+
+
+@dataclass(frozen=True)
+class Tag:
+    """An assumption. cls: declared, guess, method, test (types); fixed, operators, alias, name (effects)."""
+    cls: str
+    text: str
+    of: int = 0                # the value that it is about
+    kinds: tuple = ()          # and the kinds that it allows
+
+    def __repr__(self):
+        return self.text
+
+
+OPERATORS = Tag("operators", "operators, attribute reads, tests and iteration on values of unknown type change nothing that is used here")
+NUMBER, SIZE = ("int", "bool"), ("text", "bytes", "tuple", "list", "range")
+
+
+class TooLarge(Exception):
+    pass
+
+
+class V:
+    """What is known of a value. num: its number, if it is one. obj: which object it is, where that matters."""
+    __slots__ = ("kind", "tags", "num", "obj", "items", "const", "name", "data")
+
+    def __init__(self, kind, tags=frozenset(), num=None, obj=None, items=None, const=None, name="a value", data=None):
+        self.kind, self.tags, self.num, self.obj = kind, frozenset(tags), num, obj
+        self.items, self.const, self.name, self.data = items, const, name, data
+
+    def but(self, **kw):
+        return V(**{**{k: getattr(self, k) for k in V.__slots__}, **kw})
+
+    def key(self):
+        """Equal keys: the same key of a map. None: not known."""
+        if self.const is not None:
+            return "const", self.kind, repr(self.const)
+        return ("num", self.num) if self.kind == "int" and self.num is not None else ("obj", self.obj) if self.obj else None
+
+
+class State:
+    __slots__ = ("run", "env", "lens", "kind", "keys", "attrs", "hyps", "escaped", "typed")
+
+    def __init__(self, run):
+        self.run, self.env, self.lens, self.kind, self.keys, self.attrs = run, {}, {}, {}, {}, {}
+        self.hyps, self.escaped, self.typed = (), frozenset(), {}
+
+    def copy(self):
+        s = State(self.run)
+        s.env, s.lens, s.kind, s.keys, s.attrs = dict(self.env), dict(self.lens), dict(self.kind), dict(self.keys), dict(self.attrs)
+        s.hyps, s.escaped, s.typed = self.hyps, self.escaped, dict(self.typed)
+        return s
+
+    def add(self, kind, t, tags=(), origin=None):
+        if t.parts or not {"le": t.const <= 0, "eq": t.const == 0, "ne": t.const != 0}[kind]:
+            self.hyps += (((kind, t), frozenset(tags), origin),)
+
+    # ---- numbers
+    def fresh(self, sort, tags=(), src="", base=None):
+        self.run.count += 1
+        a = (sort, self.run.count)
+        self.run.info[a] = (frozenset(tags), src, base)
+        return atom(*a)
+
+    def linked(self, t, tags, src=None):
+        """A number that equals t if the tags hold."""
+        tags = frozenset(tags)
+        if tags <= self.run.tags(t):
+            return t
+        sort = "n" if len(t.parts) == 1 and not t.const and t.parts[0][0][0] == "n" and t.parts[0][1] == 1 else "z"
+        new = self.fresh(sort, self.run.tags(t) | tags, src or self.run.src(t), t)
+        self.add("eq", new - t, tags, "link")
+        return new
+
+    def number(self, v):
+        """v as a number, or None. For a value of unknown type its number rests on the guess that it is one."""
+        if v.kind == "bool" and v.num is None:
+            if isinstance(v.const, bool):
+                return Lin(int(v.const))
+            v.num = self.fresh("n", v.tags, v.name)
+            self.add("le", v.num - 1, v.tags)
+        return v.num if v.kind in ("int", "bool", "any") else None
+
+    def length(self, v):
+        """How long v is now, or None."""
+        if v.kind == "tuple" and v.items is not None:
+            return Lin(len(v.items))
+        if v.kind in ("text", "bytes") and v.const is not None:
+            return Lin(len(v.const))
+        if v.kind not in SIZED and v.kind not in ("any", "map", "set"):
+            return None
+        if v.obj not in self.lens:
+            guess = {Tag("guess", f"{v.name}: a text, bytes, tuple or list", v.obj, SIZE)} if v.kind == "any" else ()
+            self.lens[v.obj] = self.fresh("n", v.tags | set(guess), f"the length of {v.name}")
+            self.kind[v.obj] = v.kind
+        t = self.lens[v.obj]
+        return t if v.tags <= self.run.tags(t) else self.linked(t, v.tags)
+
+    # ---- values
+    def any(self, name="a value", src=None, tags=()):
+        self.run.count += 1
+        obj = self.run.count
+        guess = Tag("guess", f"{name}: an int", obj, NUMBER)
+        self.escaped |= {obj}
+        return V("any", tags, self.fresh("z", {guess, *tags}, src or name), obj, name=name)
+
+    def new(self, kind, length=None, tags=(), name="a new value", items=None, const=None):
+        """A value of this kind that nothing else can reach yet."""
+        if kind == "any":
+            return self.any(name, tags=tags)
+        if kind == "int":
+            return V("int", tags, self.fresh("z", tags, name), name=name)
+        if kind in ("none", "float", "bool", "other"):
+            return V(kind, tags, name=name)
+        self.run.count += 1
+        v = V(kind, tags, obj=self.run.count, items=items, const=const, name=name)
+        self.kind[v.obj] = kind
+        if items is None and const is None:
+            self.lens[v.obj] = self.fresh("n", tags, f"the length of {name}") if length is None else length
+        return v
+
+    def escape(self, v):
+        """Code that is not seen here may hold v from now on."""
+        if v.obj:
+            self.escaped |= {v.obj}
+        for x in v.items or ():
+            self.escape(x)
+
+    # ---- what can be lost
+    def forget(self, under=None, everything=False, spare=None):
+        """The ONE place where knowledge is lost, because code that is not seen may have run.
+
+        under: None for unknown code. A set of tags where the code is known to change nothing IF the tags hold; then
+        what is known stays, and carries them.
+        everything: values that no unseen code can reach, too (the analysis of loops and handlers uses this).
+        spare: an object whose length the caller has set already.
+
+        Lost are the names that a nested function can rebind, the lengths of all objects that can change and that have
+        escaped, the keys of such maps, and all attributes and module-level names. Kept are numbers, texts, bytes and
+        tuples, a local name's value, and an object that was made here and never given away."""
+        for name in sorted(self.run.shared & self.env.keys()):        # in one order: atoms are numbered as they come
+            v = self.env[name]
+            self.env[name] = self.any(name, f"{name}, which a nested function rebinds") if under is None else self.under(v, under)
+        for obj, t in list(self.lens.items()):
+            kind = self.kind[obj]
+            if kind in T.FIXED or obj == spare or not (everything or obj in self.escaped):
+                continue
+            why = f"{self.run.src(t).removesuffix(', which an unknown call may change')}, which an unknown call may change"
+            if under is not None:
+                self.lens[obj] = self.linked(t, under, self.run.src(t))
+            elif kind == "any":                     # a text, bytes or tuple would not change: an assumption
+                name = self.run.src(t).removeprefix("the length of ")
+                self.lens[obj] = self.linked(t, {Tag("fixed", f"{name}: a text, bytes or tuple, which no call can change", obj, ("text", "bytes", "tuple", "range"))}, why)
+            else:
+                self.lens[obj] = self.fresh("n", self.run.tags(t), why)
+        for (obj, key), tags in list(self.keys.items()):
+            if everything or obj in self.escaped and obj != spare:
+                if under is None:
+                    del self.keys[obj, key]
+                else:
+                    self.keys[obj, key] = tags | under
+        for k, v in list(self.attrs.items()):
+            if under is None:
+                del self.attrs[k]
+            else:
+                self.attrs[k] = self.under(v, under)
+
+    def under(self, v, tags):
+        """The same value, if the tags hold."""
+        if tags <= v.tags:
+            return v
+        return v.but(tags=v.tags | tags, num=self.linked(v.num, tags) if v.num is not None else None,
+                     items=tuple(self.under(x, tags) for x in v.items) if v.items is not None else None)
+
+    def changed(self, v, length):
+        """v has a new length. So has every other name of the same object, and any may be one."""
+        if v.obj in self.escaped:
+            same = frozenset({Tag("alias", f"{v.name} is no other name of a list that is used here", v.obj)})
+            old = self.lens.get(v.obj)
+            for obj in list(self.lens):
+                if obj != v.obj and obj in self.escaped and self.kind[obj] not in T.FIXED:
+                    self.lens[obj] = self.linked(self.lens[obj], same)
+            for k in [k for k in self.keys if k[0] != v.obj and k[0] in self.escaped]:
+                self.keys[k] = self.keys[k] | same
+        self.lens[v.obj] = length
+        self.kind[v.obj] = v.kind
+
+
+@dataclass
+class Goal:
+    """One way to reach an obligation. formulas: all must hold. tags: what it rests on apart from its hypotheses."""
+    formulas: tuple
+    hyps: tuple
+    tags: frozenset
+    typed: dict
+
+
+@dataclass
+class Site:
+    kind: str                  # one of tree.OBLIGATIONS
+    at: tuple
+    goals: list = field(default_factory=list)
+    stuck: list = field(default_factory=list)    # reasons why no goal can be stated on some path
+    void: list = field(default_factory=list)     # tags under which a path has no obligation here, such as formatting
+
+
+class Out:
+    def __init__(self, go=(), brk=(), cont=()):
+        self.go, self.brk, self.cont = list(go), list(brk), list(cont)
+
+
+def show(e):
+    match e:
+        case T.Name(id=n):
+            return n
+        case T.Attr(e=x, name=n):
+            return f"{show(x)}.{n}"
+        case T.Item(seq=x):
+            return f"an item of {show(x)}"
+        case T.Cut(seq=x):
+            return f"a slice of {show(x)}"
+        case T.Method(e=x, name=n):
+            return f"the result of {show(x)}.{n}()"
+        case T.Apply(shown=s) | T.Unknown(shown=s):
+            return s
+    return "a value"
+
+
+def bound(nodes):
+    """The names that these nodes may bind in the function's own scope."""
+    out = set()
+
+    def target(t):
+        if isinstance(t, T.Name):
+            out.add(t.id)
+        elif isinstance(t, T.Make):
+            for x in t.items:
+                target(x)
+        elif isinstance(t, T.Star):
+            target(t.e)
+
+    def go(x):
+        if isinstance(x, (tuple, list)):
+            for y in x:
+                go(y)
+        if not isinstance(x, T.Loose) or isinstance(x, T.Later):
+            return
+        if isinstance(x, (T.Assign, T.Delete, T.With)):
+            for t in x.targets:
+                target(t)
+        elif isinstance(x, (T.Aug, T.For)):
+            target(x.target)
+        elif isinstance(x, T.Walrus):
+            out.add(x.name)
+        elif isinstance(x, T.UnknownStmt):
+            out.update(x.stores)
+        elif isinstance(x, T.Comp):
+            for t, _, _ in x.gens:
+                target(t)
+        elif isinstance(x, T.Try):
+            out.update(h[1] for h in x.handlers if h[1])
+        elif isinstance(x, T.Cases):
+            for names, _, _ in x.arms:
+                out.update(names)
+        for f in x.__dataclass_fields__:
+            if f != "at":
+                go(getattr(x, f))
+    go(nodes)
+    return out
+
+
+class Run:
+    def __init__(self, f, language, simple=False):
+        language.check()
+        self.f, self.lang, self.simple = f, language, simple
+        self.count, self.info, self.sites, self.invs = 0, {}, {}, {}
+        self.mute, self.steps, self.depth, self.shared, self.entry = 0, 0, 0, f.shared, set()
+        self.cache, self.loops, self.dyn = {}, 0, set()
+
+    def tags(self, t):
+        out = set()
+        for a in t.atoms():
+            if a[0] in ("n", "z"):
+                out |= self.info[a][0]
+        return frozenset(out)
+
+    def src(self, t):
+        return next((self.info[a][1] for a, _ in t.parts if a in self.info), "a number")
+
+    # ---- the function
+    def run(self):
+        s = State(self)
+        for name, kind, how in self.f.params:
+            if how == "plain":
+                tags = {Tag("declared", f"{name}: {kind}, as declared")} if kind else ()
+                v = s.new(kind, tags=tags, name=name) if kind else s.any(name)
+                s.escape(v)
+            else:                                  # made for this call, so nobody else has it
+                v = s.new("tuple" if how == "star" else "map", name=name)
+            s.env[name] = v
+            for t in (v.num, s.length(v) if v.kind != "none" else None):
+                if t is not None and not self.f.generator and name not in self.shared:
+                    self.entry |= t.atoms()
+        self.block([s], self.f.body)
+        return self
+
+    def site(self, kind, node):
+        if self.mute:
+            return Site(kind, node.at)
+        return self.sites.setdefault((kind, node.at), Site(kind, node.at))
+
+    def goal(self, s, kind, node, formulas, tags):
+        site = self.site(kind, node)
+        site.goals.append(Goal(tuple(formulas), s.hyps, frozenset(tags), s.typed))
+        for f, t in formulas:                      # past this point the operation has not failed
+            s.add(f, t, tags, "after")
+
+    # ---- statements
+    def block(self, states, body):
+        out = Out(states)
+        for x in body:
+            if not out.go:
+                break
+            go, out.go = self.few(out.go), []
+            for s in go:
+                o = self.stmt(s, x)
+                out.go += o.go
+                out.brk += o.brk
+                out.cont += o.cont
+        out.go = self.few(out.go)
+        return out
+
+    def few(self, states):
+        """States that differ only in their hypotheses become one; too many become one by forgetting the difference."""
+        groups = {}
+        for s in states:
+            key = (tuple(sorted((k, id(v)) for k, v in s.env.items())), tuple(sorted(s.lens.items(), key=repr)),
+                   frozenset(s.keys.items()), tuple(sorted(((k, id(v)) for k, v in s.attrs.items()), key=repr)))
+            groups.setdefault(key, []).append(s)
+        out = [self.meet(g) if len(g) > 1 else g[0] for g in groups.values()]
+        return out if len(out) <= CAP else [self.meet(out)]
+
+    def meet(self, states):
+        first, s = states[0], states[0].copy()
+        common = set(first.hyps).intersection(*(set(x.hyps) for x in states[1:]))
+        s.hyps = tuple(h for h in first.hyps if h in common)
+        s.escaped = frozenset().union(*(x.escaped for x in states))
+        s.typed = {a: t for a, t in first.typed.items() if all(x.typed.get(a) == t for x in states)}
+        for name in sorted(set().union(*(x.env for x in states))):
+            vs = [x.env.get(name) for x in states]
+            if any(v is None for v in vs):
+                s.env[name] = s.any(name, f"{name}, which some path does not set")
+            elif any(v is not vs[0] for v in vs):
+                s.env[name] = self.join(s, name, vs)
+        s.lens, kinds = {}, {}
+        for x in states:
+            kinds.update(x.kind)
+        for obj in set().union(*(x.lens for x in states)):
+            ts = [x.lens.get(obj) for x in states]
+            if None not in ts:
+                s.lens[obj] = ts[0] if all(t == ts[0] for t in ts) else \
+                    s.fresh("n", frozenset().union(*map(self.tags, ts)), f"{self.src(ts[0])}, which differs between paths")
+        s.kind = kinds
+        for v in s.env.values():                   # a joined value is new, and was given no length above
+            if v.obj and v.obj not in s.kind:
+                s.kind[v.obj] = v.kind
+        s.keys = {k: t.union(*(x.keys[k] for x in states)) for k, t in first.keys.items() if all(k in x.keys for x in states)}
+        s.attrs = {k: v for k, v in first.attrs.items() if all(x.attrs.get(k) is v for x in states)}
+        return s
+
+    def join(self, s, name, vs, why="which differs between paths"):
+        kinds, tags = {v.kind for v in vs}, frozenset().union(*(v.tags for v in vs))
+        src = f"{name}, {why}"
+        if kinds <= {"int", "bool"}:
+            return V("int", tags, s.fresh("z", tags.union(*(self.tags(v.num) for v in vs if v.num is not None)), src), name=name)
+        if len(kinds) == 1 and (k := next(iter(kinds))) not in ("any", "range"):
+            v = s.new(k, tags=tags, name=name)
+            if v.obj:
+                s.escape(v)
+            return v
+        v = s.any(name, src)
+        nums = [x.num for x in vs]
+        if kinds <= {"any", "int"} and None not in nums:
+            v.num = s.fresh("z", tags.union(*(self.tags(n) for n in nums)), src)
+        return v
+
+    def stmt(self, s, x):
+        self.step()
+        match x:
+            case T.Assign(targets=ts, e=e):
+                out = self.ev(s, e)
+                for t in ts:
+                    out = [(b, v) for a, v in out for b in self.store(a, t, v)]
+                return Out([a for a, _ in out])
+            case T.Aug(target=t, op=op, e=e):
+                return Out(self.aug(s, x, t, op, e))
+            case T.Do(e=e):
+                return Out([a for a, _ in self.ev(s, e)])
+            case T.If(c=c, then=a, orelse=b):
+                yes, no = [], []
+                for q, ok in self.cond(s, c):
+                    (yes if ok else no).append(q)
+                o, p = self.block(self.few(yes), a), self.block(self.few(no), b)
+                return Out(o.go + p.go, o.brk + p.brk, o.cont + p.cont)
+            case T.While():
+                return self.loop(s, x, bound(x))
+            case T.For(seq=e):
+                out = Out()
+                for a, v in self.ev(s, e):
+                    out.go += self.loop(a, x, bound(x), v).go
+                return out
+            case T.Return(e=e):
+                self.ev(s, e)
+                return Out()
+            case T.Raise(reads=es):
+                self.many(s, es)
+                return Out()
+            case T.Break():
+                return Out((), [s])
+            case T.Continue():
+                return Out((), (), [s])
+            case T.Delete(targets=ts):
+                states = [s]
+                for t in ts:
+                    states = [b for a in states for b in self.delete(a, t)]
+                return Out(states)
+            case T.Try():
+                return self.try_(s, x)
+            case T.With(reads=es, targets=ts, body=b):
+                states = [a for a, _ in self.many(s, es)]
+                for a in states:
+                    a.forget()
+                    for n in bound([T.With((), ts, ())]):
+                        a.env[n] = a.any(n)
+                    for t in ts:
+                        if not isinstance(t, T.Name):
+                            self.store(a, t, a.any("a value"))
+                swallowed = [self.havoc(a.copy(), b) for a in states]
+                out = self.block(states, b)
+                for a in out.go + out.brk + out.cont:
+                    a.forget()
+                out.go += swallowed
+                return out
+            case T.Cases(e=e, arms=arms):
+                out = Out()
+                for a, v in self.ev(s, e):
+                    self.operator(a, v)
+                    for names, guard, body in arms:
+                        b = a.copy()
+                        for n in names:
+                            b.env[n] = b.any(n)
+                        states = [c for c, ok in self.cond(b, guard) if ok] if guard else [b]
+                        o = self.block(states, body)
+                        out = Out(out.go + o.go, out.brk + o.brk, out.cont + o.cont)
+                return out
+            case T.UnknownStmt(reads=es, stores=names):
+                out = []
+                for a, vs in self.many(s, es):
+                    for v in vs:
+                        a.escape(v)
+                    a.forget()
+                    for n in names:
+                        a.env[n] = a.any(n)
+                    out.append(a)
+                return Out(out)
+        raise TypeError(f"{type(x).__name__} is no statement of the checking tree")
+
+    def step(self):
+        self.steps += 1
+        if self.steps > STEPS:
+            raise TooLarge
+
+    def havoc(self, s, nodes):
+        """Some of these nodes have run, nobody knows how far."""
+        s.forget(everything=True)
+        for n in bound(nodes):
+            s.env[n] = s.any(n, f"{n}, after an error may have cut its block short")
+        for v in list(s.env.values()):
+            s.escape(v)
+        return s
+
+    def try_(self, s, x):
+        hurt = self.havoc(s.copy(), x.body)
+        out = self.block([s], x.body)
+        if x.orelse:
+            o = self.block(out.go, x.orelse)
+            out = Out(o.go, out.brk + o.brk, out.cont + o.cont)
+        for reads, name, body in x.handlers:
+            for a, _ in self.many(hurt.copy(), reads):
+                if name:
+                    a.env[name] = a.any(name)
+                o = self.block([a], body)
+                out = Out(out.go + o.go, out.brk + o.brk, out.cont + o.cont)
+        if x.final:                                # also on the way out of the function, or of the loop
+            self.block([self.havoc(s.copy(), [x.body, x.handlers, x.orelse])], x.final)
+            a, b, c = (self.block(q, x.final) for q in (out.go, out.brk, out.cont))
+            out = Out(a.go, a.brk + b.go + b.brk + c.brk, a.cont + b.cont + c.go + c.cont)
+        return out
+
+    # ---- loops
+    def loop(self, s, x, names, seq=None):
+        """A loop from one state. First what a turn can change, by running the body until nothing new turns up; then
+        which simple facts hold at every turn; then the body once more for its obligations and for those facts."""
+        self.depth += 1
+        self.loops += 1
+        k = f"#{self.loops}"
+        if seq is not None:
+            s.env[k] = V("int", num=Lin(0), name="a counter")
+            names = names | {k}
+            if seq.kind in ("any", "other"):
+                self.operator(s, seq)
+        plan = {"names": {n: None for n in sorted(names)}, "lens": {}, "link": {}, "gone": set(), "attrs": set(), "escaped": s.escaped}
+        self.mute += 1
+        try:
+            for turn in range(ROUNDS):
+                h, m = self.head(s, plan)
+                backs, _ = self.turn(h.copy(), x, seq, k)
+                if not self.differ(s, h, m, backs, plan):
+                    break
+            else:
+                plan["all"] = True
+            for obj, tags in plan["link"].items():         # the same names for the same lengths before the loop
+                if obj in s.lens:
+                    s.lens[obj] = s.linked(s.lens[obj], tags)
+            cands = [] if self.simple or self.depth > DEPTH else self.invariants(s, x, seq, k, plan)
+        finally:
+            self.mute -= 1
+        h, m = self.head(s, plan)
+        lid = None
+        if cands:
+            lid = self.loops = self.loops + 1
+            cands = [(f[0], f[1].put({a: atom(*b) for a, (b, _) in zip(plan["heads"], m)})) for f in cands]
+            h.hyps += tuple((f, frozenset(), ("inv", lid, i)) for i, f in enumerate(cands))
+        backs, exits = self.turn(h.copy(), x, seq, k)
+        if lid is not None and not self.mute:
+            for i, f in enumerate(cands):
+                self.invs["inv", lid, i] = [Goal((self.at(f, m, q),), q.hyps, frozenset(), q.typed) for q in [s, *backs]]
+        for q in exits:
+            q.env.pop(k, None)
+        self.depth -= 1
+        return Out(self.few(exits))
+
+    def head(self, s, plan):
+        """The state at the top of any turn, and the numbers in it that a turn can change: (atom, how to read it)."""
+        h, m = s.copy(), []
+        if plan.get("all"):
+            h.forget(everything=True)
+            h.keys, h.attrs = {}, {}
+        h.escaped |= plan["escaped"]
+        for n, how in plan["names"].items():
+            old = s.env.get(n)
+            if n.startswith("#"):
+                h.env[n] = V("int", num=h.fresh("n", (), "a loop's counter"), name="a counter")
+            elif how is None and old is not None and not plan.get("all"):
+                vs = [old]
+                h.env[n] = self.join(h, n, vs, "which a loop changes")
+            elif how is None or plan.get("all"):
+                h.env[n] = h.any(n, f"{n}, which a loop changes")
+            else:
+                h.env[n] = self.join(h, n, ([old] if old is not None else []) + how, "which a loop changes")
+                if old is None or h.env[n].kind == "any":      # one claim about the name itself, not about each turn's values
+                    h.env[n] = h.any(n, f"{n}, which a loop {'sets' if old is None else 'changes'}")
+            if h.env[n].num is not None:
+                m.append((h.env[n].num.parts[0][0], ("name", n)))
+        for obj, tags in plan["link"].items():
+            if obj in h.lens:
+                h.lens[obj] = h.linked(h.lens[obj], tags)
+        for obj in plan["lens"]:
+            if obj in h.lens:
+                h.lens[obj] = h.fresh("n", plan["lens"][obj] | self.tags(h.lens[obj]), f"{self.src(h.lens[obj])}, which a loop changes")
+                m.append((h.lens[obj].parts[0][0], ("len", obj)))
+        for key in plan["gone"]:
+            h.keys.pop(key, None)
+        for key in plan["attrs"]:
+            h.attrs.pop(key, None)
+        return h, m
+
+    def differ(self, s, h, m, backs, plan):
+        """Add to the plan what the turns changed that the head does not allow for. True if there was anything."""
+        new = False
+        for b in backs:
+            if not (b.escaped & (h.escaped | set(h.kind))) <= h.escaped:
+                plan["escaped"] |= b.escaped & set(h.kind)
+                new = True
+            for n in plan["names"]:
+                v, top = b.env.get(n), h.env.get(n)
+                if n.startswith("#") or v is None or v is top:
+                    continue
+                guessed = top.num is not None and any(t.of == top.obj for t in self.tags(top.num))      # it claims nothing else
+                fits = top.kind == "any" and (top.num is None or guessed or v.num is not None and self.tags(v.num) <= self.tags(top.num)) or \
+                    top.kind == v.kind and v.tags <= top.tags and (v.num is None or self.tags(v.num) <= self.tags(top.num)) or \
+                    top.kind == "int" and v.kind == "bool" and v.tags <= top.tags
+                if not fits:
+                    plan["names"][n] = (plan["names"][n] or []) + [v.but(items=None, const=None)]
+                    new = True
+            for obj, t in h.lens.items():
+                got = b.lens.get(obj)
+                if got == t or obj in plan["lens"] and got is not None and self.tags(got) <= self.tags(t):
+                    continue
+                new, base, extra = True, got, frozenset()
+                while base is not None and base != t and len(base.parts) == 1:     # the same length, if some tags hold?
+                    extra, base = extra | self.info[base.parts[0][0]][0], self.info[base.parts[0][0]][2]
+                if got is not None and base == t:
+                    plan["link"][obj] = plan["link"].get(obj, frozenset()) | extra
+                else:
+                    plan["lens"][obj] = plan["lens"].get(obj, frozenset()) | (self.tags(got) if got is not None else frozenset())
+            gone = {key for key, tags in h.keys.items() if b.keys.get(key) != tags}
+            lost = {key for key, v in h.attrs.items() if b.attrs.get(key) is not v}
+            new |= bool(gone | lost)
+            plan["gone"] |= gone
+            plan["attrs"] |= lost
+        return new
+
+    def at(self, f, m, s):
+        """A fact about the top of a turn, read in state s."""
+        env = {}
+        for a, (what, key) in m:
+            v = s.lens.get(key) if what == "len" else s.env[key].num if key in s.env else None
+            env[a] = v if v is not None else s.fresh("z", (), "a value that is not known")
+        return f[0], f[1].put(env)
+
+    def invariants(self, s, x, seq, k, plan):
+        """Facts of a few simple shapes that hold before the loop and after every turn, by the helper's opinion."""
+        h, m = self.head(s, plan)
+        plan["heads"] = [a for a, _ in m]
+        start = {a: self.at(("le", atom(*a)), m, s)[1] for a, _ in m}
+        known = [(a, t) for a, t in start.items() if not any(self.info.get(b, ("", "", ""))[1] == "a value that is not known" for b in t.atoms())]
+        sizes = [t for obj, t in h.lens.items() if h.kind[obj] in SIZED | {"any"}][:8]
+        out = []
+        for a, t in known[:8]:
+            y = atom(*a)
+            out += [("le", t - y), ("le", y - t), ("le", -y), ("le", -y + 1), ("le", -y - 1)]
+            out += [("le", y - n) for n in sizes if n != y]
+        for i, (a, t) in enumerate(known[:6]):
+            for b, u in known[i + 1:6]:
+                out += [("eq", atom(*a) - atom(*b) - t + u), ("le", atom(*a) - atom(*b)), ("le", atom(*b) - atom(*a))]
+        self.seen = []
+        backs, _ = self.turn(h.copy(), x, seq, k)
+        tops = set(plan["heads"])
+        for q in backs:                            # what the loop's own condition compares, one step looser
+            for f, _, origin in q.hyps[len(h.hyps):][:6]:
+                if f[0] == "le" and f[1].atoms() & tops and all(a in tops or a in self.entry or a in {c for g in h.hyps for c in g[0][1].atoms()} or self.old(a, h) for a in f[1].atoms()):
+                    out += [f, ("le", f[1] - 1)]
+        out = [f for f in dict.fromkeys(out) if f[1].parts][:60]
+        out = [f for f in out if self.holds(s, self.at(f, m, s))]
+        for _ in range(ROUNDS):
+            if not out:
+                break
+            q = h.copy()
+            q.hyps += tuple((f, frozenset(), ("inv", 0, i)) for i, f in enumerate(out))
+            backs, _ = self.turn(q, x, seq, k)
+            keep = [f for f in out if all(self.holds(b, self.at(f, m, b)) for b in backs)]
+            if len(keep) == len(out):
+                return out
+            out = keep
+        return []
+
+    def old(self, a, h):
+        return a in self.info and any(a in t.atoms() for t in h.lens.values()) or any(v.num is not None and a in v.num.atoms() for v in h.env.values())
+
+    def holds(self, s, f):
+        return follows(s.hyps, f)
+
+    def turn(self, h, x, seq, k):
+        """(states after a turn, states after the loop)."""
+        backs, exits, leave = [], [], []
+        if seq is None:
+            into = []
+            for q, ok in self.cond(h, x.c):
+                (into if ok else leave).append(q)
+        else:
+            into, leave = self.fetch(h, seq, h.env[k].num)
+            into = [c for a, v in into for c in self.store(a, x.target, v)]
+        out = self.block(self.few(into), x.body)
+        backs = self.few(out.go + out.cont)
+        if seq is not None:
+            for b in backs:
+                b.env[k] = V("int", num=h.env[k].num + 1, name="a counter")
+        o = self.block(self.few(leave), x.orelse)
+        return backs, o.go + out.brk
+
+    def fetch(self, s, seq, k):
+        """([(state, the next item)], [state where there is none]). k turns are over."""
+        more, done = s, s.copy()
+        if seq.kind == "range":
+            a, b, c = seq.data
+            if c.parts or not c.const:
+                out = []                           # the step's sign decides which end is the first
+                for q, up in self.split(more, c - 1, seq.tags):
+                    if not up:
+                        q.add("le", c + 1, seq.tags)
+                    i = q.fresh("z", seq.tags, "a range's item")
+                    q.add("le", a - i if up else i - a, seq.tags)
+                    q.add("le", i - b + 1 if up else b - i + 1, seq.tags)
+                    out.append((q, V("int", seq.tags, i, name="a range's item")))
+                return out, [done]
+            i = a + k * c.const
+            more.add("le", (i - b + 1) if c.const > 0 else (b - i + 1), seq.tags)
+            done.add("le", (b - i) if c.const > 0 else (i - b), seq.tags)
+            return [(more, V("int", seq.tags, i, name="a range's item"))], [done]
+        if seq.kind == "iter":
+            how, parts, extra = seq.data
+            if how == "enumerate":
+                got, done_ = self.fetch(more, parts[0], k)
+                return [(a, V("tuple", items=(V("int", seq.tags, extra + k, name="a counter"), v))) for a, v in got], done_
+            if how == "zip":
+                states = [(more, ())]
+                for p in parts:
+                    states = [(b, vs + (v,)) for a, vs in states for b, v in self.fetch(a, p, k)[0]]
+                return [(a, V("tuple", items=vs)) for a, vs in states], [done]
+            got, _ = self.fetch(more, parts[0], k)          # reversed: as many items, in another order
+            return [(a, a.any("an item"))for a, _ in got], [done]
+        n = more.length(seq)
+        if seq.kind in ("any", "other"):
+            self.operator(more, seq)
+            self.operator(done, seq)
+        if n is not None and seq.kind not in ("map", "set"):
+            more.add("le", k - n + 1, seq.tags)
+            done.add("le", done.length(seq) - k, seq.tags)
+        v = self.item(more, seq)
+        if seq.kind == "map" and v.key():
+            more.keys[seq.obj, v.key()] = frozenset(seq.tags)
+        return [(more, v)], [done]
+
+    def item(self, s, seq):
+        """Some item of a sequence."""
+        name = f"an item of {seq.name}"
+        if seq.kind == "text":
+            return s.new("text", Lin(1), seq.tags, name)
+        if seq.kind == "bytes":
+            v = s.new("int", tags=seq.tags, name=name)
+            s.add("le", -v.num, seq.tags)
+            s.add("le", v.num - 255, seq.tags)
+            return v
+        if seq.kind == "range":
+            return s.new("int", tags=seq.tags, name=name)
+        return s.any(name)
+
+    # ---- targets
+    def store(self, s, t, v):
+        """The states after v is stored in t."""
+        match t:
+            case T.Name(id=n, where=w):
+                if w in ("local", "shared") and n in self.shared or w == "local":
+                    s.env[n] = v if v.name not in ("a new value", "a value") else v.but(name=n)
+                s.attrs.pop(("module", n), None)
+                return [s]
+            case T.Attr(e=e, name=n):
+                out = []
+                for a, o in self.ev(s, e):
+                    self.operator(a, o)
+                    a.escape(v)
+                    for key in [key for key in a.attrs if key[1] == n]:
+                        del a.attrs[key]
+                    if o.obj:
+                        a.attrs[o.obj, n] = v
+                    out.append(a)
+                return out
+            case T.Item(seq=e, i=i):
+                return [b for a, (o, j) in self.many(s, (e, i)) for b in self.put(a, t, o, j, v)]
+            case T.Cut(seq=e, parts=ps):
+                out = []
+                for a, vs in self.many(s, (e, *(p for p in ps if p))):
+                    a.escape(v)
+                    self.operator(a, *vs)
+                    if vs[0].obj and vs[0].kind in ("list", "any"):
+                        a.changed(vs[0], a.fresh("n", self.tags(a.length(vs[0])), f"the length of {vs[0].name}, after a slice was stored"))
+                    out.append(a)
+                return out
+            case T.Make(items=ts):
+                if v.kind == "tuple" and v.items is not None and len(v.items) == len(ts) and not any(isinstance(x, T.Star) for x in ts):
+                    vs = v.items
+                else:
+                    self.operator(s, v)
+                    stars = sum(isinstance(x, T.Star) for x in ts)
+                    n = s.length(v) if v.kind in SIZED or v.kind == "any" else None
+                    if n is not None:
+                        s.add("le" if stars else "eq", Lin(len(ts) - stars) - n, v.tags, "after")
+                    vs = [s.new("list", name="a starred target") if isinstance(x, T.Star) else self.item(s, v) for x in ts]
+                states = [s]
+                for x, y in zip(ts, vs):
+                    states = [b for a in states for b in self.store(a, x.e if isinstance(x, T.Star) else x, y.but(name=show(x)) if isinstance(x, T.Name) else y)]
+                return states
+        self.operator(s, v)
+        return [a for a, _ in self.ev(s, t)]
+
+    def put(self, s, node, o, j, v):
+        """o[j] = v"""
+        s.escape(v)
+        s.escape(j)
+        if o.kind == "map":
+            self.operator(s, o, j)
+            if o.obj in self.known(s):
+                s.changed(o, s.fresh("n", self.tags(s.lens[o.obj]), f"the length of {o.name}, after a key was stored"))
+            if j.key():
+                s.keys[o.obj, j.key()] = o.tags
+            self.site("index", node).void.append(o.tags)
+            return [s]
+        self.operator(s, o, j)
+        self.index(s, node, o, j)
+        for obj in [obj for obj in s.lens if s.kind[obj] in ("map", "set") and obj in s.escaped]:
+            s.lens[obj] = s.fresh("n", (), "the length of a map")      # o may be another name of it
+        return [s]
+
+    def known(self, s):
+        return s.lens
+
+    def delete(self, s, t):
+        match t:
+            case T.Name(id=n):
+                s.env.pop(n, None)
+                return [s]
+            case T.Make(items=ts):
+                states = [s]
+                for x in ts:
+                    states = [b for a in states for b in self.delete(a, x)]
+                return states
+            case T.Item(seq=e, i=i):
+                out = []
+                for a, (o, j) in self.many(s, (e, i)):
+                    self.operator(a, o, j)
+                    self.index(a, t, o, j)
+                    a.forget(under=frozenset({Tag("guess", f"{o.name}: a list or map of the language itself", o.obj)}), spare=o.obj) if o.kind == "any" else None
+                    n = a.length(o)
+                    if n is not None:
+                        a.changed(o, n - 1 if o.kind == "list" else a.fresh("n", self.tags(n), f"the length of {o.name}, after an item was deleted"))
+                    for key in [key for key in a.keys if key[0] == o.obj or key[0] in a.escaped]:
+                        del a.keys[key]
+                    out.append(a)
+                return out
+        out = []
+        for a, _ in self.ev(s, t.seq if isinstance(t, T.Cut) else t.e if isinstance(t, T.Attr) else t):
+            a.forget(everything=True)
+            out.append(a)
+        return out
+
+    def aug(self, s, x, t, op, e):
+        """t op= e: t is read once, then e, then t is stored. A list that is added to changes in place."""
+        out = []
+        reads = (t.seq, t.i) if isinstance(t, T.Item) else (t.e,) if isinstance(t, T.Attr) else ()
+        for a, vs in self.many(s, reads):
+            if isinstance(t, T.Item):
+                olds = self.get(a, t, *vs)
+            elif isinstance(t, T.Attr):
+                olds = [(a, self.attr(a, vs[0], t))]
+            else:
+                olds = self.ev(a, t)
+            for b, old in olds:
+                for c, v in self.ev(b, e):
+                    for d, new in self.binary(c, x, op, old, v):
+                        if old.kind == "list" and op in ("add", "mul"):
+                            d.changed(old, d.length(new))
+                            new = old
+                        elif old.kind in ("any", "map", "set"):
+                            d.forget(under=frozenset({OPERATORS}) if old.kind == "any" else frozenset())
+                            if old.obj in d.lens:          # x += y changes x itself if x is a list
+                                d.changed(old, d.fresh("n", self.tags(d.lens[old.obj]), f"the length of {old.name}, after an assignment with an operator"))
+                        if isinstance(t, T.Name):
+                            out += self.store(d, t, new)
+                        elif isinstance(t, T.Attr):
+                            d.escape(new)
+                            for key in [key for key in d.attrs if key[1] == t.name]:
+                                del d.attrs[key]
+                            if vs[0].obj:
+                                d.attrs[vs[0].obj, t.name] = new
+                            out.append(d)
+                        else:
+                            d.escape(new)
+                            out.append(d)
+        return out
+
+    # ---- unknown code that only an operand of unknown type can bring in
+    def operator(self, s, *vs):
+        """An operator, test, attribute or iteration meets these values. One of unknown type may run any code."""
+        if any(v.kind not in SCALAR and v.kind != "range" for v in vs):
+            s.forget(under=frozenset({OPERATORS}))
+
+    # ---- expressions: every way to evaluate, with the state after it
+    def many(self, s, es):
+        out = [(s, ())]
+        for e in es:
+            out = [(b, vs + (v,)) for a, vs in out for b, v in self.ev(a, e)]
+            if len(out) > CAP:
+                out = self.merge(out)
+        return out
+
+    def merge(self, out):
+        """Too many ways: one state, and values that are only what all have in common."""
+        s = self.meet([a for a, _ in out])
+        vs = [v for _, v in out]
+        if isinstance(vs[0], tuple):
+            return [(s, tuple(c[0] if all(v is c[0] for v in c) else self.join(s, "a value", c) for c in zip(*vs)))]
+        return [(s, vs[0] if all(v is vs[0] for v in vs) else self.join(s, "a value", vs))]
+
+    def ev(self, s, e):
+        self.step()
+        out = self.ev1(s, e)
+        return out if len(out) <= CAP else self.merge(out)
+
+    def ev1(self, s, e):
+        match e:
+            case T.Const(v=c):
+                return [(s, self.const(s, c))]
+            case T.Name():
+                return [(s, self.name(s, e))]
+            case T.Op(op=op, l=l, r=r):
+                return [y for a, (p, q) in self.many(s, (l, r)) for y in self.binary(a, e, op, p, q)]
+            case T.Un(op="not"):
+                return [(a, V("bool", const=ok)) for a, ok in self.cond(s, e)]
+            case T.Un(op=op, e=x):
+                out = []
+                for a, v in self.ev(s, x):
+                    self.operator(a, v)
+                    n = a.number(v)
+                    n = None if n is None else -n if op == "neg" else -n - 1 if op == "inv" else n
+                    out.append((a, V("int" if v.kind in ("int", "bool") else "any" if v.kind == "any" else v.kind, v.tags, n, name=v.name)
+                                if n is not None and v.kind != "any" else self.opaque(a, v, n)))
+                return out
+            case T.Cmp() | T.Logic() | T.IsKind() | T.Prim(op="truth" | "isnone") if not isinstance(e, T.Logic):
+                return [(a, V("bool", const=ok)) for a, ok in self.cond(s, e)]
+            case T.Logic(op=op, items=items):
+                todo, out = [s], []
+                for i, x in enumerate(items):
+                    nxt = []
+                    for a in todo:
+                        for b, v in self.ev(a, x):
+                            if i == len(items) - 1:
+                                out.append((b, v))
+                                continue
+                            for c, ok in self.truth(b, v):
+                                if ok == (op == "or_value"):
+                                    out.append((c, v))
+                                else:
+                                    nxt.append(c)
+                    todo = self.few(nxt)
+                return out
+            case T.Choose(c=c, a=x, b=y):
+                return [z for q, ok in self.cond(s, c) for z in self.ev(q, x if ok else y)]
+            case T.Item(seq=x, i=i):
+                return [y for a, (o, j) in self.many(s, (x, i)) for y in self.get(a, e, o, j)]
+            case T.Cut(seq=x, parts=ps):
+                return [y for a, vs in self.many(s, (x, *(p for p in ps if p))) for y in self.cut(a, ps, vs)]
+            case T.Make(kind=kind, items=items):
+                return [(a, self.made(a, kind, items, vs)) for a, vs in self.many(s, [x.e if isinstance(x, T.Star) else x for x in items])]
+            case T.Star(e=x):
+                return self.ev(s, x)
+            case T.Attr(e=x):
+                return [(a, self.attr(a, v, e)) for a, v in self.ev(s, x)]
+            case T.Prim():
+                return self.prim(s, e)
+            case T.Apply(sig=sig, args=xs, shown=shown):
+                out = []
+                for a, vs in self.many(s, xs):
+                    self.operator(a, *vs)
+                    out.append((a, self.result(a, sig, vs[0] if vs else None, shown)))
+                return out
+            case T.Method(e=x, name=n, args=xs):
+                return [(a, self.method(a, e, vs[0], vs[1:])) for a, vs in self.many(s, (x, *xs))]
+            case T.Walrus(name=n, e=x):
+                out = []
+                for a, v in self.ev(s, x):
+                    a.env[n] = v
+                    out.append((a, v))
+                return out
+            case T.Comp():
+                return self.comp(s, e)
+            case T.Later(reads=rs, names=names):
+                out = []
+                for a, vs in self.many(s, rs):
+                    for v in vs:
+                        a.escape(v)
+                    for n in names:
+                        if n in a.env:
+                            a.escape(a.env[n])
+                    out.append((a, V("other", name="a nested function")))
+                self.later(e)
+                return out
+            case T.Unknown(reads=rs, why=why, shown=shown):
+                out = []
+                for a, vs in self.many(s, rs):
+                    for v in vs:
+                        a.escape(v)
+                    a.forget()
+                    out.append((a, a.any(shown)))
+                return out
+        raise TypeError(f"{type(e).__name__} is no expression of the checking tree")
+
+    def opaque(self, s, v, n):
+        """The result of an operator on a value of unknown type; a number if the value is one."""
+        out = s.any(v.name)
+        if n is not None:
+            out.num = n
+        return out
+
+    def const(self, s, c):
+        if isinstance(c, bool):
+            return V("bool", const=c, name=repr(c))
+        if isinstance(c, int):
+            return V("int", num=Lin(c), const=c, name="a number")
+        if c is None:
+            return V("none", name="none")
+        if isinstance(c, float):
+            return V("float", const=c, name="a number")
+        if isinstance(c, (str, bytes)):
+            return s.new("text" if isinstance(c, str) else "bytes", const=c, name="a literal")
+        return V("other", name="a literal")
+
+    def name(self, s, e):
+        n = e.id
+        if e.where in ("local", "shared") and n in s.env:
+            return s.env[n]
+        if e.where == "builtin":
+            return V("other", name=n)
+        if e.where == "global":
+            if ("module", n) not in s.attrs:
+                s.attrs["module", n] = self.module_level(s, n)
+            return s.attrs["module", n]
+        v = s.any(n)
+        if e.where == "local" and not self.later_depth:
+            s.env[n] = v
+        return v
+
+    later_depth = 0
+
+    def module_level(self, s, n):
+        got = self.f.constants.get(n)
+        if got is None:
+            return s.any(n)
+        tags = {Tag("name", f"the module-level name {n} keeps its value")}
+        kind, data = got
+        if kind == "int":
+            return V("int", tags, s.linked(Lin(data), tags, n), name=n)
+        if kind in ("none", "float", "bool"):
+            return V(kind, tags, const=data, name=n)
+        v = s.new(kind, tags=tags, name=n)
+        s.lens[v.obj] = s.linked(Lin(data), tags, f"the length of {n}")
+        s.escape(v)
+        return v
+
+    def attr(self, s, o, e):
+        self.operator(s, o)
+        key = (o.obj, e.name)
+        if o.obj and key not in s.attrs:
+            s.attrs[key] = s.any(f"{o.name}.{e.name}")
+        return s.attrs[key] if o.obj else s.any(show(e))
+
+    def made(self, s, kind, items, vs):
+        for v in vs:
+            s.escape(v)
+        stars = [v for x, v in zip(items, vs) if isinstance(x, T.Star)]
+        if stars:
+            self.operator(s, *stars)
+            n = None
+            if kind in ("list", "tuple") and all(v.kind in SIZED for v in stars):
+                n = Lin(len(vs) - len(stars))
+                for v in stars:
+                    n += s.length(v)
+            v = s.new(kind)
+            if kind in ("list", "tuple"):
+                s.add("le", (Lin(len(vs) - len(stars)) if n is None else n) - s.lens[v.obj])
+            return v
+        if kind == "text":
+            self.operator(s, *vs)
+            return s.new("text")
+        if kind == "tuple":
+            return s.new("tuple", items=tuple(vs))
+        if kind == "list":
+            return s.new("list", Lin(len(vs)))
+        self.operator(s, *vs)
+        v = s.new(kind)
+        if kind == "map":
+            for k in vs[::2]:
+                if k.key():
+                    s.keys[v.obj, k.key()] = frozenset()
+        return v
+
+    def result(self, s, sig, me, shown, tags=frozenset()):
+        """A value as the trusted list describes it."""
+        n = s.length(me) if me is not None and "self" in sig.length + sig.value else None
+        lim = lambda x: n if x == "self" else None if x is None else lin(x)
+        v = s.new(sig.result, tags=tags, name=shown)
+        if v.kind == "tuple" and sig.length[0] == sig.length[1]:
+            return s.new("tuple", items=tuple(s.any(f"an item of {shown}", tags=tags) for _ in range(sig.length[0])), tags=tags, name=shown)
+        low, high = map(lim, sig.value if v.kind == "int" else sig.length)
+        t = v.num if v.kind == "int" else s.lens.get(v.obj)
+        if t is not None:
+            if low is not None:
+                s.add("le", low - t, tags)
+            if high is not None:
+                s.add("le", t - high, tags)
+        return v
+
+    def method(self, s, e, o, args):
+        table, shown = self.lang.methods, show(e)
+        sig, tags = table.get((o.kind, e.name)), o.tags
+        if sig is None and o.kind == "any" and e.name in self.lang.only:
+            kinds = self.lang.only[e.name]
+            tags = o.tags | {Tag("method", f"{o.name}: {' or '.join(kinds)}, since it has a method {e.name}", o.obj, kinds)}
+            sig = table[kinds[0], e.name]
+            s.forget(under=frozenset(tags), spare=o.obj)
+            if len(kinds) > 1 and sig.result in kinds:
+                v = s.any(shown, tags=tags)
+                v.num = None
+                if sig.length[1] == "self":
+                    s.add("le", s.length(v) - s.length(o), tags)
+                return v
+            if sig.change is not None:
+                for v in args:
+                    s.escape(v)
+                n = s.length(o)
+                new = n + sig.change[1] if sig.change[0] == "by" else s.fresh("n", self.tags(n), f"the length of {o.name}")
+                if sig.change[0] == "more":
+                    s.add("le", n - new, tags)
+                s.changed(o, s.linked(new, tags))
+                return V("none", tags)
+        if sig is None:
+            s.escape(o)
+            for v in args:
+                s.escape(v)
+            s.forget()
+            return s.any(shown)
+        self.operator(s, o if o.kind in ("list", "tuple", "map", "set") else V("none"), *args)
+        if sig.keeps:
+            for v in args:
+                s.escape(v)
+        out = self.result(s, sig, o, shown, frozenset(tags))
+        if sig.change is not None:
+            how, n = sig.change, s.length(o)
+            if n is not None:
+                new = n + how[1] if how[0] == "by" else Lin(how[1]) if how[0] == "to" else s.fresh("n", self.tags(n), f"the length of {o.name}")
+                if how[0] == "more":
+                    s.add("le", n - new, tags)
+                if how[0] == "by" and how[1] < 0:
+                    s.add("le", Lin(-how[1]) - n, tags, "after")
+                s.changed(o, new)
+            if how[0] != "more":
+                for key in [key for key in s.keys if key[0] == o.obj or key[0] in s.escaped]:
+                    del s.keys[key]
+        return out
+
+    def prim(self, s, e):
+        op, out = e.op, []
+        for a, vs in self.many(s, e.args):
+            v = vs[0]
+            if op != "range":
+                self.operator(a, *(x for x in vs if op not in ("len", "copy", "enumerate", "zip", "reversed") or x.kind in ("any", "other")))
+            if op == "len":
+                n = a.length(v)
+                out.append((a, V("int", v.tags, n, name=f"the length of {v.name}") if n is not None else self.positive(a, f"the length of {v.name}")))
+            elif op == "range":
+                nums = [a.number(x) for x in vs]
+                self.operator(a, *vs)
+                tags = frozenset().union(*(x.tags for x in vs))
+                if None in nums:
+                    out.append((a, a.any("a range")))
+                    continue
+                lo, hi, st = (Lin(0), nums[0], Lin(1)) if len(nums) == 1 else (*nums, Lin(1))[:3]
+                self.count += 1
+                out += [(b, V("range", tags, obj=self.count, data=(lo, hi, st), name="a range")) for b in self.range_length(a, lo, hi, st, tags, self.count)]
+            elif op in ("enumerate", "zip", "reversed"):
+                start = a.number(vs[1]) if op == "enumerate" and len(vs) > 1 else Lin(0)
+                if op == "enumerate":
+                    tags = vs[1].tags if len(vs) > 1 else frozenset()
+                    parts = (v,)
+                    if start is None:
+                        start = a.fresh("z", (), "a start value")
+                else:
+                    tags, parts = frozenset(), vs
+                if op == "reversed" and v.kind == "range" and not v.data[2].parts and abs(v.data[2].const) == 1:
+                    lo, hi, st = v.data                    # over an empty range this is wrong by the gap, so ask for lo <= hi
+                    for b, ok in self.split(a, (hi - lo) * st.const, v.tags):
+                        out.append((b, v.but(data=(hi - st.const, lo - st.const, -st) if ok else (Lin(0), Lin(0), Lin(1)))))
+                    continue
+                if any(p.kind in ("map", "set") for p in parts) and op != "enumerate":
+                    out.append((a, a.any("an iterator")))
+                else:
+                    out.append((a, V("iter", tags, data=(op, parts, start), name="an iterator")))
+            elif op in ("min", "max", "abs"):
+                p = a.number(v)
+                q = -p if op == "abs" and p is not None else a.number(vs[1]) if op != "abs" else None
+                if p is None or q is None:
+                    out.append((a, a.any(f"the result of {op}()") if op != "abs" or v.kind != "float" else V("float")))
+                    continue
+                tags = v.tags | vs[-1].tags
+                kind = "int" if all(x.kind in ("int", "bool") for x in vs) else "any"
+                for b, ok in self.split(a, (p - q) if op != "min" else (q - p), tags):      # ok: the first is the answer
+                    w = p if ok else q
+                    out.append((b, V("int", tags, w, name=f"the result of {op}()") if kind == "int" else self.opaque(b, v.but(name=f"the result of {op}()"), w)))
+            elif op == "int":
+                n = a.number(v) if v.kind in ("int", "bool") else None
+                out.append((a, V("int", v.tags, n, name=v.name) if n is not None else a.new("int", name="the result of int()")))
+            elif op == "copy":
+                n = a.length(v) if v.kind in SIZED else None
+                if v.kind == "any":                          # it may be an iterator, which has no length: only a link to one
+                    had = a.length(v)
+                    n = a.fresh("n", v.tags, f"the length of a copy of {v.name}", had)
+                    a.add("eq", n - had, self.tags(had) | {OPERATORS}, "link")
+                w = a.new(e.data, n, v.tags, name=f"a copy of {v.name}")
+                out.append((a, w))
+            else:
+                raise T.Unsupported(f"primitive {op}")
+        return out
+
+    def positive(self, s, name):
+        return V("int", num=s.fresh("n", (), name), name=name)
+
+    def range_length(self, s, lo, hi, st, tags, obj):
+        s.kind[obj] = "range"
+        if st.parts or not st.const:
+            s.lens[obj] = s.fresh("n", tags, "the length of a range")
+            return [s]
+        n = hi - lo if st.const > 0 else lo - hi
+        c = abs(st.const)
+        s.lens[obj] = s.fresh("n", tags, "the length of a range")
+        if c == 1 and n.parts:
+            return [s]                             # exact only after a split; a loop does not need it
+        if not n.parts:
+            s.lens[obj] = Lin(max(0, (n.const + c - 1) // c))
+        return [s]
+
+    def split(self, s, t, tags=()):
+        """[(state with t >= 0, True), (state with t < 0, False)]; one of them if t is a number."""
+        if not t.parts:
+            return [(s, t.const >= 0)]
+        a, b = s, s.copy()
+        a.add("le", -t, tags)
+        b.add("le", t + 1, tags)
+        return [(a, True), (b, False)]
+
+    # ---- operators
+    def binary(self, s, e, op, a, b):
+        self.operator(s, a, b)
+        tags = a.tags | b.tags
+        if op in T.DIVISIONS:
+            void = self.divide(s, e, op, a, b)
+            if void:
+                return [(s, s.new(a.kind, tags=a.tags))]
+        elif op in T.SHIFTS:
+            self.shift(s, e, a, b)
+        elif op not in T.ARITH:
+            raise T.Unsupported(f"operator {op}")
+        p, q = s.number(a), s.number(b)
+        if op == "mul":                            # a sequence and a number
+            for x, n in ((a, q), (b, p)):
+                if x.kind in ("list", "tuple", "text", "bytes") and n is not None:
+                    size, out = s.length(x), []
+                    for c, ok in self.split(s, n, tags):
+                        if ok and size.parts and n.parts:
+                            v = c.new(x.kind, tags=tags)
+                        else:
+                            v = c.new(x.kind, (make("mul", size, n) if ok else Lin(0)), tags)
+                        for y in x.items or ():
+                            c.escape(y)
+                        out.append((c, v))
+                    return out
+        if op == "add" and (a.kind in SIZED or b.kind in SIZED):
+            kind = a.kind if a.kind in SIZED else b.kind
+            other = b if a.kind in SIZED else a
+            if other.kind in (kind, "any") and kind != "range":
+                n = s.length(a) + s.length(b)
+                v = s.new(kind, n, tags | self.tags(n))
+                if a.items is not None and b.items is not None:
+                    v = s.new("tuple", items=a.items + b.items, tags=tags)
+                return [(s, v)]
+        if "float" in (a.kind, b.kind) and {a.kind, b.kind} <= {"int", "bool", "float", "any"} or op == "truediv" and {a.kind, b.kind} <= {"int", "bool"}:
+            return [(s, V("float", tags))]
+        if p is None or q is None or op in ("truediv", "matmul"):
+            return [(s, s.any("the result of an operator"))]
+        ints = {a.kind, b.kind} <= {"int", "bool"}
+        t = self.arith(s, op, p, q)
+        if t is None:
+            t = s.fresh("z", self.tags(p) | self.tags(q) | tags, f"the result of {op}")
+        if ints:
+            return [(s, V("int", tags, t, name=f"the result of {op}"))]
+        return [(s, self.opaque(s, V("any", name="the result of an operator"), t))]
+
+    def arith(self, s, op, p, q):
+        """The number, as a term that AnTT's side can say too, or None."""
+        if op == "add":
+            return p + q
+        if op == "sub":
+            return p - q
+        if op == "mul":
+            return make("mul", p, q)
+        if op in ("floordiv", "floormod"):
+            return make("quot" if op == "floordiv" else "rem", p, q)
+        small = not q.parts and 0 <= q.const <= 64
+        if op == "shl" and small:
+            return p * 2 ** q.const
+        if op == "ashr" and small:
+            return make("quot", p, Lin(2 ** q.const))
+        if op == "pow" and small and not p.parts and abs(p.const) <= 2 ** 16:
+            return Lin(p.const ** q.const)
+        if op == "bitand":
+            for x, m in ((p, q), (q, p)):
+                if not m.parts and m.const >= 0:
+                    return make("and", x, m)
+        return None
+
+    def guess(self, v):
+        """What must be assumed for v to be a number."""
+        return self.tags(v.num) if v.kind == "any" and v.num is not None else v.tags
+
+    def divide(self, s, e, op, a, b):
+        """Obligation: the divisor is not zero. True if this is no division at all. The dividend only has to be a
+        number of some kind, so that is all that is assumed of it."""
+        site = self.site("divisor", e)
+        over = a.tags | ({Tag("guess", f"{a.name}: a number", a.obj, ("int", "bool", "float"))} if a.kind == "any" else set())
+        if op == "floormod" and a.kind in ("text", "bytes") and self.lang.text_mod == "format":
+            site.void.append(a.tags)
+            return True
+        if a.kind not in ("int", "bool", "float", "any") or a.kind == "any" and a.num is None:
+            site.stuck.append(f"the dividend is no number but {a.kind if a.kind != 'any' else a.name}")
+        elif b.kind == "float" and b.const is not None and b.const == b.const and abs(b.const) != float("inf"):
+            self.goal(s, "divisor", e, [("ne", Lin(b.const.as_integer_ratio()[0]))], over | b.tags)
+        elif b.kind == "float":
+            site.stuck.append("the divisor is a float")
+        elif b.kind not in ("int", "bool", "any") or b.kind == "any" and b.num is None:
+            site.stuck.append("the divisor is no number" if op != "floormod" or a.kind != "any" else "% on a value that may be a text to format")
+        else:
+            self.goal(s, "divisor", e, [("ne", s.number(b))], over | b.tags)
+        return False
+
+    def shift(self, s, e, a, b):
+        """Obligation: the count is not negative."""
+        n = s.number(b)
+        if a.kind not in ("int", "bool", "any") or n is None:
+            self.site("shift", e).stuck.append("an operand is no number")
+        else:
+            self.goal(s, "shift", e, [("le", -n)], self.guess(a) | b.tags)
+
+    def get(self, s, e, o, j):
+        """o[j]"""
+        self.operator(s, o if o.kind in ("map", "any", "other", "set") else V("none"), j if o.kind in ("map", "any") else V("none"))
+        self.index(s, e, o, j)
+        if o.kind == "tuple" and o.items is not None and j.num is not None and not j.num.parts and -len(o.items) <= j.num.const < len(o.items):
+            return [(s, o.items[j.num.const])]
+        if o.kind == "range":
+            return [(s, s.new("int", tags=o.tags, name="an item of a range"))]
+        return [(s, self.item(s, o) if o.kind not in ("map",) else s.any(show(e)))]
+
+    def index(self, s, e, o, j):
+        """Obligation: the index is in range, or the key is there. A value of unknown type is never taken for a list
+        in silence: the goal then carries that as an assumption."""
+        site, n = self.site("index", e), s.number(j)
+        has = s.keys.get((o.obj, j.key())) if o.obj and j.key() else None
+        if o.kind == "map" or has is not None:
+            name = ("prop", f"key {j.key()} of {o.obj}")
+            if has is None:
+                site.stuck.append("a map may lack the key")
+                if j.key():
+                    s.keys[o.obj, j.key()] = o.tags
+                return
+            guess = {Tag("guess", f"{o.name}: a map", o.obj, ("map",))} if o.kind == "any" else set()
+            site.goals.append(Goal((name,), ((name, has, None),), frozenset(has | o.tags | guess), s.typed))
+        elif o.kind not in SIZED and o.kind != "any":
+            site.stuck.append("no sequence or map of the language itself")
+        elif o.kind == "any" and j.kind not in ("int", "bool", "any"):
+            site.stuck.append(f"an item by a {j.kind}: the container's type is not known, and a map may lack the key")
+        elif n is None:
+            site.stuck.append("the index is no number")
+        else:
+            size = s.length(o)
+            self.goal(s, "index", e, [("le", -size - n), ("le", n - size + 1)], o.tags | j.tags)
+
+    def cut(self, s, ps, vs):
+        """o[lo:hi:step]: never an error, and the result is no longer than o."""
+        o, rest = vs[0], iter(vs[1:])
+        lo, hi, st = (next(rest) if p else None for p in ps)
+        self.operator(s, *vs)
+        if o.kind not in SIZED or o.kind == "range":
+            if o.kind != "any":
+                return [(s, s.any("a slice"))]
+        size, tags = s.length(o), o.tags
+        num = lambda v: None if v is None else s.number(v) if v.kind == "int" else None
+        n, out = None, None
+        if st is None and (lo is None or num(lo) is not None) and (hi is None or num(hi) is not None):
+            tags = tags.union(*(v.tags for v in (lo, hi) if v))
+            a, b = num(lo) if lo else Lin(0), num(hi) if hi else None
+            if hi is None and not a.parts:                        # o[k:], o[-k:]
+                out = self.split(s, size - abs(a.const), tags)
+                out = [(q, (size - a if a.const >= 0 else Lin(-a.const)) if ok else (Lin(0) if a.const >= 0 else size)) for q, ok in out]
+            elif lo is None and not b.parts:                      # o[:k], o[:-k]
+                out = self.split(s, size - abs(b.const), tags)
+                out = [(q, (b if b.const >= 0 else size + b) if ok else (size if b.const >= 0 else Lin(0))) for q, ok in out]
+            elif lo is None and hi is None:
+                out = [(s, size)]
+        if out is None:
+            t = s.fresh("n", self.tags(size) | tags, f"the length of a slice of {o.name}")
+            s.add("le", t - size, tags)
+            out = [(s, t)]
+        res = []
+        for q, t in out:
+            if o.kind == "any":
+                v = q.any(f"a slice of {o.name}", tags=self.tags(size))
+                v.num = None
+                q.lens[v.obj], q.kind[v.obj] = t, "any"
+            else:
+                v = q.new(o.kind, t, o.tags, f"a slice of {o.name}")
+            res.append((q, v))
+        return res
+
+    # ---- conditions: every way to come out true or false
+    def cond(self, s, e):
+        self.step()
+        out = self.cond1(s, e)
+        if len(out) <= CAP:
+            return out
+        return [(self.meet(g), ok) for ok in (True, False) if (g := [a for a, b in out if b == ok])]
+
+    def cond1(self, s, e):
+        match e:
+            case T.Un(op="not", e=x):
+                return [(a, not ok) for a, ok in self.cond(s, x)]
+            case T.Logic(op=op, items=items):
+                todo, out = [s], []
+                for x in items:
+                    nxt = []
+                    for a in todo:
+                        for b, ok in self.cond(a, x):
+                            if ok == (op == "or_value"):
+                                out.append((b, ok))
+                            else:
+                                nxt.append(b)
+                    todo = self.few(nxt)
+                return out + [(a, op != "or_value") for a in todo]
+            case T.Cmp(first=x, ops=ops, rest=ys):
+                todo, out = self.ev(s, x), []
+                for op, y in zip(ops, ys):
+                    nxt = []
+                    for a, v in todo:
+                        for b, w in self.ev(a, y):
+                            for c, ok in self.compare(b, op, v, w, x, y):
+                                (nxt if ok else out).append((c, w) if ok else (c, False))
+                    todo, x = nxt, y
+                return out + [(a, True) for a, _ in todo]
+            case T.IsKind(e=x, kinds=kinds):
+                out = []
+                for a, v in self.ev(s, x):
+                    self.operator(a, v)
+                    b = a.copy()
+                    tag = Tag("test", f"{v.name}: {' or '.join(kinds)}, as tested, and no subclass with other rules", v.obj or 0, tuple(kinds))
+                    if v.kind == "any" and isinstance(x, T.Name) and x.id in a.env:
+                        self.narrow(a, x.id, v, kinds, tag)
+                    out += [(a, True), (b, False)]
+                return out
+            case T.Prim(op="truth", args=(x,)):
+                if isinstance(x, (T.Cmp, T.Logic, T.IsKind)) or isinstance(x, T.Un) and x.op == "not":
+                    return self.cond(s, x)
+                return [y for a, v in self.ev(s, x) for y in self.truth(a, v)]
+            case T.Const(v=bool(c)):
+                return [(s, c)]
+        return [y for a, v in self.ev(s, e) for y in self.truth(a, v)]
+
+    def narrow(self, s, name, v, kinds, tag):
+        """A test has told what v is."""
+        ks, tags = set(kinds), v.tags | {tag}
+        if ks <= {"int", "bool"}:
+            num = s.fresh("z", tags, v.name)
+            if v.num is not None:
+                s.add("eq", num - v.num, tags, "link")
+                s.typed.update({a: frozenset(tags) for a, _ in v.num.parts if a in self.info and {t.of for t in self.info[a][0]} == {v.obj}})
+            s.env[name] = V("int", tags, num, v.obj, name=v.name)
+        elif len(ks) == 1 and next(iter(ks)) in ("text", "bytes", "tuple", "list", "map", "set", "float"):
+            kind = next(iter(ks))
+            if kind != "float":
+                n = s.length(v)
+                s.lens[v.obj] = s.linked(n, tags)
+                s.typed.update({a: frozenset(tags) for a, _ in n.parts if a in self.info and {t.of for t in self.info[a][0]} == {v.obj}})
+                s.kind[v.obj] = kind
+            s.env[name] = v.but(kind=kind, tags=tags, num=None)
+
+    def truth(self, s, v):
+        """Is v true: nonzero, nonempty, not none?"""
+        if v.kind == "bool" and isinstance(v.const, bool):
+            return [(s, v.const)]
+        if v.kind == "none":
+            return [(s, False)]
+        self.operator(s, v)
+        yes, no = s, s.copy()
+        ts = []
+        if (n := s.number(v)) is not None and v.kind != "bool":
+            ts.append(n)
+        if v.kind in SIZED or v.kind == "any":
+            ts.append(yes.length(v))
+            no.lens, no.kind, no.hyps = dict(yes.lens), dict(yes.kind), yes.hyps
+        ways = {True, False}
+        for t in ts:
+            if not t.parts:
+                ways = {t.const != 0}
+            yes.add("ne", t, v.tags)
+            no.add("eq", t, v.tags)
+        return [(q, ok) for q, ok in ((yes, True), (no, False)) if ok in ways]
+
+    def compare(self, s, op, a, b, x, y):
+        if op in ("in", "notin"):
+            out = self.member(s, a, b)
+            return out if op == "in" else [(q, not ok) for q, ok in out]
+        if op in ("same", "notsame"):
+            if "none" in (a.kind, b.kind):
+                if a.kind == b.kind:
+                    return [(s, op == "same")]
+                v, n = (a, x) if b.kind == "none" else (b, y)
+                if v.kind != "any":
+                    return [(s, op != "same")]
+                yes, no = s, s.copy()
+                if isinstance(n, T.Name) and n.id in yes.env:
+                    yes.env[n.id] = V("none", name=v.name)
+                return [(yes, op == "same"), (no, op != "same")]
+            return [(s, True), (s.copy(), False)]
+        self.operator(s, a, b)
+        p, q = s.number(a), s.number(b)
+        if p is not None and q is not None:
+            d, tags = p - q, a.tags | b.tags
+            yes = {"lt": ("le", d + 1), "le": ("le", d), "gt": ("le", -d + 1), "ge": ("le", -d), "eq": ("eq", d), "ne": ("ne", d)}[op]
+            no = {"lt": ("le", -d), "le": ("le", -d + 1), "gt": ("le", d), "ge": ("le", d + 1), "eq": ("ne", d), "ne": ("eq", d)}[op]
+            if not d.parts:
+                return [(s, {"le": yes[1].const <= 0, "eq": yes[1].const == 0, "ne": yes[1].const != 0}[yes[0]])]
+            t, f = s, s.copy()
+            t.add(*yes, tags)
+            f.add(*no, tags)
+            return [(t, True), (f, False)]
+        t, f = s, s.copy()
+        for v, w in ((a, b), (b, a)):                             # equal to a literal text: as long as it
+            if op in ("eq", "ne") and w.kind in ("text", "bytes") and w.const is not None and v.kind in ("any", w.kind):
+                guess = set() if v.kind != "any" else {Tag("guess", f"{v.name}: a {w.kind}", v.obj, (w.kind,))}
+                n = s.length(v)
+                f.lens, f.kind = dict(s.lens), dict(s.kind)
+                same, other = (t, f) if op == "eq" else (f, t)
+                same.add("eq", n - len(w.const), v.tags | guess)
+                if not w.const:
+                    other.add("ne", n, v.tags | guess)
+                break
+        return [(t, True), (f, False)]
+
+    def member(self, s, a, b):
+        self.operator(s, a, b)
+        yes, no = s, s.copy()
+        n = s.number(a)
+        if b.kind == "range" and n is not None and not b.data[2].parts and b.data[2].const > 0:
+            yes.add("le", b.data[0] - n, a.tags | b.tags)
+            yes.add("le", n - b.data[1] + 1, a.tags | b.tags)
+        elif b.kind == "tuple" and b.items and n is not None and all(x.kind == "int" and x.num is not None and not x.num.parts for x in b.items):
+            yes.add("le", Lin(min(x.num.const for x in b.items)) - n, a.tags)
+            yes.add("le", n - max(x.num.const for x in b.items), a.tags)
+        elif b.kind in ("map", "any") and b.obj and a.key():
+            yes.keys[b.obj, a.key()] = b.tags
+        return [(yes, True), (no, False)]
+
+    # ---- bodies that run elsewhere
+    def later(self, e):
+        """A nested function's body. Nothing is known when it runs: not its arguments, and not the names around it."""
+        keep, self.later_depth, shared, self.shared = self.depth, 1, self.shared, frozenset()
+        s = State(self)
+        for name, kind, how in e.params:
+            s.env[name] = s.new("tuple" if how == "star" else "map", name=name) if how != "plain" else \
+                s.new(kind, tags={Tag("declared", f"{name}: {kind}, as declared")}, name=name) if kind else s.any(name)
+            s.escape(s.env[name])
+        self.block([s], e.body)
+        self.depth, self.later_depth, self.shared = keep, 0, shared
+
+    def comp(self, s, e):
+        """A comprehension, as the loops that it stands for. Its variables are its own."""
+        if id(e) not in self.cache:
+            body = (T.Do(T.Make("tuple", e.items, at=e.at), at=e.at),)
+            for target, seq, conds in reversed(e.gens):
+                for c in reversed(conds):
+                    body = (T.If(c, body, (), at=e.at),)
+                body = (T.For(target, seq, body, (), at=e.at),)
+            self.cache[id(e)] = body, bound([T.For(t, T.Const(None), (), ()) for t, _, _ in e.gens])
+        body, own = self.cache[id(e)]
+        keep = {n: s.env.get(n) for n in own}
+        one, size = len(e.gens) == 1 and not e.gens[0][2] and e.kind in ("list", "now"), None
+        if one and isinstance(e.gens[0][1], (T.Name, T.Attr)):    # as many items as the sequence has now
+            v = self.ev(s, e.gens[0][1])[0][1]
+            if v.kind in SIZED and v.kind != "range":
+                size = s.length(v), v.tags
+        out = []
+        for a in self.block([s], body).go:
+            for n, v in keep.items():
+                if v is None:
+                    a.env.pop(n, None)
+                else:
+                    a.env[n] = v
+            out.append((a, a.any("an iterator") if e.kind == "now" else a.new(e.kind, size[0] if size else None, size[1] if size else (), "a comprehension")))
+        return out
+
+
+WEIGHT = {"declared": 4, "test": 2, "name": 3, "guess": 20, "method": 12, "operators": 60, "fixed": 300, "alias": 100}
+
+
+def weight(h):
+    return (sum(WEIGHT[t.cls] for t in h[1]), h[2] == "after", isinstance(h[2], tuple), repr(h[0]))
+
+
+def check(f, language):
+    """The obligations of a function, as a Run. A function too large is run again with less care for its loops."""
+    for simple in (False, True):
+        run, Meter.left = Run(f, language, simple), WORK
+        try:
+            return run.run()
+        except (TooLarge, Work):
+            pass
+        finally:
+            Meter.left = 10 ** 9
+    run.sites, run.too_large = {}, True
+    return run

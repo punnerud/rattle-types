@@ -1,0 +1,67 @@
+Milestone A: the checking path on the fixed sample of survey/sample.json (seed "rattle-python milestone A",
+drawn before any work; sha256 50eccf94a513e4785e45df3bb11c86b9022f37dd740876f286ee7151ebf1a2bb). Made by
+`python3 survey/measure.py`, one function at a time, each through AnTT with an empty cache of its own, on the
+efficiency cores of an M-series Mac, with nothing else of ours running. The sample was not looked at during
+development; the 300 other functions of sample.json were. Per site: survey/sample-results.jsonl.
+
+"proved" means that AnTT's kernel admitted every theorem of that exact obligation, with no hole and no assumed
+declaration. The assumptions beside a result are part of it: a result with an assumption says "if this holds".
+"refuted" needs an input that was run, and only functions that the porting subset takes whole are run, by our own
+evaluator: no function of the sample is such a one, so none can be refuted here.
+
+sample: 300 functions, 868 sites; Python 3.15.3; tools 3fc1672678e0440fccc8f610b1330b27
+
+                                               all        proved       refuted         moved       unknown
+every obligation                               816     281 34.4%       0  0.0%      26  3.2%     509 62.4%
+  trivial: its goal has no unknowns             71      71 100.0%       0  0.0%       0  0.0%       0  0.0%
+  repeated: met before on the same paths        34      34 100.0%       0  0.0%       0  0.0%       0  0.0%
+  the others                                   711     176 24.8%       0  0.0%      26  3.7%     509 71.6%
+    division                                    24       8 33.3%       0  0.0%       2  8.3%      14 58.3%
+    index                                      682     168 24.6%       0  0.0%      22  3.2%     492 72.1%
+    shift                                        5       0  0.0%       0  0.0%       2 40.0%       3 60.0%
+sites without an obligation (text formatting, storing in a map): 52
+
+of the other obligations that are proved: 13 with no assumption, 163 with
+    146  guess      a value has a kind that its use suggests
+    140  operators  operators of unknown values run no code that matters
+     37  fixed      unknown code does not change a length
+     25  method     a method name means a builtin kind
+      5  alias      two arguments are not the same object
+      4  test       a test says what kind a value has
+      3  name       a module-level name is not rebound
+      1  declared   a declared type is true
+
+of the other obligations that are moved: 2 with no assumption, 24 with
+     24  guess      a value has a kind that its use suggests
+     18  operators  operators of unknown values run no code that matters
+      5  fixed      unknown code does not change a length
+      1  test       a test says what kind a value has
+      1  name       a module-level name is not rebound
+      1  declared   a declared type is true
+
+why unknown
+    163  an item by a text
+    110  the result of a call
+     77  an attribute or its length
+     41  an item or slice of a container
+     38  a number or length that a loop changes
+     27  a length that an unknown call may change
+     25  nothing is known of an argument or its length, and the condition could not be moved
+     11  an item by a tuple
+      9  a map may lack the key
+      3  % on a value that may be a text to format
+      3  the checker gives no result for it
+      2  the divisor is a float
+
+functions with every obligation proved: 65 of 300; given up as too large for separate paths: 1
+nodes 24992, of them Unknown 826 (3.31%)
+seconds per function, whole                median   0.316   95%   1.715   most   8.734   sum   132.2
+seconds per function, without AnTT         median   0.016   95%   1.465   most   8.407   sum    83.0
+seconds per function, AnTT, where it ran   median   0.351   95%   0.397   most   0.531   sum    49.2
+
+attempts, in milliseconds (search: the helper's, which settles nothing; the others: in AnTT)
+  constants       71 tried     71 worked   median     6.07   95%     7.93
+  hypothesis      36 tried     36 worked   median     1.00   95%     1.15
+  omega          200 tried    200 worked   median     7.05   95%    22.27
+  search         625 tried    307 worked   median     0.59   95%    21.33
+the helper expected a proof and AnTT refused: 0

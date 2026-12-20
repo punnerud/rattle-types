@@ -12,6 +12,7 @@ from gen import Programs, reformat, value, integer, EDGES
 from corners import CORNERS
 from negative import NEGATIVE
 import locktests
+import looser
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SAMPLES = {os.path.basename(p): open(p, "rb").read() for p in sorted(glob.glob(HERE + "/../samples/*.py"))}
@@ -387,7 +388,8 @@ def recheck(r, size):
     with_contract = X.index(forward(BASE)[0], {"low": "result < 128"})
     need(X.recheck(old, with_contract) == {"low", "both"}, "a contract is part of the interface")
     need(X.recheck(old, old, None, {"translator": "2"}) == set(old), "a new translator rechecks all")
-    need(X.recheck(old, old, None, {"python": "0"}) == set(old), "a new Python rechecks all")
+    need(X.recheck(old, old, None, {"language": "another"}) == set(old), "another language rechecks all")
+    need(X.recheck(old, old, None, {"language version": "0"}) == set(old), "a new Python rechecks all")
     n += 3
     # any change to the core changes a hash: each integer, operator and name of the samples
     for name, src in SAMPLES.items():
@@ -416,3 +418,10 @@ CHECKS = {"roundtrip": (roundtrip, 40), "residual is lean": (lean, 0), "samples"
           "corners": (corners, 0), "random programs": (programs, 1500), "core edits": (edits, 0),
           "rejections": (negative, 0), "recheck index": (recheck, 30),
           "lock file": (lambda r, size: locktests.lockfile(need, SAMPLES), 0)}
+LOW = ["/usr/sbin/taskpolicy", "-b"] if os.path.exists("/usr/sbin/taskpolicy") else []
+LOOSE = {"the border": (lambda r, size: looser.border(need), 0), "forget": (lambda r, size: looser.planted(need), 0),
+         "trusted lists": (lambda r, size: looser.trusted(need, r, size), 400), "arithmetic": (lambda r, size: looser.arithmetic(need, r, size), 3000),
+         "results in the lock": (lambda r, size: locktests.results(need), 0),
+         "the same in every process": (lambda r, size: looser.same_everywhere(need, LOW), 0),
+         "through AnTT": (lambda r, size: looser.end_to_end(need, LOW), 0),
+         "random programs, loose": (lambda r, size: looser.programs(need, r, size), 300)}

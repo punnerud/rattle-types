@@ -1,0 +1,61 @@
+-- Division that rounds down, and its remainder, for `omega`: rules on the positive and negative parts, as
+-- RattleIntegers.Proofs.Integer has them for the other operations. The divisor is a numeral, of either sign.
+from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌/◌, ◌<◌
+from RattleIntegers.Integer use
+    floor_div, negative_part, neg_ℤ, negsuc, pos, positive_part, ℤ, ◌+ℤ◌, ◌<ℤ◌, ◌≤ℤ◌
+from RattleIntegers.Proofs.Integer use integers
+from RattleIntegers.Proofs.Modulo use floor_div-modulo, modulo-lt
+from native.Bits use bit_and-le_right
+from std.Logic use ◌⊎◌
+from std.Path use refl, ◌≡◌
+from pyport.Eval use int_and, quotient, remainder
+
+pub positive_part-floor : (a : ℤ) (n : ℕ) → positive_part (floor_div a n) ≡ positive_part a / n
+positive_part-floor (pos m) n = refl
+positive_part-floor (negsuc m) n = omega
+
+-- here the quotient rounds away from zero
+pub negative_part-floor : (a : ℤ) (k : ℕ)
+    → negative_part (floor_div a (suc k)) ≡ (negative_part a + k) / suc k
+negative_part-floor (pos m) k = grind
+negative_part-floor (negsuc m) k = grind
+
+pub ruleset floors = (integers, positive_part-floor, negative_part-floor)
+
+-- A divisor that is no numeral: the remainder has its sign and is smaller. Listed at its arguments, since `omega`
+-- takes a product of unknowns for a number of its own.
+pub remainder-positive : (a b : ℤ) → pos 0 <ℤ b → (pos 0 ≤ℤ remainder a b) × (remainder a b <ℤ b)
+remainder-positive a (pos n) h =
+    omega (integers, floor_div-modulo n n_positive a, modulo-lt n n_positive a)
+  where
+    n_positive : 0 < n
+    n_positive = omega
+remainder-positive a (negsuc n) h = absurd omega
+
+-- x & m for a mask m that is not negative
+pub and-mask : (a : ℤ) (m : ℕ) → (pos 0 ≤ℤ int_and a (pos m)) × (int_and a (pos m) ≤ℤ pos m)
+and-mask (pos a) m = omega (bit_and-le_right a m)
+and-mask (negsuc a) m = omega
+
+-- The probe that failed in the first stage, and what a generator's goals look like.
+pub floor_middle : (lo hi : ℤ) (n : ℕ) → pos 0 ≤ℤ lo → lo <ℤ hi → hi ≤ℤ pos n
+    → (lo ≤ℤ quotient (lo +ℤ hi) (pos 2)) × (quotient (lo +ℤ hi) (pos 2) <ℤ hi)
+floor_middle lo hi n a b c = omega floors
+
+pub mod_numeral : (a : ℤ) → (pos 0 ≤ℤ remainder a (pos 7)) × (remainder a (pos 7) <ℤ pos 7)
+mod_numeral a = omega floors
+
+pub mod_negative : (a : ℤ) → (remainder a (negsuc 6) ≤ℤ pos 0) × (negsuc 6 <ℤ remainder a (negsuc 6))
+mod_negative a = omega floors
+
+pub wrap_around : (i : ℤ) (n : ℕ) → (pos n ≡ pos 0 → ⊥)
+    → (neg_ℤ (pos n) ≤ℤ remainder i (pos n)) × (remainder i (pos n) <ℤ pos n)
+wrap_around i n h = omega (floors, remainder-positive i (pos n) (omega floors))
+
+pub masked : (x : ℤ) (n : ℕ) → pos n ≡ pos 256
+    → (neg_ℤ (pos n) ≤ℤ int_and x (pos 255)) × (int_and x (pos 255) <ℤ pos n)
+masked x n h = omega (floors, and-mask x 255)
+
+-- a hypothesis with a choice
+pub nonzero : (x y : ℤ) (n : ℕ) → (pos n ≡ pos 0) ⊎ (pos 3 <ℤ y) → pos 2 ≤ℤ pos n → y ≡ pos 0 → ⊥
+nonzero x y n h k = omega floors

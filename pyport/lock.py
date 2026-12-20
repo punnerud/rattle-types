@@ -1,21 +1,25 @@
 """A lock file that plain Python can check: which functions are as they were, and which must be proved again.
 
-    python3 -m pyport.lock write LOCK FILE..     parse the files and write their hashes
+    python3 -m pyport.lock write LOCK FILE..     parse the files and write their hashes; nothing is proved
+    python3 -m pyport.lock prove LOCK FILE..     the same, and let AnTT decide the obligations of what has changed
     python3 -m pyport.lock check LOCK            exit 0 if nothing has to be proved again, else 1 and why
 
-The checked code is parsed, never imported or run. A match says that the CODE is the code that the lock file
-was written for. It says nothing about whether a proof was made: DESIGN.md section 7.
+`check` needs no AnTT. The checked code is parsed, never imported or run. A match says that the CODE and its obligations
+are those that the lock file was written for. It does not say that AnTT ever saw them: DESIGN.md section 7.
 """
 import ast
 import builtins
 import io
 import json
+import os
 import sys
 import tokenize
 import warnings
 from . import core as C
 from .front import forward
-from .index import VERSIONS, digest, index
+from shared import prove as P
+from . import loose
+from .index import LANGUAGE, VERSIONS, digest, index
 
 DEFS = (ast.FunctionDef, ast.AsyncFunctionDef)
 NOT_PROVED = "not proved"
@@ -176,7 +180,66 @@ def components(graph):
 
 
 def versions():
-    return {"python": ".".join(map(str, sys.version_info[:3])), **VERSIONS}
+    return {**LANGUAGE, **VERSIONS}
+
+
+def decide(file, name, antt, module=None):
+    """The obligations of one function in the order of its text, as a lock file keeps them. Without `antt` they are
+    only stated: what AnTT would have to accept."""
+    module = module or loose.Module(file.tree)
+    plans, _, planner, _ = loose.results(module, file.units[name], name, [x.decode("utf-8", "replace") for x in file.lines], antt, "Lock")
+    return [r.record(planner.texts) for _, r in sorted(plans.items(), key=lambda x: (x[0][1], x[0][0]))]
+
+
+def verdict(obligations):
+    """`proved` only if AnTT accepted every obligation that there is."""
+    if obligations is None:
+        return NOT_PROVED
+    real = [o for o in obligations if o["result"] != "none"]
+    return "no obligations" if not real else "proved" if all(o["result"] == "proved" for o in real) else NOT_PROVED
+
+
+def prove(sources, antt, old=None):
+    """The lock, with AnTT's results. A function's results are taken from `old` only if its whole key is the same and
+    its obligations, worked out again now, are the ones that the old results are about."""
+    lock = make(sources)
+    keep = {(f, n) for f, n, state, _ in compare(old, lock) if state in ("unchanged", "below")} if old else set()
+    keep -= {(f, n) for f, n, _ in stale(old, sources)} if old else set()
+    for f, es in lock["files"].items():
+        file = File(sources[f])
+        module = loose.Module(file.tree)
+        for n, e in es.items():
+            was = old["files"][f][n].get("obligations") if (f, n) in keep else None
+            e["obligations"] = was if was is not None else decide(file, n, antt, module)
+            e["result"] = verdict(e["obligations"])
+    lock["prover"] = getattr(antt, "build", None) or (old or {}).get("prover")
+    return lock
+
+
+def stale(lock, sources):
+    """The functions whose stored obligations are not the ones that their code has now. A result is never taken from
+    the lock file for a goal, an assumption or a proof text that has changed, whatever the other hashes say."""
+    out = []
+    said = lambda o: (o["kind"], o["proof"], o["assumes"], o.get("preconditions"))
+
+    def holds(o, p):                                            # p: worked out now, without AnTT; o: in the lock
+        if "refuted" in (o["result"], p["result"]):
+            return o["result"] == p["result"] and o.get("example") == p.get("example")
+        return o["result"] not in ("proved", "moved") or o["proof"] and said(o) == said(p)
+    for f, es in lock["files"].items():
+        file = File(sources[f]) if f in sources else None
+        module = loose.Module(file.tree) if file else None
+        for n, e in es.items():
+            if e.get("obligations") is None or file is None or n not in file.units:
+                if e["result"] != NOT_PROVED and e.get("obligations") is None:
+                    out.append((f, n, "a result without obligations"))
+                continue
+            now = decide(file, n, None, module)
+            if len(now) != len(e["obligations"]) or not all(map(holds, e["obligations"], now)):
+                out.append((f, n, "an obligation changed"))
+            elif e["result"] != verdict(e["obligations"]):
+                out.append((f, n, "the result is not what its obligations say"))
+    return out
 
 
 def make(sources):
@@ -224,18 +287,32 @@ def read(names):
 
 
 def main(args):
-    if len(args) < 2 or args[0] not in ("write", "check"):
+    if len(args) < 2 or args[0] not in ("write", "prove", "check"):
         sys.exit(__doc__)
-    if args[0] == "write":
-        lock = make(read(args[2:]))
+    if args[0] != "check":
+        if args[0] == "write":
+            lock = make(read(args[2:]))
+        else:
+            home = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+            low = ["/usr/sbin/taskpolicy", "-b"] if os.path.exists("/usr/sbin/taskpolicy") else []
+            old = None
+            if os.path.exists(args[1]):
+                with open(args[1], encoding="utf-8") as f:
+                    old = json.load(f)
+            lock = prove(read(args[2:]), P.Antt(os.path.join(home, "scratch", "lock"), home, low=low), old)
         with open(args[1], "w", encoding="utf-8") as f:
             json.dump(lock, f, indent=1, sort_keys=True)
             f.write("\n")
-        print(sum(map(len, lock["files"].values())), "functions locked, all of them", NOT_PROVED)
+        got = [e["result"] for es in lock["files"].values() for e in es.values()]
+        print(len(got), "functions locked:", ", ".join(f"{got.count(x)} {x}" for x in ("proved", "no obligations", NOT_PROVED)))
         return 0
     with open(args[1], encoding="utf-8") as f:
         lock = json.load(f)
-    rows = compare(lock, make(read(lock["files"])))
+    sources = read(lock["files"])
+    rows = compare(lock, make(sources))
+    late = {(f, n): why for f, n, why in stale(lock, sources)}
+    rows = [(f, n, "prove" if (f, n) in late and state in ("unchanged", "below") else state, "; ".join(x for x in (why, late.get((f, n))) if x))
+            for f, n, state, why in rows]
     for f, n, state, why in rows:
         if state != "unchanged":
             print(f"{state:9} {f}:{n}  {why or WHY[state]}".rstrip())

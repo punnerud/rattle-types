@@ -39,4 +39,4 @@ pub below_middle : (xs : List ℤ) (i j : ℕ) (x : ℤ) → Sorted xs → i ≤
     → get_or xs j (pos 0) <ℤ x → get_or xs i (pos 0) <ℤ x
 below_middle xs i j x s h k l = grind integers
 
--- Not here, since `integers` has no rule for floor_div (tried 2026-12-20): `middle` with Python's // for /ℤ.
+-- `middle` with division that rounds down in place of /ℤ is in Floor.antt: `integers` alone has no rule for floor_div.

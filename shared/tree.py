@@ -1,0 +1,248 @@
+"""The checking tree. A language adapter makes one of every function, and what it does not understand is an
+`Unknown` in the tree. The shared checker (check.py) gives the tree its meaning.
+
+This is another type than the porting core. No class is shared, and a core node refuses to hold a node of this
+module, so a porting path cannot take one: it goes on rejecting what it does not know.
+
+Operands are evaluated from left to right. Operators are named by meaning: `floordiv` rounds down, `truncdiv`
+towards zero; a language that has one must not write the other.
+"""
+from dataclasses import dataclass, field, fields
+
+
+class Unsupported(Exception):
+    """A language asks for a rule that the shared part does not have yet. Never replaced by another rule."""
+
+
+@dataclass(frozen=True)
+class Language:
+    """What the tree's meaning leaves to the language. There are no defaults: an adapter decides each one."""
+    name: str
+    version: str
+    ints: str               # unbounded; wrap64, trap64 and the like are refused
+    index: str              # from_end: -n <= i < n; from_start: 0 <= i < n is refused until it is tested
+    text_mod: str           # what floormod does with text on its left: format, or error
+    bool_is_int: bool
+    errors: dict            # the name of the error that a failed obligation of a kind raises
+    methods: dict           # (kind of the receiver, name) -> Sig
+    only: dict              # method name -> the kinds that a value of unknown type is then assumed to be of
+
+    def check(self):
+        for what, got, known in (("ints", self.ints, {"unbounded"}), ("index", self.index, {"from_end"}),
+                                 ("text_mod", self.text_mod, {"format", "error"}), ("bool_is_int", self.bool_is_int, {True})):
+            if got not in known:
+                raise Unsupported(f"{self.name}: {what} = {got!r} is not implemented, only {', '.join(map(str, sorted(known)))}")
+        if set(self.errors) != set(OBLIGATIONS):
+            raise Unsupported(f"{self.name}: an error for each of {', '.join(OBLIGATIONS)} is needed")
+
+
+OBLIGATIONS = ("divisor", "shift", "index")     # divisor != 0, shift >= 0, index in range
+KINDS = ("int", "bool", "float", "none", "text", "bytes", "tuple", "list", "map", "set", "range", "other", "any")
+SEQUENCES = ("text", "bytes", "tuple", "list", "range")
+FIXED = ("int", "bool", "float", "none", "text", "bytes", "tuple", "range", "other")       # no call changes such a value
+PRIMS = ("len", "range", "enumerate", "zip", "reversed", "min", "max", "abs", "truth", "int", "copy", "isnone")
+DIVISIONS = ("floordiv", "floormod", "truediv")          # truncdiv and truncmod are refused: no lemma for them yet
+SHIFTS = ("shl", "ashr")
+ARITH = ("add", "sub", "mul", "pow", "bitand", "bitor", "bitxor", "matmul", *DIVISIONS, *SHIFTS)
+COMPARE = ("eq", "ne", "lt", "le", "gt", "ge", "same", "notsame", "in", "notin")
+
+
+@dataclass(frozen=True)
+class Sig:
+    """What a known function or method does. All of it is trusted, and tested against the real language.
+    A bound is a number, "self" (the length of the receiver or first argument) or None (nothing is known)."""
+    result: str = "any"
+    length: tuple = (0, None)     # of a sequence result
+    value: tuple = (None, None)   # of an int result
+    change: object = None         # the receiver's length: None, ("by", n), ("more",), ("to", n) or ("any",)
+    keeps: bool = False           # an argument may be stored
+
+
+def node(cls):
+    return dataclass(eq=False)(cls)
+
+
+@dataclass(eq=False)
+class Loose:
+    """The base class. `at` is (line, column, last line, its column) of the source."""
+    at: tuple = field(default=(0, 0), kw_only=True)
+
+
+# ---- expressions
+@node
+class Const(Loose):
+    v: object
+@node
+class Name(Loose):       # where: local, shared (a nested function rebinds it), global, builtin
+    id: str
+    where: str
+@node
+class Op(Loose):         # one of ARITH. An operand of unknown type may give it any meaning
+    op: str
+    l: object
+    r: object
+@node
+class Un(Loose):         # neg, pos, inv, not
+    op: str
+    e: object
+@node
+class Cmp(Loose):        # of COMPARE; a chain stops at the first false link
+    first: object
+    ops: tuple
+    rest: tuple
+@node
+class Logic(Loose):      # and_value, or_value: the value is an OPERAND, chosen by Prim truth
+    op: str
+    items: tuple
+@node
+class Choose(Loose):
+    c: object
+    a: object
+    b: object
+@node
+class Item(Loose):       # seq[i], whatever seq is
+    seq: object
+    i: object
+@node
+class Cut(Loose):        # seq[lo:hi:step]
+    seq: object
+    parts: tuple
+@node
+class Make(Loose):       # list, tuple, set, text: the items; map: keys and values in turn. Star marks a spread
+    kind: str
+    items: tuple
+@node
+class Star(Loose):
+    e: object
+@node
+class Attr(Loose):
+    e: object
+    name: str
+@node
+class Prim(Loose):       # one of PRIMS. truth: is it true, nonzero, nonempty and not none? copy: a new sequence, data = kind
+    op: str
+    args: tuple
+    data: object = None
+@node
+class IsKind(Loose):     # a test whether e is of one of these kinds; empty: of kinds that the adapter does not know
+    e: object
+    kinds: tuple
+@node
+class Apply(Loose):      # a call of a function that the adapter's trusted list describes
+    sig: object
+    args: tuple
+    shown: str
+@node
+class Method(Loose):     # e.name(args), what it does depends on what e is: Language.methods
+    e: object
+    name: str
+    args: tuple
+@node
+class Walrus(Loose):
+    name: str
+    e: object
+@node
+class Comp(Loose):       # kind: list, set, map, or now (its items are used up at once)
+    kind: str
+    gens: tuple          # of (target, iterable, conditions)
+    items: tuple
+@node
+class Later(Loose):      # a function, lambda or lazy generator: its body runs at another time, or never
+    params: tuple
+    body: tuple
+    reads: tuple         # defaults and decorators, evaluated now
+    names: tuple         # what it captures
+@node
+class Unknown(Loose):    # any value, any effect
+    reads: tuple
+    why: str
+    shown: str = "a value"
+
+
+# ---- statements. A target is a Name, Item, Cut, Attr, Make (list or tuple) or Star
+@node
+class Assign(Loose):
+    targets: tuple
+    e: object
+@node
+class Aug(Loose):
+    target: object
+    op: str
+    e: object
+@node
+class Delete(Loose):
+    targets: tuple
+@node
+class Do(Loose):
+    e: object
+@node
+class If(Loose):         # a condition is a Cmp, not, Logic, IsKind or Prim truth
+    c: object
+    then: tuple
+    orelse: tuple
+@node
+class While(Loose):
+    c: object
+    body: tuple
+    orelse: tuple
+@node
+class For(Loose):
+    target: object
+    seq: object
+    body: tuple
+    orelse: tuple
+@node
+class Return(Loose):
+    e: object
+@node
+class Raise(Loose):
+    reads: tuple
+@node
+class Break(Loose):
+    pass
+@node
+class Continue(Loose):
+    pass
+@node
+class Try(Loose):
+    body: tuple
+    handlers: tuple      # of (the types' expressions, name or None, body)
+    orelse: tuple
+    final: tuple
+@node
+class With(Loose):       # entering and leaving are unknown, and leaving may swallow an exception
+    reads: tuple
+    targets: tuple
+    body: tuple
+@node
+class Cases(Loose):      # match: the patterns are unknown, and may bind their names
+    e: object
+    arms: tuple          # of (names, guard or None, body)
+@node
+class UnknownStmt(Loose):
+    reads: tuple
+    stores: tuple
+    why: str
+
+
+@node
+class Function(Loose):
+    name: str
+    params: tuple        # of (name, declared kind or None, how: plain, star, kwstar)
+    body: tuple
+    generator: bool      # or a coroutine: the body runs after the call
+    shared: frozenset    # local names that a nested function rebinds
+    constants: dict      # module-level names that the module binds once: name -> (kind, the number or the length)
+
+
+NODES = {c for c in list(globals().values()) if isinstance(c, type) and issubclass(c, Loose) and c is not Loose}
+
+
+def walk(x):
+    """All nodes of a tree."""
+    if isinstance(x, Loose):
+        yield x
+        x = [getattr(x, f.name) for f in fields(x) if f.name != "at"]
+    if isinstance(x, (tuple, list)):
+        for y in x:
+            yield from walk(y)

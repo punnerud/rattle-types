@@ -1,0 +1,4209 @@
+{
+ "seed": "rattle-python milestone A",
+ "python": "3.15.3",
+ "eligible": 3359,
+ "sample": [
+  {
+   "name": "hashlib:__get_builtin_constructor",
+   "line": 84,
+   "method": false,
+   "sites": 20,
+   "sha256": "e30e397d2722c2b292bc665df980b9e101a7b6d2315931ca1874ae4df89e6528"
+  },
+  {
+   "name": "profiling.sampling.heatmap_collector:_HtmlRenderer._render_file_item",
+   "line": 303,
+   "method": true,
+   "sites": 2,
+   "sha256": "df64abfac0635c3bdee6967816e22fc953b0d553f9f9a03c4b1b36f1417d702c"
+  },
+  {
+   "name": "idlelib.tree:TreeNode.geticonimage",
+   "line": 81,
+   "method": true,
+   "sites": 2,
+   "sha256": "baec0dcfa973e3635ddacb9264b01b0011541db0de4ee0f76a124c9b34243454"
+  },
+  {
+   "name": "tkinter:Misc.clipboard_append",
+   "line": 1064,
+   "method": true,
+   "sites": 1,
+   "sha256": "81ac93ce689f0bf1662e44935e7ec51c6c43c15a950e18f1b1a15e9f73518f4f"
+  },
+  {
+   "name": "idlelib.multicall:_ComplexBinder.__del__",
+   "line": 238,
+   "method": true,
+   "sites": 1,
+   "sha256": "5329073a08bcbd5d342acd72f19c984d490633e3f51ccb6a74730383beb14f6f"
+  },
+  {
+   "name": "statistics:pvariance",
+   "line": 567,
+   "method": false,
+   "sites": 1,
+   "sha256": "51ab256d43f55837ebeca449f7329c17aba5afbd6163b41a573dd062a9b69204"
+  },
+  {
+   "name": "json.encoder:py_encode_basestring_ascii",
+   "line": 49,
+   "method": false,
+   "sites": 2,
+   "sha256": "c71b4c64de16d383ffcd27cf4f2139f73e4a36050bf8d72de4505d16d991022a"
+  },
+  {
+   "name": "pathlib.types:_JoinablePath.anchor",
+   "line": 114,
+   "method": true,
+   "sites": 1,
+   "sha256": "20d89f0b3b57a34232fed533ad5d63d0588e2e4744d0630f175649ca920cc666"
+  },
+  {
+   "name": "profile:Profile.simulate_call",
+   "line": 373,
+   "method": true,
+   "sites": 2,
+   "sha256": "dc179aa7f10c987684a66e198da9b7557d05de822284dccadd04863f14f6932c"
+  },
+  {
+   "name": "tokenize:TokenInfo.__repr__",
+   "line": 49,
+   "method": true,
+   "sites": 1,
+   "sha256": "84016292fe666248755eca840e735bf15eda369ebcb0e062480130f891187493"
+  },
+  {
+   "name": "fractions:Fraction._div",
+   "line": 842,
+   "method": true,
+   "sites": 4,
+   "sha256": "f490fad06577cd2b5a96bbf8ecdc5022d192fa9aadf5fd2b2f6301b1152e40f1"
+  },
+  {
+   "name": "idlelib.pyparse:Parser.compute_bracket_indent",
+   "line": 463,
+   "method": true,
+   "sites": 1,
+   "sha256": "c03e68523b88a65397381a33d3b4ca4f6e806bb005cc30a48778a441890bc9ce"
+  },
+  {
+   "name": "encodings.iso8859_1:IncrementalDecoder.decode",
+   "line": 22,
+   "method": true,
+   "sites": 1,
+   "sha256": "4186d918e7c757be6c5067a538c2d8e557609f08b31e4bd17005ea48e24364fd"
+  },
+  {
+   "name": "tkinter.ttk:_mapdict_values",
+   "line": 56,
+   "method": false,
+   "sites": 1,
+   "sha256": "77e4cd0cce3017092acb9389c81efc47a6dd00fdce47b7ab652fce8ceba20b9e"
+  },
+  {
+   "name": "turtle:TNavigator.ycor",
+   "line": 1819,
+   "method": true,
+   "sites": 1,
+   "sha256": "a0a69f679df4b726ec26d860cd36daf26c5f7c6bf305c662cdeec0e626d7da27"
+  },
+  {
+   "name": "reprlib:Repr.repr_int",
+   "line": 183,
+   "method": true,
+   "sites": 1,
+   "sha256": "aeef35c11e48e5a0ba6f01ced64b7aa556807391f1a19c2516a7cfcf9d81daa4"
+  },
+  {
+   "name": "platform:python_version",
+   "line": 1192,
+   "method": false,
+   "sites": 1,
+   "sha256": "f18756e182a9792d765f72372284856a059c2a29ef5b5c50f92ae19ad0f6980a"
+  },
+  {
+   "name": "turtle:TurtleScreen.register_shape",
+   "line": 1063,
+   "method": true,
+   "sites": 1,
+   "sha256": "0a4766012f4784770009ad7ba519bab07b9a2c0cc0322346fdb3728ecb586673"
+  },
+  {
+   "name": "_pydatetime:date.isoweekday",
+   "line": 1220,
+   "method": true,
+   "sites": 1,
+   "sha256": "380d4bad64e811b706e76789918a3fe0ce7afd5faa0f2e5a76c1e223aa331049"
+  },
+  {
+   "name": "_collections_abc:Set._hash",
+   "line": 653,
+   "method": true,
+   "sites": 3,
+   "sha256": "cd445119d6f7153660996af12a519e54fdf2450b41a2521ba819243faebdcd9d"
+  },
+  {
+   "name": "typing:Concatenate",
+   "line": 821,
+   "method": false,
+   "sites": 3,
+   "sha256": "245baa33b103782f1be05661226815c9b8d19b3d088afe5af592a449f9e1932c"
+  },
+  {
+   "name": "calendar:monthrange",
+   "line": 186,
+   "method": false,
+   "sites": 1,
+   "sha256": "c5818cefb6ca6616e63d3da0e7f372cb7de8f16ec1521c44096b33c7b561f9b4"
+  },
+  {
+   "name": "tkinter.dialog:Dialog.__init__",
+   "line": 15,
+   "method": true,
+   "sites": 5,
+   "sha256": "d778cdc680d1490a0681ac79a7578012a38892974fe04350c35ad60c65f8f2e3"
+  },
+  {
+   "name": "_pyrepl.fancycompleter:commonprefix",
+   "line": 204,
+   "method": false,
+   "sites": 1,
+   "sha256": "3ac5540929656717113fda46a0e9240c06979c4ab823098e0caf30ee3307705f"
+  },
+  {
+   "name": "turtle:Tbuffer.reset",
+   "line": 860,
+   "method": true,
+   "sites": 1,
+   "sha256": "d28aa69af01f249462e7b337f6670dbd9af8a3c80736460c3f091f514783dc0a"
+  },
+  {
+   "name": "ftplib:ftpcp",
+   "line": 879,
+   "method": false,
+   "sites": 1,
+   "sha256": "710bfd7f0e957d867a75b5c8024e91abbf244804ef12fd0604da0860f5622148"
+  },
+  {
+   "name": "_pyrepl.readline:maybe_accept.do",
+   "line": 287,
+   "method": true,
+   "sites": 2,
+   "sha256": "ff2c1e40ee88a3ccebb141883fa34c766ef767326c2d6570da05decd4afd8a7d"
+  },
+  {
+   "name": "collections:UserString.__getitem__",
+   "line": 1482,
+   "method": true,
+   "sites": 1,
+   "sha256": "cc8bbbf6b463000a143dd4694ed4dea77687f82877a48a2ec0831ba766072bf7"
+  },
+  {
+   "name": "pickle:_Unpickler.load_long_binget",
+   "line": 1768,
+   "method": true,
+   "sites": 1,
+   "sha256": "65be29ada386dba7924206d203116a4bc6a676a42e24b88f0e009613a21e4df4"
+  },
+  {
+   "name": "logging.config:DictConfigurator.add_filters",
+   "line": 742,
+   "method": true,
+   "sites": 2,
+   "sha256": "e546e4c6e96eb356d72db064242febfaa3daafdb95decd276309fb20ae13150a"
+  },
+  {
+   "name": "re._compiler:_compile",
+   "line": 39,
+   "method": false,
+   "sites": 38,
+   "sha256": "7c6a38752f013b9404890f6639e1f20015481780317d869a2d8708e52cc8f654"
+  },
+  {
+   "name": "profiling.sampling.live_collector.widgets:TableWidget.draw_column_headers",
+   "line": 643,
+   "method": true,
+   "sites": 3,
+   "sha256": "9b1fab4e4dcba2252ca810c1748bc4ae550811f5b37d1502338ca74b49265a52"
+  },
+  {
+   "name": "idlelib.run:cleanup_traceback",
+   "line": 350,
+   "method": false,
+   "sites": 9,
+   "sha256": "5a3c67c0cdd4fcd0dc705e850cb9b6302972796479997df5a1aa9d9736637b57"
+  },
+  {
+   "name": "email.headerregistry:ContentTransferEncodingHeader.parse",
+   "line": 509,
+   "method": true,
+   "sites": 3,
+   "sha256": "b26d49f7028d9a66607d51530d6dce383debb25936e14d48c58d5f78fe686e7f"
+  },
+  {
+   "name": "turtle:TurtleScreen.window_height",
+   "line": 1333,
+   "method": true,
+   "sites": 1,
+   "sha256": "1bcc42cdcc7bb7abd9ea92b1bb654aacdcc67cadc623667d02704417d4a7d07f"
+  },
+  {
+   "name": "profiling.sampling.live_collector.collector:LiveStatsCollector._get_or_create_thread_data",
+   "line": 235,
+   "method": true,
+   "sites": 2,
+   "sha256": "b059e6e9468b9314bf0fac01311743d4fb0b217f46cf45c3dd29c6c315806702"
+  },
+  {
+   "name": "turtledemo.clock:hand",
+   "line": 19,
+   "method": false,
+   "sites": 2,
+   "sha256": "ff0f570a6d409dbc5a220c7c88ea3f49979c6ca7384993352c42ca83c741e918"
+  },
+  {
+   "name": "tkinter:_splitdict",
+   "line": 128,
+   "method": false,
+   "sites": 3,
+   "sha256": "9912a2d9cc8107d91ded662ab43a70481b30f0d531e95c02db6340ebce6fc669"
+  },
+  {
+   "name": "turtle:RawTurtle._goto",
+   "line": 3248,
+   "method": true,
+   "sites": 4,
+   "sha256": "6f54e58d74541f54fd148ef56d91ed77cadbe48dd93dd7f2f413a8a1c89b33a4"
+  },
+  {
+   "name": "operator:rshift",
+   "line": 136,
+   "method": false,
+   "sites": 1,
+   "sha256": "a8fe76001f867c1867e96dd73ae76d6a484048c5fde5c28396ba63df1b88e30c"
+  },
+  {
+   "name": "email.header:_ValueFormatter._append_chunk",
+   "line": 512,
+   "method": true,
+   "sites": 6,
+   "sha256": "9f8ae361486ca4b54f10fdc1152e3505041f3fb8ecae37f2404358c1a32caa34"
+  },
+  {
+   "name": "urllib.request:urlretrieve",
+   "line": 194,
+   "method": false,
+   "sites": 1,
+   "sha256": "312144e6749ed41429c31a9480fa39d7a4635906cf3436ded376e974e18b0d6e"
+  },
+  {
+   "name": "pydoc:safeimport",
+   "line": 424,
+   "method": false,
+   "sites": 4,
+   "sha256": "4685b9382f20aae3cba17a1f18ed8d46e55a26d4ccb690567776aa8cacd0d1c2"
+  },
+  {
+   "name": "email._header_value_parser:get_section",
+   "line": 2442,
+   "method": false,
+   "sites": 5,
+   "sha256": "d36bc048abbd0899d47af0d6f11daf3fecb3ed806e1e7396d0caac53e3933031"
+  },
+  {
+   "name": "email._header_value_parser:get_invalid_mailbox",
+   "line": 1863,
+   "method": false,
+   "sites": 3,
+   "sha256": "944f0e3865d1f8f314a2f8d4c92446c14ab81cbf69612b94c00d3a44802ddf93"
+  },
+  {
+   "name": "calendar:TextCalendar.formatmonthname",
+   "line": 393,
+   "method": true,
+   "sites": 1,
+   "sha256": "8fe78b215748c8bef21936c2983fd56f97a2516a176c06d427352544cef667c6"
+  },
+  {
+   "name": "sqlite3.dump:_iterdump",
+   "line": 22,
+   "method": false,
+   "sites": 2,
+   "sha256": "0df5a2917f1692a504456066bd12f88a76fe5c8e67d0e5d4d6c666e9cfb7743a"
+  },
+  {
+   "name": "_pyrepl._module_completer:ModuleCompleter.complete",
+   "line": 101,
+   "method": true,
+   "sites": 1,
+   "sha256": "687438366b7587908308bef553feaa0a634ed2a802d4ed5e24555a6194cef2da"
+  },
+  {
+   "name": "email.header:Header.__str__",
+   "line": 232,
+   "method": true,
+   "sites": 2,
+   "sha256": "1ea650d8a56c73da74dcd6e93733d337a6a18f5df7633e9bc165e59bb0d78b0d"
+  },
+  {
+   "name": "asyncio.windows_events:IocpProactor.close",
+   "line": 831,
+   "method": true,
+   "sites": 1,
+   "sha256": "4df59954b5d94e1b24f3aeb99c4aa3eb003ebd7fcc6364561d47359b43d4b925"
+  },
+  {
+   "name": "fractions:Fraction.__format__",
+   "line": 599,
+   "method": true,
+   "sites": 2,
+   "sha256": "21ba25a8933373bb7acc1cc3e7d149f8ca5d02f0413e68a8944852b728105375"
+  },
+  {
+   "name": "xml.etree.ElementTree:register_namespace",
+   "line": 991,
+   "method": false,
+   "sites": 2,
+   "sha256": "0b4910e5a29c44487ed2e0e30300074849c033438aeac05cf6d38611092ad39e"
+  },
+  {
+   "name": "multiprocessing.synchronize:Barrier._count",
+   "line": 406,
+   "method": true,
+   "sites": 1,
+   "sha256": "cff27ce0bd592b0c3d26fb40f5e12bc1385665661ef89f70dc4c2efa7a547dac"
+  },
+  {
+   "name": "idlelib.undo:UndoDelegator.undo_event",
+   "line": 139,
+   "method": true,
+   "sites": 1,
+   "sha256": "4d438584ba669c711e18130d1f552a9514d0ad3c3dc5cb3e3fe636403fe6d0f8"
+  },
+  {
+   "name": "importlib._bootstrap:_resolve_name",
+   "line": 1136,
+   "method": false,
+   "sites": 1,
+   "sha256": "7e11efa30051e35199a15312a488d741b125fa3fe0457777ad7fee979519d8cf"
+  },
+  {
+   "name": "fractions:Fraction._format_float_style",
+   "line": 495,
+   "method": true,
+   "sites": 15,
+   "sha256": "184e007b3b3063dd58af190bb23109f3afc192d35bde37fcfc51f92c2b460697"
+  },
+  {
+   "name": "pydoc:HTMLDoc.index",
+   "line": 1176,
+   "method": true,
+   "sites": 1,
+   "sha256": "be2b90c9693b5d86ab84f583790e0e8ff353a2d0c914fa083791b9d60088bffa"
+  },
+  {
+   "name": "idlelib.configdialog:HelpFrame.create_frame_help",
+   "line": 2108,
+   "method": true,
+   "sites": 2,
+   "sha256": "497c075372e2419068eaf628e083105639d6184c6219dad6ddaad73a7b5c28b8"
+  },
+  {
+   "name": "urllib.request:HTTPDigestAuthHandler.http_error_401",
+   "line": 1299,
+   "method": true,
+   "sites": 1,
+   "sha256": "1e7d1120b75115c98aa9927a342e1c2993fd53b5ca23ca272e4ae7459d5a090e"
+  },
+  {
+   "name": "asyncio.base_events:BaseEventLoop.create_task",
+   "line": 471,
+   "method": true,
+   "sites": 1,
+   "sha256": "2e1e0789d98315c476752c77bd7ed7e5debb92abe4e3af87097285a68a49ef7e"
+  },
+  {
+   "name": "getopt:short_has_arg",
+   "line": 220,
+   "method": false,
+   "sites": 2,
+   "sha256": "3403564e709af26fd03c2d634437312d333c2bb4fa9e00299ec59de8b177932a"
+  },
+  {
+   "name": "filecmp:dircmp.__getattr__",
+   "line": 256,
+   "method": true,
+   "sites": 1,
+   "sha256": "68fd2a9895527d8f9d1b4fb34b6129f4e4a65a935b0c0aa621f8f7ee654226fa"
+  },
+  {
+   "name": "xml.dom.expatbuilder:ExpatBuilder.start_element_handler",
+   "line": 350,
+   "method": true,
+   "sites": 2,
+   "sha256": "d662a70198e0c0682e81609ce0908892085d71b7a12f6a2f858b00589465a578"
+  },
+  {
+   "name": "getpass:_PasswordLineEditor.is_eof",
+   "line": 308,
+   "method": true,
+   "sites": 1,
+   "sha256": "32f24be516f59dc13cb5c5e71a68ccdf7cadfaf836cf5469220605c0c537fc38"
+  },
+  {
+   "name": "idlelib.history:History.fetch",
+   "line": 41,
+   "method": true,
+   "sites": 2,
+   "sha256": "b94d71e166185346ecc9f7ad3d0079d5900247e9336d22becf9f741789a70276"
+  },
+  {
+   "name": "pickle:_Unpickler.load_dup",
+   "line": 1746,
+   "method": true,
+   "sites": 1,
+   "sha256": "ae07373f92482505d348d698157fe6ab40f8b1d0524ef48d537412afebd0838f"
+  },
+  {
+   "name": "turtle:Vec2D.__add__",
+   "line": 186,
+   "method": true,
+   "sites": 4,
+   "sha256": "f4eae23c84e488592dd0f70bbebca7527ce34ef4e5c0549fcf415402d1748c02"
+  },
+  {
+   "name": "weakref:WeakKeyDictionary.copy",
+   "line": 337,
+   "method": true,
+   "sites": 1,
+   "sha256": "81e656318efa32a35d73235d432d9b6b07a3c3d1b453186918a8ef2aa71377ba"
+  },
+  {
+   "name": "dataclasses:_FuncBuilder.add_fn",
+   "line": 439,
+   "method": true,
+   "sites": 3,
+   "sha256": "6325705c8793d4b8647bbb515254ad1b406994d6f2c7d695b6d743f65a88bf0c"
+  },
+  {
+   "name": "mailbox:Mailbox.itervalues",
+   "line": 113,
+   "method": true,
+   "sites": 1,
+   "sha256": "051c4984a4ebc60da11f06b3f3853f15b9fe16f48f59ff20cb78bf59e8553323"
+  },
+  {
+   "name": "wave:_byteswap",
+   "line": 107,
+   "method": false,
+   "sites": 2,
+   "sha256": "af076ebabda5c0543a3443142e2220ba369f1e94d6aacb725f7042d2d648df31"
+  },
+  {
+   "name": "multiprocessing.synchronize:Barrier._state",
+   "line": 398,
+   "method": true,
+   "sites": 1,
+   "sha256": "5c02f9453040cae64bc47f70190b3c1085e2051728910d3ccccf6dbac9fb26b9"
+  },
+  {
+   "name": "turtledemo.sorting_animate:ssort",
+   "line": 87,
+   "method": false,
+   "sites": 2,
+   "sha256": "aecb3e867fb5b4274554caee733dbf36d7cc73dd0309721db9cd68561ff6b1f8"
+  },
+  {
+   "name": "calendar:_localized_month.__getitem__",
+   "line": 105,
+   "method": true,
+   "sites": 1,
+   "sha256": "b5521fe5e9a3c044071557d82a5fd0c1be86dcb66a035d3cf598056bff9eb0e1"
+  },
+  {
+   "name": "curses.textpad:Textbox._cell_at",
+   "line": 70,
+   "method": true,
+   "sites": 1,
+   "sha256": "4e30365555b8be3cf7bd955ccf09a83fefce1b9ae599d56652797b8bec1c28f1"
+  },
+  {
+   "name": "turtledemo.colormixer:ColorTurtle.__init__",
+   "line": 6,
+   "method": true,
+   "sites": 1,
+   "sha256": "06f99707bc455ee5e1332c45deb73810ee1b4dc2962a68d78a75ab809ca57bf2"
+  },
+  {
+   "name": "encodings.cp855:IncrementalEncoder.encode",
+   "line": 18,
+   "method": true,
+   "sites": 1,
+   "sha256": "727915e3f94c798005f670a27f47c7606a1cff6a2fbbb54c57e0eefd5675cfaa"
+  },
+  {
+   "name": "pyclbr:_readmodule",
+   "line": 122,
+   "method": false,
+   "sites": 5,
+   "sha256": "b235704582b57a337a23c1be7a9b3f0ff2db174ce966a4f720b18033290d2227"
+  },
+  {
+   "name": "idlelib.autocomplete:AutoComplete.open_completions",
+   "line": 101,
+   "method": true,
+   "sites": 7,
+   "sha256": "a1d5840b1e14eb8cb166a3463ee6d37de83c9b0c2fe5179e2a691312543f8918"
+  },
+  {
+   "name": "unittest.suite:BaseTestSuite._removeTestAtIndex",
+   "line": 69,
+   "method": true,
+   "sites": 2,
+   "sha256": "3aeb173fa81d25911fa2eafc3d658d1f0f8bd4c2fce3c0efd8cc103d7420342e"
+  },
+  {
+   "name": "optparse:check_builtin",
+   "line": 410,
+   "method": false,
+   "sites": 2,
+   "sha256": "1eb3205406c91ae128f2957ba4478d95e206ceedc479a4c643060b0c8fd69665"
+  },
+  {
+   "name": "importlib._bootstrap_external:source_from_cache",
+   "line": 299,
+   "method": false,
+   "sites": 3,
+   "sha256": "e0e2a01ac47a3a01f5d9346fc47ad3d83e10baa5427d3c31184b72d3cb6eefb2"
+  },
+  {
+   "name": "asyncio.windows_events:_BaseWaitHandleFuture._unregister_wait",
+   "line": 133,
+   "method": true,
+   "sites": 1,
+   "sha256": "f07240c9e8a777e41442372cd99c51983438e88a070faec62d86971de1c94d78"
+  },
+  {
+   "name": "unittest.mock:ThreadingMixin.reset_mock",
+   "line": 3101,
+   "method": true,
+   "sites": 2,
+   "sha256": "547835ae99408bce29e42be7b268918c3ad70a7f7ef6af40fc6419d6dde2b051"
+  },
+  {
+   "name": "email.mime.image:_pbm",
+   "line": 100,
+   "method": false,
+   "sites": 3,
+   "sha256": "f887d9cb539bdeda1ba1e51190abceb9b99787c8e675ba1b8f9a4dd323175f32"
+  },
+  {
+   "name": "typing:_CallableGenericAlias.__repr__",
+   "line": 1652,
+   "method": true,
+   "sites": 2,
+   "sha256": "d302eada36880ab00a1026d60b510d327af020a3f01c7486aac343a4410358ae"
+  },
+  {
+   "name": "zipimport:_parse_dostime",
+   "line": 767,
+   "method": false,
+   "sites": 4,
+   "sha256": "5dc62dc1cc2d368dfec8819cb040fb141406d0088cef5c90e9c60f50e49ecd27"
+  },
+  {
+   "name": "xml.dom.minidom:ReadOnlySequentialNamedNodeMap.__setstate__",
+   "line": 1345,
+   "method": true,
+   "sites": 1,
+   "sha256": "629815f79c70add76160134b3d12428b3224db7f27df779d5544d4c1f8de0b19"
+  },
+  {
+   "name": "operator:mod",
+   "line": 108,
+   "method": false,
+   "sites": 1,
+   "sha256": "e0df25ee433ffffbeba3f4c956dc4028c15477f7070fc6224e6d0ed4c141f17c"
+  },
+  {
+   "name": "email.message:Message.get_content_maintype",
+   "line": 632,
+   "method": true,
+   "sites": 1,
+   "sha256": "a0ad7041304103ba09a8cc701c5f411779b6b9b88981217bf37b18b13d7b948c"
+  },
+  {
+   "name": "plistlib:_BinaryPlistWriter._write_object",
+   "line": 774,
+   "method": true,
+   "sites": 11,
+   "sha256": "4f26294673250b912e944ec2baadde2a99ead4a7c099329be844b07103a4e549"
+  },
+  {
+   "name": "_pyrepl.readline:_ReadlineWrapper.remove_history_item",
+   "line": 509,
+   "method": true,
+   "sites": 1,
+   "sha256": "24600e5b8a909f50c0751f262a15508856f211c1888cb69a5bdf09cc2c2ebffb"
+  },
+  {
+   "name": "profile:main",
+   "line": 563,
+   "method": false,
+   "sites": 2,
+   "sha256": "cde538799126dd2b199cab8a538eea6fb9c9ec8db2caf3876bd24fb90b830497"
+  },
+  {
+   "name": "importlib.resources._adapters:CompatibilityFiles.OrphanPath.name",
+   "line": 135,
+   "method": true,
+   "sites": 1,
+   "sha256": "ac08507a736f64e47e422561a7b5b0f64436c29b1347776eb369c21f580b1ed5"
+  },
+  {
+   "name": "operator:ilshift",
+   "line": 370,
+   "method": false,
+   "sites": 1,
+   "sha256": "b41251b07fea93ebb32c07a3521fc26b9ff61fc9eb6194526548230e8c957ee6"
+  },
+  {
+   "name": "profiling.sampling.dump:_location_field",
+   "line": 62,
+   "method": false,
+   "sites": 1,
+   "sha256": "b3130893d2f0d569725621cbe19300d63b26cf1ef1b266859109b396e57ad95c"
+  },
+  {
+   "name": "_pyrepl.utils:Span.from_token",
+   "line": 60,
+   "method": true,
+   "sites": 6,
+   "sha256": "553bbf60b714824f6d43f034dfe089e7a93635ca47e9de65f742c079cca58d15"
+  },
+  {
+   "name": "importlib.resources.readers:ZipReader.open_resource",
+   "line": 45,
+   "method": true,
+   "sites": 1,
+   "sha256": "a0818bc5ff0184b8d440d55491cd8b87257a4574510e7250431ba4aa057f61fd"
+  },
+  {
+   "name": "fractions:Fraction._mod",
+   "line": 878,
+   "method": true,
+   "sites": 1,
+   "sha256": "d5296c3476c94f3165cb3d0646e7a9202f6e9b4aaa66e42cd0c0a401e956c519"
+  },
+  {
+   "name": "ctypes.util:_findLib_crle",
+   "line": 342,
+   "method": false,
+   "sites": 2,
+   "sha256": "069d6590a68a012a9b603cdd4651a971dcab379a349f965f647844e147d96eda"
+  },
+  {
+   "name": "optparse:OptionContainer.add_option",
+   "line": 978,
+   "method": true,
+   "sites": 6,
+   "sha256": "df79eca37308cf0e931c6039f5243aff0289ff20d39729eb1f1f21f9905bfec8"
+  },
+  {
+   "name": "_ast_unparse:Unparser.visit_If",
+   "line": 492,
+   "method": true,
+   "sites": 2,
+   "sha256": "9bfd0acc4e8802b6aae50debdeef9601cea9ace686124d1f035d082ae893ee40"
+  },
+  {
+   "name": "encodings.cp864:IncrementalDecoder.decode",
+   "line": 22,
+   "method": true,
+   "sites": 1,
+   "sha256": "4186d918e7c757be6c5067a538c2d8e557609f08b31e4bd17005ea48e24364fd"
+  },
+  {
+   "name": "tarfile:nti",
+   "line": 172,
+   "method": false,
+   "sites": 4,
+   "sha256": "c0e5c52d33129bb27cabb2fe9bb432a049fa3dfd16a8e6a653da974150904ff6"
+  },
+  {
+   "name": "_pyrepl.render:diff_render_lines",
+   "line": 360,
+   "method": false,
+   "sites": 8,
+   "sha256": "8fd85aa09c29532d4af448b1ee3b98308f98597bed1ad770485f6d410e65ac0e"
+  },
+  {
+   "name": "configparser:ConverterMapping.__getitem__",
+   "line": 1430,
+   "method": true,
+   "sites": 1,
+   "sha256": "4e9590c3e006a92e8c64f1526ac6fd5d6d8c26acda7e20f8486e21bf0f5c8290"
+  },
+  {
+   "name": "sqlite3.dbapi2:register_adapters_and_converters",
+   "line": 54,
+   "method": false,
+   "sites": 2,
+   "sha256": "150a6aceea6c6b65eecd17670017b70823b0fde76945de68e7548e3d7db815b9"
+  },
+  {
+   "name": "pprint:PrettyPrinter._safe_repr",
+   "line": 818,
+   "method": true,
+   "sites": 8,
+   "sha256": "199368f5c9f6fe4ce3210c51f7d109b31212972c6ad209bbcad2017ae22d8742"
+  },
+  {
+   "name": "encodings.cp424:IncrementalEncoder.encode",
+   "line": 18,
+   "method": true,
+   "sites": 1,
+   "sha256": "6b760a592484efd33289bc252fd3c58b0483e975afc545d92ab2980f9e4b5ff0"
+  },
+  {
+   "name": "ntpath:isreserved",
+   "line": 313,
+   "method": false,
+   "sites": 1,
+   "sha256": "a7baa17d7b7283bb3350175d5dfd60cfdd2c465d54d7a4e02cec9fdec2f32514"
+  },
+  {
+   "name": "http.server:SimpleHTTPRequestHandler.translate_path",
+   "line": 932,
+   "method": true,
+   "sites": 2,
+   "sha256": "8adc3d66c06f3ea81f5358a620d2e296197dae3d03ba2a612ab761ae4ee00f0a"
+  },
+  {
+   "name": "pathlib.types:_ReadablePath.copy_into",
+   "line": 389,
+   "method": true,
+   "sites": 1,
+   "sha256": "c09b03a520075b419220877106ad36f79bcb6bac3f35bae406b1fe44424fd037"
+  },
+  {
+   "name": "_pydatetime:_build_struct_time",
+   "line": 161,
+   "method": false,
+   "sites": 1,
+   "sha256": "55669cd787aa67ae38ee20375f139359b6fbe600713575e77db87e5760f3889b"
+  },
+  {
+   "name": "email.header:Header.encode",
+   "line": 318,
+   "method": true,
+   "sites": 3,
+   "sha256": "d2a796755bcebecf7778881327a94d0a1235291468e2e77ed13883e80631fec7"
+  },
+  {
+   "name": "tarfile:TarFile.chown",
+   "line": 2882,
+   "method": true,
+   "sites": 2,
+   "sha256": "6b77468eb39c359bd0b91d37fa9d099a11bc803642859b5be784f8d943d7bc20"
+  },
+  {
+   "name": "urllib.parse:urlencode",
+   "line": 1123,
+   "method": false,
+   "sites": 1,
+   "sha256": "6d0417e0b999753db3bc125ddd49b25645927f083e98b1bc116e8b22fa511762"
+  },
+  {
+   "name": "pathlib:PurePath._format_parsed_parts",
+   "line": 265,
+   "method": true,
+   "sites": 2,
+   "sha256": "225a8fb82fbd0dd807707041309c9d317ad7225e01301537350b6c5683402779"
+  },
+  {
+   "name": "logging.config:DictConfigurator.configure",
+   "line": 534,
+   "method": true,
+   "sites": 16,
+   "sha256": "743d0f86c2565961689c7487d720593529ff397471e2005a7e12fa89934e729b"
+  },
+  {
+   "name": "turtledemo.fractalcurves:main",
+   "line": 75,
+   "method": false,
+   "sites": 2,
+   "sha256": "6eae86ac3e1f2969cc5c3926fdb639cce184f2326f0f026faf82f4d27d6ae51c"
+  },
+  {
+   "name": "shutil:unregister_archive_format",
+   "line": 1199,
+   "method": false,
+   "sites": 1,
+   "sha256": "0f3d1109bebb91f7c4d94e905d0d1b287494b5dcae20294021b22f97d11ae7c4"
+  },
+  {
+   "name": "zipfile:PyZipFile._get_code",
+   "line": 2338,
+   "method": true,
+   "sites": 4,
+   "sha256": "8418fdf15b6710f917c892217e8b047f3f2964057b06626a3b95cef98461df47"
+  },
+  {
+   "name": "pydoc:Helper.listmodules",
+   "line": 2183,
+   "method": true,
+   "sites": 1,
+   "sha256": "5fda2d67732b2ed0912f982626ecfb52aa5b0f9707f2ee52d6a408f66808acb2"
+  },
+  {
+   "name": "idlelib.configdialog:FontPage.load_font_cfg",
+   "line": 378,
+   "method": true,
+   "sites": 3,
+   "sha256": "522aaf6b7fe6344553909f9b9a2d0849307bbe48767a5e98149ae22da57e00bf"
+  },
+  {
+   "name": "idlelib.configdialog:HighPage.paint_theme_sample",
+   "line": 1008,
+   "method": true,
+   "sites": 10,
+   "sha256": "e06b8b7313b6c30aba7d37b87ed644d14e65ec2386b5882aef72b66124203dd3"
+  },
+  {
+   "name": "email._header_value_parser:NameAddr.local_part",
+   "line": 418,
+   "method": true,
+   "sites": 1,
+   "sha256": "f330ef05256264a02e2589a21f10f9f801e9ee689bec03500e561fa6f54b8f42"
+  },
+  {
+   "name": "tarfile:TarFile.__iter__",
+   "line": 3084,
+   "method": true,
+   "sites": 1,
+   "sha256": "0e46897c7378d32120df70f76d1fe35bbb5ae8299f432ad0b074b63b7d4a176c"
+  },
+  {
+   "name": "encodings.mac_romanian:IncrementalDecoder.decode",
+   "line": 22,
+   "method": true,
+   "sites": 1,
+   "sha256": "4186d918e7c757be6c5067a538c2d8e557609f08b31e4bd17005ea48e24364fd"
+  },
+  {
+   "name": "_pydecimal:Decimal._iseven",
+   "line": 2965,
+   "method": true,
+   "sites": 1,
+   "sha256": "ec79d75b739c1a99b4db3d282f07a524204fbc5ba07331c6218dd167cdc1972b"
+  },
+  {
+   "name": "configparser:RawConfigParser._handle_option",
+   "line": 1163,
+   "method": true,
+   "sites": 2,
+   "sha256": "e674f528401ad043ecad48560e0854e4a33056cfebfa45a972fccd4950b6cd23"
+  },
+  {
+   "name": "xml.dom.minidom:Attr._get_localName",
+   "line": 410,
+   "method": true,
+   "sites": 1,
+   "sha256": "ce92ed8d5f615d680f2dca4dfae1359dc3890aba9483089bb3033b124e611073"
+  },
+  {
+   "name": "idlelib.configdialog:HighPage.load_theme_cfg",
+   "line": 716,
+   "method": true,
+   "sites": 3,
+   "sha256": "4391c045b572f703f2ee856878d81c1e4a744a8e394df535760c927509406dbf"
+  },
+  {
+   "name": "modulefinder:ModuleFinder.msgout",
+   "line": 153,
+   "method": true,
+   "sites": 1,
+   "sha256": "825043a8914ea361e68e43c08cb3cb911b7f2769fa56261a604e79868698177c"
+  },
+  {
+   "name": "_pyrepl.completing_reader:complete.do",
+   "line": 169,
+   "method": true,
+   "sites": 3,
+   "sha256": "6a57f9d7dcfa549c46831c892b9601eb45691b62e1d724d4db29f2e12761b813"
+  },
+  {
+   "name": "argparse:_ActionsContainer.register",
+   "line": 1608,
+   "method": true,
+   "sites": 1,
+   "sha256": "3b789a19b76eb869bdc7708ee3619c261be1b17282da70193775df5c0425cf32"
+  },
+  {
+   "name": "multiprocessing.managers:MakeProxyType",
+   "line": 965,
+   "method": false,
+   "sites": 2,
+   "sha256": "822dffe42edb759b78b7468bce36b8c3997798b0d733a667dc1d8a2d58540c0e"
+  },
+  {
+   "name": "turtledemo.clock:tick",
+   "line": 104,
+   "method": false,
+   "sites": 2,
+   "sha256": "6068a451f33775a087b8b6bead8671808c40b1b9d7330bc566926f9f24349698"
+  },
+  {
+   "name": "unittest.suite:TestSuite._handleClassSetUp",
+   "line": 142,
+   "method": true,
+   "sites": 1,
+   "sha256": "37a0d62028a11209e491204379d443392338677d7b248993ffa4b8417579ff93"
+  },
+  {
+   "name": "mailbox:Maildir.add",
+   "line": 299,
+   "method": true,
+   "sites": 1,
+   "sha256": "a4ba63fc77e08a359d44d4b5fda95fc09c0a558171e6966353c0498901c8ea75"
+  },
+  {
+   "name": "encodings.cp852:IncrementalEncoder.encode",
+   "line": 18,
+   "method": true,
+   "sites": 1,
+   "sha256": "727915e3f94c798005f670a27f47c7606a1cff6a2fbbb54c57e0eefd5675cfaa"
+  },
+  {
+   "name": "asyncio.selector_events:_SelectorTransport.__init__",
+   "line": 782,
+   "method": true,
+   "sites": 6,
+   "sha256": "403b3201bfbb88b34bbefc2059ba1114cf028e954413609615f5210bafc75209"
+  },
+  {
+   "name": "tomllib._parser:parse_key_value_pair",
+   "line": 449,
+   "method": false,
+   "sites": 1,
+   "sha256": "01353ef2eb0b81296c07421e1e2f8cde41ec122bdcb3995a7fb1a16844f79425"
+  },
+  {
+   "name": "profiling.sampling.pstats_collector:PstatsCollector.create_stats",
+   "line": 74,
+   "method": true,
+   "sites": 5,
+   "sha256": "0e85d75572a92654bb077c5ce64ff7320d57509375fea633d6590e0089a99d84"
+  },
+  {
+   "name": "pdb:_PdbClient.complete",
+   "line": 3557,
+   "method": true,
+   "sites": 2,
+   "sha256": "9c6f10dd7e871c3bb0c710f650383623ab995e5b95231388bad405d6110519e9"
+  },
+  {
+   "name": "ipaddress:_BaseV6._make_netmask",
+   "line": 1629,
+   "method": true,
+   "sites": 2,
+   "sha256": "2de94db5b839a99c30cffcd08ad6d0a5df32d780a9fb189d6f518e55588b0bed"
+  },
+  {
+   "name": "tkinter.filedialog:Open._fixresult",
+   "line": 337,
+   "method": true,
+   "sites": 2,
+   "sha256": "0fdf9b661e42d2751ef4df5d4d2f5756755e94600d3a45902c32438ff30188c4"
+  },
+  {
+   "name": "tracemalloc:StatisticDiff.__str__",
+   "line": 97,
+   "method": true,
+   "sites": 1,
+   "sha256": "0708849566129003b85703dd58351f82c8e68c47a6136221957eddc36998217c"
+  },
+  {
+   "name": "enum:EnumType._convert_",
+   "line": 909,
+   "method": true,
+   "sites": 9,
+   "sha256": "7e82d7ed8bb91ecc5a9f0fb3671eba706ca3cd9c59918f969b51f372ce1d4a59"
+  },
+  {
+   "name": "turtle:__methodDict",
+   "line": 230,
+   "method": false,
+   "sites": 1,
+   "sha256": "c61fcfa21abbafbba9a7bb380ba335524d472890cc910f05a4d7d6d529e4baaf"
+  },
+  {
+   "name": "turtledemo.rosette:mn_eck",
+   "line": 17,
+   "method": false,
+   "sites": 4,
+   "sha256": "29d7c55aa61f996a27d8941975fbd9b38e0f22dff99b09ebfc0c91efb84c64bc"
+  },
+  {
+   "name": "multiprocessing.managers:NamespaceProxy.__delattr__",
+   "line": 1146,
+   "method": true,
+   "sites": 1,
+   "sha256": "7639ad4dd6af9bd3725fda8a9e5702886f087861a8516082eefe002c9fa872da"
+  },
+  {
+   "name": "collections:UserList.__delitem__",
+   "line": 1335,
+   "method": true,
+   "sites": 1,
+   "sha256": "3498840663c38047c6c07ea3da87c91197ad97659f16e1471dd06c3dd5a58433"
+  },
+  {
+   "name": "profiling.sampling.live_collector.widgets:TableWidget.draw_stats_rows",
+   "line": 729,
+   "method": true,
+   "sites": 11,
+   "sha256": "9fde2422eb4d2f20f6565a1f62d57187056dc4541d89513fb8d0b34cff032eed"
+  },
+  {
+   "name": "_pyrepl._module_completer:TokenQueue.peek",
+   "line": 548,
+   "method": true,
+   "sites": 1,
+   "sha256": "8089203aa99ffbb43d004e31a65b7fea4cc80f262bf04aeae73d2e2566d780e6"
+  },
+  {
+   "name": "webbrowser:register",
+   "line": 25,
+   "method": false,
+   "sites": 1,
+   "sha256": "363a8882b229c5e311e41d2b9b542d859cdaac23cd45c18bb5c5392b6970ea37"
+  },
+  {
+   "name": "traceback:FrameSummary.line",
+   "line": 421,
+   "method": true,
+   "sites": 1,
+   "sha256": "8100bb3d406dedb8baee07ff47b4b99e4840e64a2640c3c104aa12101b9bfddd"
+  },
+  {
+   "name": "email._header_value_parser:AddrSpec.domain",
+   "line": 550,
+   "method": true,
+   "sites": 1,
+   "sha256": "fcb26294c0e03227089622194aac8ba2a6a2dfcfd1c2cc8ebb75d5eb528e3404"
+  },
+  {
+   "name": "inspect:classify_class_attrs",
+   "line": 548,
+   "method": false,
+   "sites": 1,
+   "sha256": "78c465b259e17e0e5b3b951dcd25724934f72c7ac2bf2753930b49c76dc3b20d"
+  },
+  {
+   "name": "codeop:_maybe_compile",
+   "line": 50,
+   "method": false,
+   "sites": 1,
+   "sha256": "4e2e07dfdb405e183ba38cc5d7e20726c8199629956f075a34ec8f2ec16041a0"
+  },
+  {
+   "name": "mimetypes:MimeTypes.guess_extension",
+   "line": 229,
+   "method": true,
+   "sites": 1,
+   "sha256": "e9268acef2e53a8cdd14e2449f3248cfb4bae1ed16cdf50101169d04ccb961b4"
+  },
+  {
+   "name": "modulefinder:test",
+   "line": 617,
+   "method": false,
+   "sites": 2,
+   "sha256": "8a11771ce4117bb0d2e9236dca92194fe718b735bff9fed011955d4f4546fdcd"
+  },
+  {
+   "name": "urllib.robotparser:normalize_pattern",
+   "line": 365,
+   "method": false,
+   "sites": 2,
+   "sha256": "1af954e665c111dede1a43645fb2c117c4558e58841f982a43fe107e98f5f49b"
+  },
+  {
+   "name": "idlelib.config:IdleConf.GetExtensionKeys",
+   "line": 474,
+   "method": true,
+   "sites": 5,
+   "sha256": "ca97cad15e45f4535122d932573d7e0e4286d00ac598862e4895288c2ce644cc"
+  },
+  {
+   "name": "idlelib.colorizer:ColorDelegator._add_tags_in_section",
+   "line": 352,
+   "method": true,
+   "sites": 4,
+   "sha256": "807639cb01dbf7231c56574e28ee548d21d86c45c0c6537b39ff6966decf30aa"
+  },
+  {
+   "name": "multiprocessing.synchronize:SemLock.__setstate__",
+   "line": 116,
+   "method": true,
+   "sites": 1,
+   "sha256": "9dae071a5d024782f0233f7fb4c196be759def18c0c8f2f5937267d53366dfa1"
+  },
+  {
+   "name": "getpass:unix_getpass",
+   "line": 68,
+   "method": false,
+   "sites": 3,
+   "sha256": "093ff7b28b58fb291332a521e7aa04c2f893d043daea445d31187dc2bb179066"
+  },
+  {
+   "name": "tkinter:Text.search",
+   "line": 4186,
+   "method": true,
+   "sites": 1,
+   "sha256": "3abb27ad69e2e911ebd10e6752497639b41fea8c2138c2c7392a16abd8a136b3"
+  },
+  {
+   "name": "profiling.sampling.live_collector.display:MockDisplay.get_attr",
+   "line": 177,
+   "method": true,
+   "sites": 4,
+   "sha256": "91922aa9ba17204d98cd2552b477cd4c5814dbe7c3fe9e2d6a66d54e906aa45b"
+  },
+  {
+   "name": "unittest.mock:NonCallableMock.__delattr__",
+   "line": 848,
+   "method": true,
+   "sites": 2,
+   "sha256": "466a27cce6816c25cd8b15bd60297a39780be0689fe5ad8ab980da338688311f"
+  },
+  {
+   "name": "encodings.utf_7:IncrementalEncoder.encode",
+   "line": 15,
+   "method": true,
+   "sites": 1,
+   "sha256": "73915da9cee67539440f9d76ee879dd1d2efbfb0635650a302882ca4fc02e2ea"
+  },
+  {
+   "name": "ntpath:basename",
+   "line": 256,
+   "method": false,
+   "sites": 1,
+   "sha256": "14afd8f342c47c3e7928706b371eccf26f6e3995bd71fa805a6de7a0c7dae784"
+  },
+  {
+   "name": "unittest.mock:NonCallableMock.__repr__",
+   "line": 767,
+   "method": true,
+   "sites": 1,
+   "sha256": "af10ec5632d0e9fde3ebf15338d11645089b4abde02e175e3ea45230efa0f09d"
+  },
+  {
+   "name": "email.contentmanager:ContentManager.add_get_handler",
+   "line": 14,
+   "method": true,
+   "sites": 1,
+   "sha256": "4ee2348f73f02bdec4748e1a054ff84ded9684a22d2d465fdab3fd674f465b6d"
+  },
+  {
+   "name": "optparse:OptionParser.get_default_values",
+   "line": 1289,
+   "method": true,
+   "sites": 1,
+   "sha256": "87bab6c63bc7f2ad3edc23ed66d77ef0cc79328cd1fb24bd1c5f411379e3ba29"
+  },
+  {
+   "name": "enum:Enum.__dir__",
+   "line": 1296,
+   "method": true,
+   "sites": 2,
+   "sha256": "67715e0f289f9c587d51e4be2344ec980faeb89b41d01ce26668e122ae20d042"
+  },
+  {
+   "name": "xml.etree.ElementTree:ElementTree.write",
+   "line": 691,
+   "method": true,
+   "sites": 1,
+   "sha256": "77bd6157e99d8e4cbf4e27e58469a682c28ca96c781278f7c045f85186a89ac6"
+  },
+  {
+   "name": "pickle:_Unpickler.load_tuple3",
+   "line": 1585,
+   "method": true,
+   "sites": 3,
+   "sha256": "f3fc036d00b60865163b4f6d4b8f205c872ad31eb88d01282a0402ef4f46439e"
+  },
+  {
+   "name": "idlelib.format:FormatRegion.dedent_region_event",
+   "line": 276,
+   "method": true,
+   "sites": 2,
+   "sha256": "6a122f675e72c0ac4136c4c1382913149c4e0633c2d3e718dffca90bf50bdd08"
+  },
+  {
+   "name": "traceback:_compute_suggestion_error",
+   "line": 1882,
+   "method": false,
+   "sites": 4,
+   "sha256": "aad20116bbe13438a961392d2882baf4918845717d364d2b5edf014c554d3010"
+  },
+  {
+   "name": "statistics:parabolic_kernel",
+   "line": 869,
+   "method": false,
+   "sites": 5,
+   "sha256": "d5b8bc680b2cc2384cf3427c082f377b6e825f0a2411bdffc5876c2f2d235563"
+  },
+  {
+   "name": "logging:Formatter.formatException",
+   "line": 658,
+   "method": true,
+   "sites": 3,
+   "sha256": "a4d37fd6206fd323292df17758f4aa8f885afa82780fe9ede8dfd1b500331bdf"
+  },
+  {
+   "name": "reprlib:Repr.repr_str",
+   "line": 174,
+   "method": true,
+   "sites": 1,
+   "sha256": "861e146af5e29482bd64f9718266ce2ba345c7e71b85f52623f2ae9bda7d393f"
+  },
+  {
+   "name": "_pyrepl.pager:tty_pager",
+   "line": 71,
+   "method": false,
+   "sites": 1,
+   "sha256": "97cbc66d391411a94eb4ad45b91bbc532a4898cfc9ea0616043ff84ec963a736"
+  },
+  {
+   "name": "idlelib.pyparse:Parser.set_lo",
+   "line": 193,
+   "method": true,
+   "sites": 1,
+   "sha256": "48a1ed0fa5b7962ab43d26e938124ec02a54d7bc9aaa50442e4684517ce2b068"
+  },
+  {
+   "name": "wsgiref.handlers:read_environ",
+   "line": 34,
+   "method": false,
+   "sites": 1,
+   "sha256": "8bf604c12b7b5ed3d200bfc3da81a73b58b7aaf7e53d7be8ce8298b5b970efe4"
+  },
+  {
+   "name": "idlelib.configdialog:KeysPage.set_keys_type",
+   "line": 1362,
+   "method": true,
+   "sites": 4,
+   "sha256": "7245a2204b4b2a907dcf4b38eaa224075a9d205e383c05d0ec946cf17c87c75b"
+  },
+  {
+   "name": "encodings.ascii:IncrementalDecoder.decode",
+   "line": 25,
+   "method": true,
+   "sites": 1,
+   "sha256": "d37758e657bf05acf9ad36f4c0c0976b367196ea3daf39872bd6db1e647f6d91"
+  },
+  {
+   "name": "idlelib.rpc:SocketIO.unregister",
+   "line": 170,
+   "method": true,
+   "sites": 1,
+   "sha256": "5e5611ada1517a0a6d8e66e89dcc999c0f5d8ba8c984cd6ff363978bfe2515a2"
+  },
+  {
+   "name": "pdb:Pdb.lineinfo",
+   "line": 1660,
+   "method": true,
+   "sites": 7,
+   "sha256": "9faa68c2a68cd4359691737ee14d0a8f932295eada13255d2ca38603853b5a58"
+  },
+  {
+   "name": "zipimport:_get_module_code",
+   "line": 814,
+   "method": false,
+   "sites": 2,
+   "sha256": "719594fb801d9d9b580694a02b78f9a74a9a7cd0b7a0ec465ffb91c0f66ccba6"
+  },
+  {
+   "name": "selectors:_BaseSelectorImpl.modify",
+   "line": 258,
+   "method": true,
+   "sites": 2,
+   "sha256": "c14773e3815085cf71ca4df640e5b0d6baf02794ee702f881acaddae3bafc5c1"
+  },
+  {
+   "name": "profile:Profile.trace_dispatch_call",
+   "line": 266,
+   "method": true,
+   "sites": 6,
+   "sha256": "6078d8daaff0c15ad29858c6381666d29b54f5946474e2cee6c2059f91a6c067"
+  },
+  {
+   "name": "ntpath:join",
+   "line": 99,
+   "method": false,
+   "sites": 2,
+   "sha256": "f90e302d06fb31f05468ac3d6bb091d42539b29519dee275b460177d8505f2aa"
+  },
+  {
+   "name": "configparser:RawConfigParser.popitem",
+   "line": 919,
+   "method": true,
+   "sites": 2,
+   "sha256": "f18c35db1ab86726927b0dd1e826edaa965a77aba89119b1d388cf76afcbd927"
+  },
+  {
+   "name": "profiling.sampling.stack_collector:DiffFlamegraphCollector._add_elided_metadata",
+   "line": 878,
+   "method": true,
+   "sites": 13,
+   "sha256": "942f5ac542edd170e579067d2a3868e304ae40aa07c09de17f3668256f73e1c7"
+  },
+  {
+   "name": "urllib.request:getproxies_environment",
+   "line": 1966,
+   "method": false,
+   "sites": 4,
+   "sha256": "6cc54821e6e9bfa69647f4859186628f51cf44eeca152f78c554e99f7186b62d"
+  },
+  {
+   "name": "uuid:_get_command_stdout",
+   "line": 424,
+   "method": false,
+   "sites": 1,
+   "sha256": "ea2e5d5b96c7f4ce4afd4783db73342b8071e1b24af9e81de2a4b676671a0248"
+  },
+  {
+   "name": "importlib._bootstrap:_find_spec",
+   "line": 1145,
+   "method": false,
+   "sites": 1,
+   "sha256": "9984aefe918d740c4b3c23eee58583123e33ecda16359fe333939bdaba317b55"
+  },
+  {
+   "name": "pathlib.types:_JoinablePath.name",
+   "line": 119,
+   "method": true,
+   "sites": 1,
+   "sha256": "5f59d8299d8a98730f65eb71a15bdedd2e2d656e3b99c9b10e6d76117001a1f6"
+  },
+  {
+   "name": "wsgiref.validate:check_environ",
+   "line": 295,
+   "method": false,
+   "sites": 17,
+   "sha256": "42e8b18b06cacf59c037514f3ebb3cdc43aa9249fb4568a071cbbf20b1241b81"
+  },
+  {
+   "name": "email.feedparser:FeedParser._pop_message",
+   "line": 210,
+   "method": true,
+   "sites": 1,
+   "sha256": "17d70793326b1214413b0c1083e514c3730d40866b7fe4ac25bfe4e17d7ba72a"
+  },
+  {
+   "name": "xml.dom.domreg:getDOMImplementation",
+   "line": 39,
+   "method": false,
+   "sites": 2,
+   "sha256": "a21989d845ae7d76822635d157a52010ff93628ef7c56cbc2241301557a38d66"
+  },
+  {
+   "name": "pickle:_Unpickler.load_string",
+   "line": 1464,
+   "method": true,
+   "sites": 4,
+   "sha256": "cfcd59c037deb0d2bc06f0c8e26f7e023a6a7ef8e3dcb226deb1bb4f116559a2"
+  },
+  {
+   "name": "statistics:harmonic_mean",
+   "line": 265,
+   "method": false,
+   "sites": 3,
+   "sha256": "15af56d129aab36120182de0a2cf327d6ce8a870074d04d77d846f13a44c6817"
+  },
+  {
+   "name": "idlelib.autocomplete_w:AutoCompleteWindow.show_window",
+   "line": 161,
+   "method": true,
+   "sites": 2,
+   "sha256": "e12edbf7af2e50cff245032f23a300fcd39418b1971ba3b01538aaa481928199"
+  },
+  {
+   "name": "tokenize:_main",
+   "line": 559,
+   "method": false,
+   "sites": 4,
+   "sha256": "d1c55342e9e9b641b5a3cb752b57418875aee0298eefed3963733eed2ec1c792"
+  },
+  {
+   "name": "uuid:main",
+   "line": 935,
+   "method": false,
+   "sites": 2,
+   "sha256": "db4fcd216cc033766318465e2a7de7eb531ad4bfe7037da25c2384fee095bfe8"
+  },
+  {
+   "name": "email.message:MIMEPart._add_multipart",
+   "line": 1183,
+   "method": true,
+   "sites": 1,
+   "sha256": "ee58269a70c0671ffc203782c7550f29cbbc8e0b5ccbe0ddd1c7b901266fabba"
+  },
+  {
+   "name": "ensurepip:_bootstrap",
+   "line": 125,
+   "method": false,
+   "sites": 3,
+   "sha256": "a2d93d08182503edaea0a6e4ea0e74c5a212bf36324f90dc57aca0603101718d"
+  },
+  {
+   "name": "tomllib._parser:parse_key_part",
+   "line": 487,
+   "method": false,
+   "sites": 1,
+   "sha256": "2dfef26fa4ac768eefc02cbb289ac5bce7e8fb4442e54f1e5ec508f45177523e"
+  },
+  {
+   "name": "profiling.sampling.heatmap_collector:HeatmapCollector._record_call_relationship",
+   "line": 565,
+   "method": true,
+   "sites": 3,
+   "sha256": "d96bd20df6862ff6380bd9831de5d6c72a41aa1f2a73acd0a85d7ca1940ad4d9"
+  },
+  {
+   "name": "multiprocessing.pool:IMapIterator._set_length",
+   "line": 894,
+   "method": true,
+   "sites": 1,
+   "sha256": "2378e991ae7e7bf0b0c17f006031f07a81ed5cae8b88b70974338c72d959fce8"
+  },
+  {
+   "name": "idlelib.pyshell:PyShell.enter_callback",
+   "line": 1280,
+   "method": true,
+   "sites": 20,
+   "sha256": "7593eb95d5a8386e681ec5c49699cdc7c715b0a9d366c90d8b1f21ed0db92467"
+  },
+  {
+   "name": "profiling.sampling.live_collector.widgets:HeaderWidget.render",
+   "line": 124,
+   "method": true,
+   "sites": 1,
+   "sha256": "db3e3259d18e26be4043ac8b88ee642a1c80a3bb76b79b6cbfced477e592abb8"
+  },
+  {
+   "name": "sysconfig:_init_config_vars",
+   "line": 518,
+   "method": false,
+   "sites": 25,
+   "sha256": "3cc79b8d7f426b0411578a7a25b3c4309adbf9dfc62fc5af30665813f2b5cf55"
+  },
+  {
+   "name": "_collections_abc:MutableMapping.setdefault",
+   "line": 986,
+   "method": true,
+   "sites": 2,
+   "sha256": "1d16df25efaeac2aab751c60609d2061829f7d9a33a3c8477626b8a6a8277299"
+  },
+  {
+   "name": "fileinput:FileInput._readline",
+   "line": 301,
+   "method": true,
+   "sites": 1,
+   "sha256": "0c34da4910716451e52f3e63b91d4aea3b724cc717ddc70da03c2b1e10db49fb"
+  },
+  {
+   "name": "pickle:whichmodule",
+   "line": 336,
+   "method": false,
+   "sites": 1,
+   "sha256": "bfde978e82ece3c2e198a446298a5e04b04440c0ce5402914878da6e7e365eef"
+  },
+  {
+   "name": "idlelib.debugger_r:IdbAdapter.code_name",
+   "line": 149,
+   "method": true,
+   "sites": 1,
+   "sha256": "5c239e0e5bcc481cf93d3606a9ad889ec39ac49e3462f7f2800ad2a63844a19e"
+  },
+  {
+   "name": "profiling.sampling.stack_collector:DiffFlamegraphCollector._aggregate_path_samples",
+   "line": 645,
+   "method": true,
+   "sites": 13,
+   "sha256": "b8126410a68b6153c6b2b86cd88c08bfad8c98e0c990a610cd15fc4eb725c566"
+  },
+  {
+   "name": "pdb:Pdb.print_stack_trace",
+   "line": 2633,
+   "method": true,
+   "sites": 1,
+   "sha256": "bffcd380c0c92f5b5599af16dd78f7a6168a66240fc9a24bea1cd6b107303c00"
+  },
+  {
+   "name": "encodings.tis_620:IncrementalDecoder.decode",
+   "line": 22,
+   "method": true,
+   "sites": 1,
+   "sha256": "4186d918e7c757be6c5067a538c2d8e557609f08b31e4bd17005ea48e24364fd"
+  },
+  {
+   "name": "tkinter:Toplevel.__init__",
+   "line": 2931,
+   "method": true,
+   "sites": 3,
+   "sha256": "d6f84d4dcfb87ba09c23ed84461c2cfdc293ffeeb8820edf1000215ec14dd9d8"
+  },
+  {
+   "name": "pickle:_Unpickler.load_binput",
+   "line": 1784,
+   "method": true,
+   "sites": 3,
+   "sha256": "0277b1fd4361051d68bc51045970d08763809e06a1fb0f3d70cc77f05a7d3195"
+  },
+  {
+   "name": "urllib.request:getproxies_registry",
+   "line": 2161,
+   "method": false,
+   "sites": 6,
+   "sha256": "ffa70c747c3bdfa60805ba76c56c66f48c405ddc759c8c11f5f5f63ce5f5a46b"
+  },
+  {
+   "name": "encodings.iso8859_13:IncrementalEncoder.encode",
+   "line": 18,
+   "method": true,
+   "sites": 1,
+   "sha256": "6b760a592484efd33289bc252fd3c58b0483e975afc545d92ab2980f9e4b5ff0"
+  },
+  {
+   "name": "bdb:effective",
+   "line": 1123,
+   "method": false,
+   "sites": 1,
+   "sha256": "5e5d4a2952133d0785b00171dbc977d114de191127b1a6bf8154701918f70a27"
+  },
+  {
+   "name": "profiling.sampling.gecko_collector:GeckoCollector._get_or_create_resource",
+   "line": 625,
+   "method": true,
+   "sites": 8,
+   "sha256": "16a98ed5f74b0bbc260dcb90d5f1bf2611fbd45987ebbe5aef33c55acdd2c54f"
+  },
+  {
+   "name": "multiprocessing.pool:IMapIterator.__init__",
+   "line": 839,
+   "method": true,
+   "sites": 1,
+   "sha256": "7d98419d9e922520528fa86192c4e8c14bd9edf956fdbc77be34bfaf09c1e411"
+  },
+  {
+   "name": "argparse:ArgumentParser._match_arguments_partial",
+   "line": 2558,
+   "method": true,
+   "sites": 3,
+   "sha256": "14a4bf730cd6da4bf02d649ed4fc33a412aec4f76d116189350ed00626d17678"
+  },
+  {
+   "name": "email._header_value_parser:parse_content_transfer_encoding_header",
+   "line": 2789,
+   "method": false,
+   "sites": 2,
+   "sha256": "837ea0cbb5fd4af5a2ff86411159a78ee786d14ac1bb231c68ecc407e24717dc"
+  },
+  {
+   "name": "idlelib.dynoption:DynOptionMenu.__init__",
+   "line": 12,
+   "method": true,
+   "sites": 1,
+   "sha256": "7e4b76ebcfd246ea4f7c4870c2656423ab407535d08d17b6d67a063a7e5996e3"
+  },
+  {
+   "name": "ipaddress:_IPAddressBase._prefix_from_ip_int",
+   "line": 437,
+   "method": true,
+   "sites": 4,
+   "sha256": "ea66bec8b03c6162cc795026478f8d6a7a6d730a971b35561c6580946e69fd17"
+  },
+  {
+   "name": "enum:_proto_member.__set_name__",
+   "line": 240,
+   "method": true,
+   "sites": 1,
+   "sha256": "2b6b2a139e3dbe5d54c12771da4a4a3adaf4edb9c7f970c360b8cbc960346bf5"
+  },
+  {
+   "name": "profiling.sampling.live_collector.widgets:HeaderWidget.format_uptime",
+   "line": 161,
+   "method": true,
+   "sites": 4,
+   "sha256": "cfba77c42cabfde3db7c96c5f4b177b43dec9314d88ad4b1aa3a759abc0a9352"
+  },
+  {
+   "name": "tkinter.ttk:_list_from_layouttuple",
+   "line": 249,
+   "method": false,
+   "sites": 2,
+   "sha256": "0b954722bdd25fcb35514ce0a6a56a470f33198bdfe92d481b2c6c6245f3d6ef"
+  },
+  {
+   "name": "http.server:BaseHTTPRequestHandler.send_error",
+   "line": 478,
+   "method": true,
+   "sites": 2,
+   "sha256": "fb9f7092879409a27e07229b57dd58a53d4693e8ea6c5e3441472f07eed5d36f"
+  },
+  {
+   "name": "encodings.cp858:IncrementalEncoder.encode",
+   "line": 18,
+   "method": true,
+   "sites": 1,
+   "sha256": "727915e3f94c798005f670a27f47c7606a1cff6a2fbbb54c57e0eefd5675cfaa"
+  },
+  {
+   "name": "pickle:_Unpickler.load_short_binbytes",
+   "line": 1558,
+   "method": true,
+   "sites": 1,
+   "sha256": "a334c150fb3cd31397a0c4efca6ade11d7a69a43c7dc2b3faab504ce5dac03a1"
+  },
+  {
+   "name": "logging:LoggerAdapter.process",
+   "line": 1890,
+   "method": true,
+   "sites": 3,
+   "sha256": "913009048503bf81a0af53662f8ba822e52f8567064ff9965cdd98bfc061a138"
+  },
+  {
+   "name": "uuid:uuid7",
+   "line": 845,
+   "method": false,
+   "sites": 5,
+   "sha256": "fae81e10dccb61fc0ff0ad0bd2d1c565e79d925e9433951913666159f23986ab"
+  },
+  {
+   "name": "_collections_abc:MutableMapping.popitem",
+   "line": 945,
+   "method": true,
+   "sites": 2,
+   "sha256": "2bb88df9bd0c14abc2d4a456d87547be79b8ebc104e96d42225b9d615afd4291"
+  },
+  {
+   "name": "unittest.runner:TextTestRunner._printDurations",
+   "line": 218,
+   "method": true,
+   "sites": 1,
+   "sha256": "15e0a8a0806876aedfac233467a16f48d69976f0456abb79da0dc6481a80732e"
+  },
+  {
+   "name": "idlelib.autocomplete_w:AutoCompleteWindow.keypress_event",
+   "line": 325,
+   "method": true,
+   "sites": 9,
+   "sha256": "e722e223785857d024be01f6e2919d62157b759f1626419f9aba44c410b62b4e"
+  },
+  {
+   "name": "turtledemo.__main__:DemoWindow.makeTextFrame",
+   "line": 210,
+   "method": true,
+   "sites": 5,
+   "sha256": "183d5691d2e2c26d923db23ac845d096ff29af6bc9c7942e1c612d0516eb4b25"
+  },
+  {
+   "name": "xml.dom.pulldom:SAX2DOM.processingInstruction",
+   "line": 309,
+   "method": true,
+   "sites": 3,
+   "sha256": "fdd8319a95dd747d62513cc08a5cb0c89b94beb95b5e6411c17bd79a86aada13"
+  },
+  {
+   "name": "_pydecimal:Decimal.__str__",
+   "line": 1076,
+   "method": true,
+   "sites": 4,
+   "sha256": "36c41f68e2914da0f709fdab8bbf751bef0b5285cec7b41d42490076c1dfe63e"
+  },
+  {
+   "name": "profiling.sampling.jsonl_collector:JsonlCollector._intern_string",
+   "line": 233,
+   "method": true,
+   "sites": 1,
+   "sha256": "3cf0efbee75ecb004685b9fcf10a70966997a0b9c37f0eef21d54dec6cb81782"
+  },
+  {
+   "name": "_pyrepl.commands:delete.do",
+   "line": 431,
+   "method": true,
+   "sites": 3,
+   "sha256": "e28c6c4f0c066f6c83d33adff66987a3e6a42d7e0260b89bda2a6ac1ea8b2b16"
+  },
+  {
+   "name": "_pydatetime:datetime.ctime",
+   "line": 2119,
+   "method": true,
+   "sites": 3,
+   "sha256": "917189d764fbff7a9a9667aa022c01feb97ff001fa30abad8ef5471e2fb6119b"
+  },
+  {
+   "name": "tkinter:Misc.clipboard_get",
+   "line": 1033,
+   "method": true,
+   "sites": 2,
+   "sha256": "383be6ed62d423dab94ec5d82a051c3f8bc1b63f45c600463d7c390cd563f9f9"
+  },
+  {
+   "name": "logging:Handler.handleError",
+   "line": 1063,
+   "method": true,
+   "sites": 1,
+   "sha256": "f069ef17cdd6eac812164c0468dd423496f33924bab992cd4a655b5792dbe50d"
+  },
+  {
+   "name": "tracemalloc:_format_size",
+   "line": 13,
+   "method": false,
+   "sites": 1,
+   "sha256": "e4fb5844ce931b7ffd4fefb062b2b0902712e002e811633616c94bce46273c6a"
+  },
+  {
+   "name": "zoneinfo._zoneinfo:_post_epoch_days_before_year",
+   "line": 514,
+   "method": false,
+   "sites": 3,
+   "sha256": "0530b914cdcf7d667bd088ca8061ac2a017c3639d583ee1316fa43fa14442828"
+  },
+  {
+   "name": "gettext:GNUTranslations.npgettext",
+   "line": 477,
+   "method": true,
+   "sites": 2,
+   "sha256": "2f0cd11aaa74dc9d33327f2248c1294cec779cd6cac334d2ca0e6444c85feb55"
+  },
+  {
+   "name": "turtle:ScrolledCanvas.reset",
+   "line": 303,
+   "method": true,
+   "sites": 6,
+   "sha256": "4c5018bcaa0655f6f5b74ba51bc2393fcc1f80453dfc783fb00f4f1a97fd388b"
+  },
+  {
+   "name": "turtledemo.nim:NimModel.notify_move",
+   "line": 81,
+   "method": true,
+   "sites": 1,
+   "sha256": "b1e370defb76bce339ea021e681c00f274c100920baa748dd365cdfa2ac1e2aa"
+  },
+  {
+   "name": "unittest.main:TestProgram.__init__",
+   "line": 66,
+   "method": true,
+   "sites": 1,
+   "sha256": "e512ba6e6e35e34b4747c25d81eb4fdd52023156e01e37fbb698e83a427b5d75"
+  },
+  {
+   "name": "collections:ChainMap.__getitem__",
+   "line": 1064,
+   "method": true,
+   "sites": 1,
+   "sha256": "08504f9fc613e385ee7f6867d313c1d5f5f478ec15b708b1d4dfd2117f72e6b4"
+  },
+  {
+   "name": "venv:EnvBuilder.ensure_directories",
+   "line": 136,
+   "method": true,
+   "sites": 2,
+   "sha256": "492131bf2c5e70df2284d4f48c8ebaba640551071da4e6d8134a66f9e2b37d5b"
+  },
+  {
+   "name": "mimetypes:init",
+   "line": 413,
+   "method": false,
+   "sites": 2,
+   "sha256": "4e51feb7df40c356a6773a95062ce9bff591c5b14ba8e5a4b315c7cfd38146eb"
+  },
+  {
+   "name": "pdb:_PdbServer._run_in_python_repl",
+   "line": 3214,
+   "method": true,
+   "sites": 2,
+   "sha256": "1fbdd460bc321339d1d15ab1170b6fc3c8ae64dd4f7e255379212d035aadaffd"
+  },
+  {
+   "name": "encodings.latin_1:IncrementalDecoder.decode",
+   "line": 25,
+   "method": true,
+   "sites": 1,
+   "sha256": "049a491d1bd31d2aeb5658cd6c1fbf5327a35810b71a10ac38c5465ab5f058a4"
+  },
+  {
+   "name": "ftplib:FTP.dir",
+   "line": 550,
+   "method": true,
+   "sites": 2,
+   "sha256": "d4e18b917cfc6c91f7bc4f952d9c731c2883af621b7cd5eecf4edcc5f3008426"
+  },
+  {
+   "name": "profiling.sampling.live_collector.display:MockDisplay.get_all_lines",
+   "line": 197,
+   "method": true,
+   "sites": 4,
+   "sha256": "bc11bcf1494fe56cbac5f6ee62886eb426bfb3b3d248ecf2dfd1bf167f101e28"
+  },
+  {
+   "name": "importlib.metadata._itertools:bucket.__contains__",
+   "line": 120,
+   "method": true,
+   "sites": 2,
+   "sha256": "ddbf1d9528c7f0952521fff3220562254230a0a79ce9af32f58174ec0799d7b8"
+  },
+  {
+   "name": "bdb:Bdb.break_here",
+   "line": 446,
+   "method": true,
+   "sites": 2,
+   "sha256": "15a7ef36fb751802ce140125590a6d126d9deadc958952072e07a55a2721f9ce"
+  },
+  {
+   "name": "optparse:OptionContainer._check_conflict",
+   "line": 951,
+   "method": true,
+   "sites": 5,
+   "sha256": "efda3022f02ea7e28e4cf3b814fdff0d0adaaa2a07489ce762e929a091e3abd3"
+  },
+  {
+   "name": "pdb:Pdb._exec_await",
+   "line": 1064,
+   "method": true,
+   "sites": 2,
+   "sha256": "78b212dccb46eaa53b431c4065caa9c26b98da6c3b420e3496e8ddf3fdfd1ad4"
+  },
+  {
+   "name": "xml.etree.ElementPath:prepare_predicate",
+   "line": 227,
+   "method": false,
+   "sites": 22,
+   "sha256": "8f43cd3f69eed627e3791788442580a16de035bf5d6058975262c38b64773602"
+  },
+  {
+   "name": "multiprocessing.process:BaseProcess.authkey",
+   "line": 221,
+   "method": true,
+   "sites": 1,
+   "sha256": "7f467ef919be8941ceef283c90ce4b97f14d188ac8a16e7d30f0033664594339"
+  },
+  {
+   "name": "_pyrepl.windows_console:WindowsConsole.finish",
+   "line": 646,
+   "method": true,
+   "sites": 1,
+   "sha256": "9835cf527b175a27c0f3cbd3c8384ec0b3f13b1ad4b5ad7b4318da22205065ad"
+  },
+  {
+   "name": "idlelib.redirector:WidgetRedirector.register",
+   "line": 66,
+   "method": true,
+   "sites": 1,
+   "sha256": "e8bfe7e470323d251aeb64aef913f91ed738898b0d2532ed1fe67d70803bfab4"
+  },
+  {
+   "name": "xmlrpc.client:Unmarshaller.start",
+   "line": 655,
+   "method": true,
+   "sites": 1,
+   "sha256": "5fb6ea9a2d357014b28451c6b0de0c86a0949c55f8e15c7f9318018dc180ecc1"
+  },
+  {
+   "name": "xml.dom.minidom:Element.removeAttribute",
+   "line": 848,
+   "method": true,
+   "sites": 1,
+   "sha256": "f9f7c929abea0365d52dedefd909ac295dff8809bea55ec755ca2883be5c9398"
+  },
+  {
+   "name": "encodings.cp1125:IncrementalDecoder.decode",
+   "line": 22,
+   "method": true,
+   "sites": 1,
+   "sha256": "4186d918e7c757be6c5067a538c2d8e557609f08b31e4bd17005ea48e24364fd"
+  },
+  {
+   "name": "encodings.cp1254:IncrementalDecoder.decode",
+   "line": 22,
+   "method": true,
+   "sites": 1,
+   "sha256": "4186d918e7c757be6c5067a538c2d8e557609f08b31e4bd17005ea48e24364fd"
+  },
+  {
+   "name": "locale:_group",
+   "line": 137,
+   "method": false,
+   "sites": 4,
+   "sha256": "d7417400abfa7ce9e464e29fc00a8a0acdd74dcde3e248ab8a832eabd8eae4be"
+  },
+  {
+   "name": "idlelib.redirector:WidgetRedirector.unregister",
+   "line": 81,
+   "method": true,
+   "sites": 2,
+   "sha256": "4ddf919152970fd521965733526b7020f49c09ec7546d74a677a9a749256bb1c"
+  },
+  {
+   "name": "http.server:BaseHTTPRequestHandler.address_string",
+   "line": 705,
+   "method": true,
+   "sites": 1,
+   "sha256": "f2b5a6bdd859160df511738d46bff75718692e730b5e34917726a2e8028d27ef"
+  },
+  {
+   "name": "profile:Profile.trace_dispatch_c_call",
+   "line": 288,
+   "method": true,
+   "sites": 3,
+   "sha256": "b1ec2ba7610524c647301faa843ab17cc198223190d8b0f0d4f71305aee08ac5"
+  },
+  {
+   "name": "os:_get_exports_list",
+   "line": 44,
+   "method": false,
+   "sites": 1,
+   "sha256": "7ec9cb987a40142d3c654715b1aa702dcaba9d9b012f0c8fc1918e2402d2490d"
+  },
+  {
+   "name": "doctest:_DocTestCaseRunner.report_unexpected_exception",
+   "line": 2327,
+   "method": true,
+   "sites": 1,
+   "sha256": "b64dcb7b4ce9babff018749fdc9d3fdf973be653969bcbd3611c934a2a34aeb3"
+  },
+  {
+   "name": "typing:_unpack_args",
+   "line": 356,
+   "method": false,
+   "sites": 1,
+   "sha256": "21ba9de4733ad9bf7dedd1df3c17ba37db65014df7b1e52971e76887cb1667ed"
+  },
+  {
+   "name": "_pyrepl._module_completer:TokenQueue.pop",
+   "line": 575,
+   "method": true,
+   "sites": 1,
+   "sha256": "4b5cde2495476963463d37de8f0293090b510fbcb993ba82953e9da835393713"
+  },
+  {
+   "name": "idlelib.sidebar:LineNumbers.update_colors",
+   "line": 320,
+   "method": true,
+   "sites": 2,
+   "sha256": "06f345f7f993b490411112f94a4d47c31da05acb75e5dfadcc8b2d63520bc4c4"
+  },
+  {
+   "name": "email.encoders:encode_7or8bit",
+   "line": 47,
+   "method": false,
+   "sites": 3,
+   "sha256": "71ee5b24ad5b1bd5e81035c84477f54313b186e776887ce302c16edca2e1c198"
+  },
+  {
+   "name": "_pydatetime:datetime._local_timezone",
+   "line": 2076,
+   "method": true,
+   "sites": 1,
+   "sha256": "c9e97138dd5cee682b83900ed89453543589a9fab1baa542e311ffc5dd928147"
+  },
+  {
+   "name": "wsgiref.util:request_uri",
+   "line": 57,
+   "method": false,
+   "sites": 1,
+   "sha256": "f0f7976b5dc21f2b97a28612ab9636e40c75552a5cab52915edb8ad24da2f68b"
+  },
+  {
+   "name": "multiprocessing.managers:Server.create",
+   "line": 377,
+   "method": true,
+   "sites": 4,
+   "sha256": "f10527f857df183bce49449461b1044813d8672ea325c632267df67c7bd7201c"
+  },
+  {
+   "name": "concurrent.futures.process:_spawn_worker",
+   "line": 273,
+   "method": false,
+   "sites": 1,
+   "sha256": "72739eacfdc1238d9dcc15ad00a5676a332c8050956aa77108080fcbde19e1fd"
+  },
+  {
+   "name": "inspect:_getmembers",
+   "line": 485,
+   "method": false,
+   "sites": 2,
+   "sha256": "03f28dee5cb2077148916b02daf458e743c95b6f3eaf906b65800467d26bfdf5"
+  },
+  {
+   "name": "idlelib.configdialog:KeysPage.create_new_key_set",
+   "line": 1443,
+   "method": true,
+   "sites": 7,
+   "sha256": "c9b5d595bbfbe844a65e45e0f5779b5fac64df1a4810825a5f939c34fb02cb4d"
+  },
+  {
+   "name": "typing:_SpecialGenericAlias.__ror__",
+   "line": 1647,
+   "method": true,
+   "sites": 1,
+   "sha256": "aa436df55c017e6c2eec825e080419dc152e0236392de100849a76f3acdad6f6"
+  },
+  {
+   "name": "ast:dump",
+   "line": 117,
+   "method": false,
+   "sites": 2,
+   "sha256": "281048855940919f553c22422eb810dae9439a1d5dad242e5ae476819ba4062e"
+  },
+  {
+   "name": "ctypes:POINTER",
+   "line": 266,
+   "method": false,
+   "sites": 2,
+   "sha256": "a77fafe7b405cd2f47a372dbdd79acb9141cade2bf136a456252e21c9005d66d"
+  },
+  {
+   "name": "difflib:unified_diff",
+   "line": 1101,
+   "method": false,
+   "sites": 6,
+   "sha256": "82b8150d1a52986b60a4b85ed0059cf559194e4936d435882bee5d964f258868"
+  },
+  {
+   "name": "email._header_value_parser:parse_mime_version",
+   "line": 2232,
+   "method": false,
+   "sites": 10,
+   "sha256": "f728b8f77a9544201f30ee498073bc078149894a832ebd04c992816d046f97a7"
+  },
+  {
+   "name": "concurrent.futures.process:ProcessPoolExecutor._start_executor_manager_thread",
+   "line": 859,
+   "method": true,
+   "sites": 1,
+   "sha256": "ac7f1506300e2fa78e8f7fbc4c87f577661619dca3fa7d4fc1c042967ddb3951"
+  },
+  {
+   "name": "idlelib.multicall:_parse_sequence",
+   "line": 267,
+   "method": false,
+   "sites": 15,
+   "sha256": "d7530ba1c6896ad89c2e54ddeb15729845b765a606ba3c656776acb189f61209"
+  },
+  {
+   "name": "_pydecimal:_dexp",
+   "line": 6008,
+   "method": false,
+   "sites": 1,
+   "sha256": "c1ba62db6feeb279cc3969d4cad1173ba7e474277730db36fc5c8a91b64e4d05"
+  }
+ ],
+ "development": [
+  {
+   "name": "encodings.kz1048:IncrementalEncoder.encode",
+   "line": 18,
+   "method": true,
+   "sites": 1,
+   "sha256": "1afbd4024587f49b2d8005f73d3ad54dc93c2d3bf009d63e9a44ef4b2ca792b0"
+  },
+  {
+   "name": "idlelib.debugobj:make_objecttreeitem",
+   "line": 116,
+   "method": false,
+   "sites": 1,
+   "sha256": "95def75a914c91e16c8ba83cd74012ddb95403f516e0cf8533879e705dafee13"
+  },
+  {
+   "name": "webbrowser:_synthesize",
+   "line": 115,
+   "method": false,
+   "sites": 3,
+   "sha256": "4796d085aa6b53fe2c680ba45258e5ec03dcdd67b5329ca45b3811c973dcb76c"
+  },
+  {
+   "name": "_pydatetime:IsoCalendarDate.__repr__",
+   "line": 1356,
+   "method": true,
+   "sites": 3,
+   "sha256": "bb32f81a5fd5feb86db419812ff09a4f44726c960830468f36f2826e99219be8"
+  },
+  {
+   "name": "asyncio.selector_events:_SelectorDatagramTransport._sendto_ready",
+   "line": 1328,
+   "method": true,
+   "sites": 1,
+   "sha256": "b2352f29b4b6b001fc03bb44562568b339d7a515c1333a9113e8d739e8dcfc3e"
+  },
+  {
+   "name": "gettext:_parse",
+   "line": 119,
+   "method": false,
+   "sites": 1,
+   "sha256": "8da1d32508167211a81c067f82db42883cb8eb06159795f3136ab70eb322c434"
+  },
+  {
+   "name": "urllib.request:OpenerDirector.error",
+   "line": 514,
+   "method": true,
+   "sites": 2,
+   "sha256": "ddd50545e6d1da2a1c3dd376b5ce2acd283a894b8ff86be664e2a0a691fa4770"
+  },
+  {
+   "name": "http.server:BaseHTTPRequestHandler.send_response_only",
+   "line": 544,
+   "method": true,
+   "sites": 2,
+   "sha256": "9ed41b07b80e7a10a829242464eb91077568cb2a700b2d76cf4eceffe60befef"
+  },
+  {
+   "name": "encodings.iso8859_11:IncrementalDecoder.decode",
+   "line": 22,
+   "method": true,
+   "sites": 1,
+   "sha256": "4186d918e7c757be6c5067a538c2d8e557609f08b31e4bd17005ea48e24364fd"
+  },
+  {
+   "name": "email._header_value_parser:Address.display_name",
+   "line": 335,
+   "method": true,
+   "sites": 2,
+   "sha256": "1d45b59269c36f77cc3c4ccee3d6eb043b9591ad3dcf7474e8a43ed08ce71017"
+  },
+  {
+   "name": "xmlrpc.server:SimpleXMLRPCDispatcher.register_multicall_functions",
+   "line": 236,
+   "method": true,
+   "sites": 1,
+   "sha256": "5457581ed5e92f45e7aa41787a9a3d978a0e858b4de2a59d953b279e9d98a762"
+  },
+  {
+   "name": "idlelib.query:Query.__init__",
+   "line": 39,
+   "method": true,
+   "sites": 4,
+   "sha256": "bbb7c4887018281ab883dfb4722f2a5cf6ee5e6b1841eabb17eb7b2d62213eda"
+  },
+  {
+   "name": "multiprocessing.managers:Server.__init__",
+   "line": 150,
+   "method": true,
+   "sites": 1,
+   "sha256": "53b2a4a40d603ae1db446fa9838f892b3718ed100181b53df0c02e64545d0b27"
+  },
+  {
+   "name": "tempfile:_TemporaryFileWrapper.__getattr__",
+   "line": 564,
+   "method": true,
+   "sites": 1,
+   "sha256": "c46c46b63b9696f622f981aa95daceaebd538a4e5247224f784351a319f0f8c8"
+  },
+  {
+   "name": "collections:namedtuple",
+   "line": 361,
+   "method": false,
+   "sites": 3,
+   "sha256": "2a0c5d0453ac8abdcb6966fd3dc9c55f600c30413b407bf92296d7f968292c11"
+  },
+  {
+   "name": "_pydatetime:_isoweek1monday",
+   "line": 2399,
+   "method": false,
+   "sites": 1,
+   "sha256": "361a19c1232e12cd7936b90fd3fb04a537247c28bf5e26db44b59ac22b9d1795"
+  },
+  {
+   "name": "email.headerregistry:HeaderRegistry.map_to_type",
+   "line": 596,
+   "method": true,
+   "sites": 1,
+   "sha256": "6c9a8c3b674e2e571022482c443694603729c5ef7a1498466abbe2ce8246f69c"
+  },
+  {
+   "name": "asyncio.tools:build_async_tree",
+   "line": 160,
+   "method": false,
+   "sites": 5,
+   "sha256": "fa127dbf4028324e2827e1e192b87a7410d8fccac7108614c7d71932e7ec7f43"
+  },
+  {
+   "name": "profiling.sampling.live_collector.widgets:OpcodePanel.render",
+   "line": 1006,
+   "method": true,
+   "sites": 8,
+   "sha256": "e824738566a78365515f5be080dfd9dba0cde93a4fec6ae5a7e63dcf74f211ab"
+  },
+  {
+   "name": "xml.dom.pulldom:PullDOM.ignorableWhitespace",
+   "line": 155,
+   "method": true,
+   "sites": 2,
+   "sha256": "798647fe7b7b5b680428b8efbdef2e3f60de82393ed5a4f39aca539aefcdad57"
+  },
+  {
+   "name": "calendar:HTMLCalendar.formatday",
+   "line": 495,
+   "method": true,
+   "sites": 1,
+   "sha256": "c3a8ad00d6b2fb03ee10b3639b61ef8048d1404f9c56b64b934b65b3717b59c3"
+  },
+  {
+   "name": "_pyrepl.readline:_get_this_line_indent",
+   "line": 229,
+   "method": false,
+   "sites": 2,
+   "sha256": "938ab3eaedbfec0dd13f2aca332b8376ae8d18e4197608a0fb31fdacb0f4d279"
+  },
+  {
+   "name": "urllib.request:_proxy_bypass_macosx_sysconf",
+   "line": 2038,
+   "method": false,
+   "sites": 10,
+   "sha256": "0d5bdd99eb00345cd46eb3c07e8c16395546f33a8e45bf09f828313c9ffd1614"
+  },
+  {
+   "name": "turtle:__forwardmethods",
+   "line": 250,
+   "method": false,
+   "sites": 4,
+   "sha256": "2fc141e6882cff72ca945b349032327d986b437e06b412320295236c2a4ba461"
+  },
+  {
+   "name": "py_compile:main",
+   "line": 176,
+   "method": false,
+   "sites": 1,
+   "sha256": "60c191c504f57b2e17f6c195a31e81971a71d75adab1254a87f0090edd6a3c7e"
+  },
+  {
+   "name": "encodings.palmos:IncrementalEncoder.encode",
+   "line": 19,
+   "method": true,
+   "sites": 1,
+   "sha256": "6b760a592484efd33289bc252fd3c58b0483e975afc545d92ab2980f9e4b5ff0"
+  },
+  {
+   "name": "turtle:RawTurtle._getshapepoly",
+   "line": 3089,
+   "method": true,
+   "sites": 1,
+   "sha256": "33313a819d00c989b60ab1b9b39523343f687052bd950da45eefd07c520366e5"
+  },
+  {
+   "name": "idlelib.rpc:SocketIO._getresponse",
+   "line": 312,
+   "method": true,
+   "sites": 5,
+   "sha256": "6b168c951cb9d45a4233950b2d2bd8ecf47176e802ac962257881279da4c5dbc"
+  },
+  {
+   "name": "multiprocessing.connection:PipeConnection._get_more_data",
+   "line": 369,
+   "method": true,
+   "sites": 1,
+   "sha256": "7cfb5db028f797ce7fe9a0d954c5fef3cd60ed08a82b94e1f923104d6fb5d876"
+  },
+  {
+   "name": "subprocess:_args_from_interpreter_flags",
+   "line": 451,
+   "method": false,
+   "sites": 1,
+   "sha256": "7ce83847db246a1106738349457af1adafb22184ec647ed493e664073298a72f"
+  },
+  {
+   "name": "asyncio.selector_events:BaseSelectorEventLoop._accept_connection2",
+   "line": 219,
+   "method": true,
+   "sites": 2,
+   "sha256": "017a39696c1ae49d53403aa3d3e2aa9cc76b45e424c20fa7cea183f0da537880"
+  },
+  {
+   "name": "turtle:TurtleScreenBase._pointlist",
+   "line": 680,
+   "method": true,
+   "sites": 2,
+   "sha256": "6d571df6a6cae8369625e0397c760d8e43b0eed7ee023155dabdeddd871e8b17"
+  },
+  {
+   "name": "idlelib.configdialog:KeysPage.load_keys_list",
+   "line": 1473,
+   "method": true,
+   "sites": 7,
+   "sha256": "9eb5134663d91572fe83fa39e2500283e058f10b5faac1a0d96798a29896b1f8"
+  },
+  {
+   "name": "weakref:WeakValueDictionary.__getitem__",
+   "line": 115,
+   "method": true,
+   "sites": 1,
+   "sha256": "f1c7d41ce2a263745eb655ac30e096e18a6f7846bd9cd36dbf5ef6d9582a157c"
+  },
+  {
+   "name": "idlelib.pyshell:extended_linecache_checkcache",
+   "line": 105,
+   "method": false,
+   "sites": 1,
+   "sha256": "821957a6869aa6e1ba43e21ad281a91b29d7a9eae29beee06f5a3b9ba7132c6a"
+  },
+  {
+   "name": "pydoc:HTMLRepr.repr_string",
+   "line": 577,
+   "method": true,
+   "sites": 2,
+   "sha256": "ce141e9dbf4a097ada415c800b2b250f4d15bcd2ab4f9d5986bf77c72260560c"
+  },
+  {
+   "name": "statistics:median_grouped",
+   "line": 396,
+   "method": false,
+   "sites": 5,
+   "sha256": "91a0127e50fc5878d0e0458d5d7fee1945f4471c00c45303eeebd02c0ec6ae3c"
+  },
+  {
+   "name": "asyncio.windows_events:_OverlappedFuture.__init__",
+   "line": 54,
+   "method": true,
+   "sites": 1,
+   "sha256": "7ab75d010cd28fb484f811d841db6d4b0b82f10bdc9ac3c19a3bc231ae018f4a"
+  },
+  {
+   "name": "gettext:GNUTranslations._parse",
+   "line": 353,
+   "method": true,
+   "sites": 8,
+   "sha256": "18761ab11b5dbaf8c8b3bbf66db2f914b42f7d1008caf8d464419fc041519c1b"
+  },
+  {
+   "name": "email.message:EmailMessage.set_content",
+   "line": 1214,
+   "method": true,
+   "sites": 1,
+   "sha256": "658547e4b05181e6fb03a52ba0b6971e262e842326f53673991d6ac57e7e47d4"
+  },
+  {
+   "name": "xml.dom.domreg:registerDOMImplementation",
+   "line": 21,
+   "method": false,
+   "sites": 1,
+   "sha256": "5e46d2d8cb4bf3c155489cd9ef075ce14be51751dc703e9d8713926712bbe5da"
+  },
+  {
+   "name": "weakref:WeakValueDictionary.setdefault",
+   "line": 224,
+   "method": true,
+   "sites": 2,
+   "sha256": "72f10e3999bbef15d74270d6a6a7dc48e15e56a2480c2674cddc2482185dab43"
+  },
+  {
+   "name": "platform:python_revision",
+   "line": 1227,
+   "method": false,
+   "sites": 1,
+   "sha256": "bf9236418b8dacd2b87b73726861431d26bf9b2d41b1cb0d5676b611e4437c0f"
+  },
+  {
+   "name": "uuid:UUID.__getstate__",
+   "line": 276,
+   "method": true,
+   "sites": 1,
+   "sha256": "bf37be90e8f8a0cbb708884cc457799cf95504fb4f496ad41ad5c8dfafefce48"
+  },
+  {
+   "name": "sqlite3.__main__:SqliteInteractiveConsole.runsource",
+   "line": 60,
+   "method": true,
+   "sites": 1,
+   "sha256": "f024f0d0854c7fb71aa34fc006c789db03fcf9f9566e81dd34dd6711db8b27b6"
+  },
+  {
+   "name": "_pydatetime:_days_before_month",
+   "line": 63,
+   "method": false,
+   "sites": 1,
+   "sha256": "7294ee582cf43c1bc5e120177ed9f85c543b59a872d35e86b9ee1dcdf0e708a8"
+  },
+  {
+   "name": "profile:Profile.set_cmd",
+   "line": 353,
+   "method": true,
+   "sites": 1,
+   "sha256": "8c10d8d9030b07602368f60672b7d59b082a9fb9e72cf97ae6c04e98b11db7e1"
+  },
+  {
+   "name": "pprint:isrecursive",
+   "line": 81,
+   "method": false,
+   "sites": 1,
+   "sha256": "66f9e526f35d05128cd02234df90d32ad3acbdc80c7f1bbb3c4f9fea2ab89c87"
+  },
+  {
+   "name": "statistics:median_low",
+   "line": 352,
+   "method": false,
+   "sites": 5,
+   "sha256": "97da0d251c629e59398ce4f05c5e135771457cb8ca9428852d83f40deb4d93d8"
+  },
+  {
+   "name": "multiprocessing.heap:Heap._add_free_block",
+   "line": 205,
+   "method": true,
+   "sites": 6,
+   "sha256": "651aeb4f3ae1429c76b006804b9515bb75b1a4b85d0ed4c0343e322239fb1c21"
+  },
+  {
+   "name": "tkinter:Misc._getconfigure1",
+   "line": 1866,
+   "method": true,
+   "sites": 1,
+   "sha256": "8e41fe62b1d1bb7f172b6dc4cbaa1d683e8ddfdb15ae5c90f94fe05f6a053e1f"
+  },
+  {
+   "name": "email._header_value_parser:Mailbox.route",
+   "line": 496,
+   "method": true,
+   "sites": 2,
+   "sha256": "969faacab53fe7a02ce7d0d580aff64e45136f5cbe652b808d23858a8fd3a641"
+  },
+  {
+   "name": "argparse:_ActionsContainer._get_positional_kwargs",
+   "line": 1778,
+   "method": true,
+   "sites": 1,
+   "sha256": "41e60ac619a4ba67ea413dd1c09b70c8c40288945822a8e41ad6645c4b1d9fe7"
+  },
+  {
+   "name": "idlelib.autocomplete_w:AutoCompleteWindow.listselect_event",
+   "line": 313,
+   "method": true,
+   "sites": 2,
+   "sha256": "2e8635b15caf51009d5dcaefb2eb3188facffc8f7d00e8a19e3a70f811f5d9c4"
+  },
+  {
+   "name": "encodings.punycode:decode_generalized_number",
+   "line": 127,
+   "method": false,
+   "sites": 2,
+   "sha256": "fc8d1e631ae160c68b139031e8558c0c19cb502691b2d36fb925dac417195abb"
+  },
+  {
+   "name": "dbm.sqlite3:_Database.__getitem__",
+   "line": 93,
+   "method": true,
+   "sites": 1,
+   "sha256": "61836302e5ce8ccbad84123c4cdbe6ca056ef6c241be4bac5090ae21c702fb4f"
+  },
+  {
+   "name": "multiprocessing.managers:BaseProxy.__init__",
+   "line": 766,
+   "method": true,
+   "sites": 5,
+   "sha256": "5a51d30fd28170c58339cfefac0499d95f4456f90b27cff2c9a88b15628a42b5"
+  },
+  {
+   "name": "ctypes:WINFUNCTYPE",
+   "line": 112,
+   "method": false,
+   "sites": 2,
+   "sha256": "f5f632e82a9a67d443a4cb0705258310da8f1d67fff495332123329a834c63aa"
+  },
+  {
+   "name": "asyncio.unix_events:_UnixSelectorEventLoop.create_unix_server",
+   "line": 273,
+   "method": true,
+   "sites": 3,
+   "sha256": "9229affc6a438e3fc3ccce06afc9e6468cc6b81a040ed9eb3a2dd6eb3a0d3c1a"
+  },
+  {
+   "name": "_pyrepl.commands:backspace.do",
+   "line": 415,
+   "method": true,
+   "sites": 1,
+   "sha256": "a3e49434c9a281e3662b06f3b765c181f83f97eaac222b916140cf1831a47723"
+  },
+  {
+   "name": "heapq:heapify",
+   "line": 171,
+   "method": false,
+   "sites": 1,
+   "sha256": "a19ab55838b02ee5cd48249e4e309ac045e3d298f72f7b58268425026c2748aa"
+  },
+  {
+   "name": "platform:_sys_version",
+   "line": 1076,
+   "method": false,
+   "sites": 1,
+   "sha256": "c76f08158fa66e232f797cc25ac7222c3628a3b5d3a744a18eb035100c911773"
+  },
+  {
+   "name": "bdb:Breakpoint.deleteMe",
+   "line": 1022,
+   "method": true,
+   "sites": 4,
+   "sha256": "71fa1b34860d3f4414b1ef535ed6ffcf1fd32915d35a4bc3e5e6f1665f88cbc4"
+  },
+  {
+   "name": "zoneinfo._zoneinfo:ZoneInfo._ts_to_local",
+   "line": 366,
+   "method": true,
+   "sites": 16,
+   "sha256": "29e7da872873d7dbe7bda95247e8da8e47d4c8d3fa9781fd2ed9cd45759c6fee"
+  },
+  {
+   "name": "collections:ChainMap.__ior__",
+   "line": 1151,
+   "method": true,
+   "sites": 1,
+   "sha256": "75fb13d502604e2041855864de9c736055a8a5c9932c4c73615bd3e0c08ace3e"
+  },
+  {
+   "name": "gettext:_expand_lang",
+   "line": 235,
+   "method": false,
+   "sites": 3,
+   "sha256": "8794bd386ee11f4155d874ea83ec0e3284669da2c67198ab216a76e449721f6d"
+  },
+  {
+   "name": "logging.config:DictConfigurator.add_handlers",
+   "line": 903,
+   "method": true,
+   "sites": 2,
+   "sha256": "9054b798f35724d58a8e2e58ebbfcb9467818334ef38c8d306c68c053e8b9859"
+  },
+  {
+   "name": "uuid:getnode",
+   "line": 702,
+   "method": false,
+   "sites": 1,
+   "sha256": "7a85dfba51ceb23b84f0ac3087f012353d082a451fe289766dbd0f7a5adaa6a6"
+  },
+  {
+   "name": "turtle:TurtleScreenBase._write",
+   "line": 532,
+   "method": true,
+   "sites": 1,
+   "sha256": "5c9ffd4d8c797c72c7a236d5beeadf4bb8b2b17c8c1331e18569a511e1913db8"
+  },
+  {
+   "name": "email._header_value_parser:LocalPart.value",
+   "line": 633,
+   "method": true,
+   "sites": 3,
+   "sha256": "f1ecbbe0a184c6e54c48463b08cfb97de6b50e923c582f8dc62224ea2af5cc23"
+  },
+  {
+   "name": "imaplib:IMAP4._command",
+   "line": 1157,
+   "method": true,
+   "sites": 4,
+   "sha256": "980b08287dea3b496e7b7e6fb1b864e90c18525bbc8bf26fd655537f3bfe9b8f"
+  },
+  {
+   "name": "dataclasses:_add_slots",
+   "line": 1345,
+   "method": false,
+   "sites": 2,
+   "sha256": "5cdb161fa25d6586436b6b23ed3174737a232e9d46d8cb093cbe120751a3c81d"
+  },
+  {
+   "name": "doctest:testsource",
+   "line": 2802,
+   "method": false,
+   "sites": 1,
+   "sha256": "6c2edb054d2cdefbe51261eef370d8beb75d33bf4c2191cfba23e414080a3415"
+  },
+  {
+   "name": "xml.etree.ElementTree:_serialize_html",
+   "line": 923,
+   "method": false,
+   "sites": 4,
+   "sha256": "35784e9ec293240bb36dc9d6a69d8b51fba9e4bb9dd825fd9405477e3e54773d"
+  },
+  {
+   "name": "threading:Thread._bootstrap_inner",
+   "line": 1202,
+   "method": true,
+   "sites": 2,
+   "sha256": "3a5af69b899827386f8a82e646776033d657bfb706c08c72d04414be55c8dc4d"
+  },
+  {
+   "name": "gzip:compress",
+   "line": 660,
+   "method": false,
+   "sites": 1,
+   "sha256": "efd8b426a0ca6d83181f5269b1b2fa6e1e4b495813a31ccfba27d271ee101cfe"
+  },
+  {
+   "name": "inspect:Parameter.__setstate__",
+   "line": 2750,
+   "method": true,
+   "sites": 2,
+   "sha256": "363fc3b500351b6b970b14abb70a1f219bc3bc794dadb7f119d948011266ee85"
+  },
+  {
+   "name": "idlelib.rpc:SocketIO.register",
+   "line": 167,
+   "method": true,
+   "sites": 1,
+   "sha256": "f5ee578c28d52194218a4d62526abb6011d61a4e1d11476ee79dbd2d9db8fd9f"
+  },
+  {
+   "name": "tomllib._parser:skip_chars",
+   "line": 320,
+   "method": false,
+   "sites": 1,
+   "sha256": "5ac125e3cfae6820f66c389cfdfe7e8b90c30ad872e9c332cedcd7f0ebcbcdca"
+  },
+  {
+   "name": "asyncio.proactor_events:_set_socket_extra",
+   "line": 28,
+   "method": false,
+   "sites": 4,
+   "sha256": "892988c2874bf44abc3384b8d1069dc15ae94234056268a50013fb5fc4049527"
+  },
+  {
+   "name": "profiling.sampling.heatmap_collector:HeatmapCollector._record_bytecode_sample",
+   "line": 492,
+   "method": true,
+   "sites": 9,
+   "sha256": "22786c79dee17de8b0c5151674ec0502d87df5dbe58c3cc40496d3968eef0b1a"
+  },
+  {
+   "name": "ssl:cert_time_to_seconds",
+   "line": 1512,
+   "method": false,
+   "sites": 1,
+   "sha256": "ac423653a22c361b64d49c0fe1fa07278937a822bf6f60c13f1451b98bed9f21"
+  },
+  {
+   "name": "importlib.metadata:Distribution._prefer_valid",
+   "line": 490,
+   "method": true,
+   "sites": 2,
+   "sha256": "af98d96690cb63a98f22241a41688d3f8e327d928116396732f288db8db3c53c"
+  },
+  {
+   "name": "configparser:RawConfigParser._handle_header",
+   "line": 1145,
+   "method": true,
+   "sites": 3,
+   "sha256": "c63895092262c3ddca0afe45451567a0b682524cc80e3cde333738fc64aaf56b"
+  },
+  {
+   "name": "multiprocessing.spawn:prepare",
+   "line": 212,
+   "method": false,
+   "sites": 11,
+   "sha256": "98c6610669e073838ee4d54bee4fcf43345955139ffc4ebe55cea30643d7c6ff"
+  },
+  {
+   "name": "runpy:_TempModule.__enter__",
+   "line": 33,
+   "method": true,
+   "sites": 2,
+   "sha256": "554f48e3149ce5f97a26b0777b26cfb165bd0822906d350744dff920375a99b1"
+  },
+  {
+   "name": "email._encoded_words:len_q",
+   "line": 92,
+   "method": false,
+   "sites": 1,
+   "sha256": "b56d0acfa3d8f235267659635b226a119d21ce901f6aeeb8bb537d752523d3a4"
+  },
+  {
+   "name": "_pydatetime:date.ctime",
+   "line": 1069,
+   "method": true,
+   "sites": 3,
+   "sha256": "14bcbec9d3a222e178ab5d6d9f6d473d1055daf265fd8ddf7bf074dd3bc7729e"
+  },
+  {
+   "name": "venv:EnvBuilder.setup_python",
+   "line": 299,
+   "method": true,
+   "sites": 1,
+   "sha256": "932be9a6153888308264eb13f137e0180fa6715173adc5f8a833cb3dc7b94805"
+  },
+  {
+   "name": "statistics:quantiles",
+   "line": 1176,
+   "method": false,
+   "sites": 7,
+   "sha256": "70813d0a717a31a03057206d3102a2f5d1b7c87bc2e9c421f07f1377d5eb737d"
+  },
+  {
+   "name": "doctest:_ellipsis_match",
+   "line": 293,
+   "method": false,
+   "sites": 4,
+   "sha256": "f2d67d3aa8dddedd65878d0f53e92c4950e0eaa6370cfb8cdf0b2c08fd112911"
+  },
+  {
+   "name": "email.headerregistry:AddressHeader.parse",
+   "line": 336,
+   "method": true,
+   "sites": 6,
+   "sha256": "8b5e35cc49c72a2ca857bf25b7d0b92983a79a45ee60dc789f2c09eeabb73713"
+  },
+  {
+   "name": "profiling.sampling.heatmap_collector:_TemplateLoader._load_templates",
+   "line": 72,
+   "method": true,
+   "sites": 10,
+   "sha256": "344aa2007d06a7509a3aa6d593b36b54af5a7dc512a17c57cc211cafbbee514b"
+  },
+  {
+   "name": "glob:_GlobberBase.recursive_selector",
+   "line": 463,
+   "method": true,
+   "sites": 2,
+   "sha256": "76c1eb07efbbec7af305ec24911b6535b3b9d5c49f62ba07769bd33babf288a5"
+  },
+  {
+   "name": "typing:_add_type_params_to_scope",
+   "line": 2519,
+   "method": false,
+   "sites": 1,
+   "sha256": "87d01643ded33d6b31929063615688d7b7be16b2c9f9a618864c945d365c41a4"
+  },
+  {
+   "name": "profiling.sampling.pstats_collector:PstatsCollector._process_frames",
+   "line": 25,
+   "method": true,
+   "sites": 11,
+   "sha256": "9b1bab2b606474ad7f26274666aa37f184a4c772c25e085f23f4df039d7b385b"
+  },
+  {
+   "name": "email._header_value_parser:get_parameter",
+   "line": 2494,
+   "method": false,
+   "sites": 15,
+   "sha256": "e6b20b6c44ab55bce0c788d5aa60477f37090827b7bb75c8810c9d46e7d0b7e6"
+  },
+  {
+   "name": "http.cookiejar:time2netscape",
+   "line": 114,
+   "method": false,
+   "sites": 2,
+   "sha256": "594e48f95d94313b182ac0471054a379cf1094f4ee5352e4a78bd6dd75fe3152"
+  },
+  {
+   "name": "profiling.sampling.collector:_build_task_graph",
+   "line": 65,
+   "method": false,
+   "sites": 3,
+   "sha256": "90f664ace875935dfd3144a9d930f9b307dead1dc3bef9d97919cb532f9c1746"
+  },
+  {
+   "name": "email.headerregistry:Address.__init__",
+   "line": 12,
+   "method": true,
+   "sites": 1,
+   "sha256": "cd11a4cb3a73e957c0543180d7b571d16666da6ca088ebe6bb22ebae7986cf23"
+  },
+  {
+   "name": "urllib.parse:parse_qs",
+   "line": 859,
+   "method": false,
+   "sites": 2,
+   "sha256": "837bdb33eebc1d1fa42d39ee69182f2b7ad650565ffdc2b381257afc35806147"
+  },
+  {
+   "name": "turtledemo.fractalcurves:CurvesTurtle.fractalgon",
+   "line": 44,
+   "method": true,
+   "sites": 4,
+   "sha256": "4dc8f3eb24ed86d191265d5f56f91dc1e751e1109adca31dc159aa66100959f2"
+  },
+  {
+   "name": "inspect:formatargvalues",
+   "line": 1398,
+   "method": false,
+   "sites": 4,
+   "sha256": "f33362163faad063aede9460302583c7daa18353c86b2166670e4772a1831265"
+  },
+  {
+   "name": "tkinter:Tk.__init__",
+   "line": 2556,
+   "method": true,
+   "sites": 1,
+   "sha256": "d606b71acf0d7b86b9f993d1814a16ac0e7b67e64a25d98d2529bbe53a472b8e"
+  },
+  {
+   "name": "email.charset:add_charset",
+   "line": 139,
+   "method": false,
+   "sites": 1,
+   "sha256": "df1d208da582e44cbd92a7704b8c14bca7ad31b11a8b8ec1eda197b8a1dc5678"
+  },
+  {
+   "name": "profiling.sampling.live_collector.widgets:HeaderWidget.draw_thread_status",
+   "line": 372,
+   "method": true,
+   "sites": 13,
+   "sha256": "315cbd949962708b54e79b595e1f25bedd81d34f303628e261d6e771cfb53439"
+  },
+  {
+   "name": "pickletools:read_stringnl",
+   "line": 317,
+   "method": false,
+   "sites": 1,
+   "sha256": "71948b877a97c88a5d28400b38f255eb3b440d106e8d4e220abfe6fd6d435664"
+  },
+  {
+   "name": "profiling.sampling.heatmap_collector:_HtmlRenderer.render_hierarchical_html",
+   "line": 197,
+   "method": true,
+   "sites": 3,
+   "sha256": "9ce61bb2062c751c7cbad3b81c24192fd8c51f3575dc06d1462a052b42e25f08"
+  },
+  {
+   "name": "idlelib.help:HelpFrame.__init__",
+   "line": 213,
+   "method": true,
+   "sites": 3,
+   "sha256": "274ef688ba9fd6a81565b1aeeb24c9d7102c20958a4a76bf575c61b8793b8796"
+  },
+  {
+   "name": "idlelib.pyparse:Parser._study2",
+   "line": 340,
+   "method": true,
+   "sites": 9,
+   "sha256": "48f3eee8a2e1e9214069d60c7daf29b20489659e6ebead22f25cb99dc42a30aa"
+  },
+  {
+   "name": "idlelib.pyshell:ModifiedInterpreter.checklinecache",
+   "line": 774,
+   "method": true,
+   "sites": 1,
+   "sha256": "5cf9e5ab9027753789ab3ec4b5b90825ec075ad33a1cdc2aec061f6a3dd39e54"
+  },
+  {
+   "name": "pyclbr:_ModuleBrowser.visit_FunctionDef",
+   "line": 219,
+   "method": true,
+   "sites": 2,
+   "sha256": "1d03d2847e675df4f43a005bebf7f40c48d7bca0746080f5ee0de16619f3c399"
+  },
+  {
+   "name": "idlelib.undo:UndoDelegator.addcmd",
+   "line": 116,
+   "method": true,
+   "sites": 2,
+   "sha256": "3e5e49021393e7b4592c93de5e67e603608ebc667a2cb9e9238ae6192d58f1a4"
+  },
+  {
+   "name": "shutil:get_archive_formats",
+   "line": 1168,
+   "method": false,
+   "sites": 1,
+   "sha256": "7b0853335cd548ab0271fabb31a62735ae28558aafceea3cdf14df803f215415"
+  },
+  {
+   "name": "uuid:uuid8",
+   "line": 909,
+   "method": false,
+   "sites": 2,
+   "sha256": "e697fa63e1be6f8b2cab7961b3e76cfea0dd1a3c985fc160d276f61d9d94d68c"
+  },
+  {
+   "name": "tokenize:Untokenizer.compat",
+   "line": 273,
+   "method": true,
+   "sites": 3,
+   "sha256": "a8e43b56be687d157a3ff84f49b6f9edba1ce1da103ec547d14617903bbf88f5"
+  },
+  {
+   "name": "pydoc:allmethods",
+   "line": 231,
+   "method": false,
+   "sites": 2,
+   "sha256": "bf011754f94e005ee3816b7cd493c9acdcb3b711f92b20bdeb043bffa0d0ae76"
+  },
+  {
+   "name": "importlib._bootstrap_external:AppleFrameworkLoader.create_module",
+   "line": 1500,
+   "method": true,
+   "sites": 2,
+   "sha256": "eab2cd5063f5152598ff0d0e63a9a81eebbe2ffb2b629453b1fb11863769d0e4"
+  },
+  {
+   "name": "_pyrepl.terminfo:_read_terminfo_file",
+   "line": 133,
+   "method": false,
+   "sites": 5,
+   "sha256": "105b0394d9867c9bb3ca8f02e3f04a2448f5888be6f92a914da6c5d681706554"
+  },
+  {
+   "name": "json.encoder:_make_iterencode",
+   "line": 265,
+   "method": false,
+   "sites": 6,
+   "sha256": "252bed15857ee31ec32a7ff9c2273de42b402d13d834c844af5293add4ee19a5"
+  },
+  {
+   "name": "email.headerregistry:MessageIDHeader.parse",
+   "line": 529,
+   "method": true,
+   "sites": 3,
+   "sha256": "b26d49f7028d9a66607d51530d6dce383debb25936e14d48c58d5f78fe686e7f"
+  },
+  {
+   "name": "functools:_lru_cache_wrapper",
+   "line": 604,
+   "method": false,
+   "sites": 21,
+   "sha256": "6e36a58bc0a30fbc8b9d19c6fb6528acb1ec4c510b559920690069d3b1248bca"
+  },
+  {
+   "name": "tomllib._parser:skip_comment",
+   "line": 351,
+   "method": false,
+   "sites": 1,
+   "sha256": "ca098f0c5770566e8a19f54ecd3e9cc2bd63f0c9e597a1b894f9516d6822a8e0"
+  },
+  {
+   "name": "idlelib.autocomplete_w:AutoCompleteWindow._binary_search",
+   "line": 78,
+   "method": true,
+   "sites": 2,
+   "sha256": "3bb8091a000c154f67e70805ce6abf247e6aca55872518427d5846892119f32c"
+  },
+  {
+   "name": "collections:UserDict.get",
+   "line": 1209,
+   "method": true,
+   "sites": 1,
+   "sha256": "509c187738f8c603344da875d898ccf4742ac63401d5232b22a982ef1f10c114"
+  },
+  {
+   "name": "profiling.sampling.gecko_collector:GeckoCollector._add_marker",
+   "line": 482,
+   "method": true,
+   "sites": 2,
+   "sha256": "2a383204c6b9db3c629006c3b90d484cc6afa0926be4fbcb6734bb2b90158bff"
+  },
+  {
+   "name": "_pyrepl.fancycompleter:Completer.attr_matches",
+   "line": 128,
+   "method": true,
+   "sites": 2,
+   "sha256": "83a69accceebcafdbd92a009a40161653e849bf7f9a36ffdbce8f27559029c3d"
+  },
+  {
+   "name": "multiprocessing.shared_memory:ShareableList._offset_packing_formats",
+   "line": 540,
+   "method": true,
+   "sites": 1,
+   "sha256": "3ec30eb2b53b0d87f3cac41b58599189545efc8d8ccadbf823c1e5b8188113aa"
+  },
+  {
+   "name": "_pyrepl.unix_console:UnixConsole.prepare",
+   "line": 475,
+   "method": true,
+   "sites": 2,
+   "sha256": "6d1facf88c6b60d78857680ef6aa6b5a0aab3dea5d961dfb58765b76e05c0f9c"
+  },
+  {
+   "name": "typing:_make_forward_ref",
+   "line": 996,
+   "method": false,
+   "sites": 2,
+   "sha256": "8910bee3a3ac5a8455f0715470d6f26e19caffba50d3566425f769c063b3df53"
+  },
+  {
+   "name": "turtle:TurtleScreen.setworldcoordinates",
+   "line": 1021,
+   "method": true,
+   "sites": 4,
+   "sha256": "2f87c8c590265b608d3545e54911c32439cdb1f40bd0f5e6723c86e23d13df19"
+  },
+  {
+   "name": "idlelib.editor:EditorWindow.newline_and_indent_event",
+   "line": 1429,
+   "method": true,
+   "sites": 3,
+   "sha256": "b4a6fbda99b12bf1d8a60b3a39b37f511e7944ccb9270e2985276205dd0c7496"
+  },
+  {
+   "name": "turtledemo.paint:changecolor",
+   "line": 26,
+   "method": false,
+   "sites": 1,
+   "sha256": "80319cf276259ad4dde2ff28ed319d2b88d792e90c00ea753524e54d36d36738"
+  },
+  {
+   "name": "tkinter:Misc.selection_clear",
+   "line": 1136,
+   "method": true,
+   "sites": 1,
+   "sha256": "7ed81dc56e3f186fcd723d6e1a8d45dd8d246cf064958a8f2373025d97cb7b2c"
+  },
+  {
+   "name": "urllib.request:FTPHandler.ftp_open",
+   "line": 1598,
+   "method": true,
+   "sites": 3,
+   "sha256": "5f1275553cd09410b2696331b84ee30e78bc29880d3afe7b6d0c8354ce86dc54"
+  },
+  {
+   "name": "profiling.sampling.pstats_collector:PstatsCollector._print_summary",
+   "line": 271,
+   "method": true,
+   "sites": 28,
+   "sha256": "af2aab22063c3dcdaa7988e2edaa464bb65f4ca427cc9cc81f5650f7307d860c"
+  },
+  {
+   "name": "turtle:Vec2D.__getnewargs__",
+   "line": 215,
+   "method": true,
+   "sites": 2,
+   "sha256": "e00b6f6d4d032577aa7d091920a547bd441621898ce4751ebb7ac1ea86fd862b"
+  },
+  {
+   "name": "xml.dom.minidom:Document.getElementById",
+   "line": 1810,
+   "method": true,
+   "sites": 5,
+   "sha256": "a4d96bbd572fccd1fe8e2bda6d09311cc1669b0817afabb92b01575c664a3ae7"
+  },
+  {
+   "name": "profiling.sampling.stack_collector:DiffFlamegraphCollector._add_diff_data_to_node",
+   "line": 723,
+   "method": true,
+   "sites": 16,
+   "sha256": "3f260eb158d9a9827d2d635fbaa97fb8e8f46fb58ab654be8ad56f3553e8ed76"
+  },
+  {
+   "name": "zipfile:ZipFile._RealGetContents",
+   "line": 1565,
+   "method": true,
+   "sites": 17,
+   "sha256": "9fd122dee3990a973f673efea520d3dc32d696bf6f088498a5730252d068c0ea"
+  },
+  {
+   "name": "operator:itemgetter.__init__",
+   "line": 287,
+   "method": true,
+   "sites": 2,
+   "sha256": "c529807eb6752b95a0b5ed76b5ce2942802e46c4039c7d93516e22767eaff477"
+  },
+  {
+   "name": "ftplib:parse229",
+   "line": 831,
+   "method": false,
+   "sites": 5,
+   "sha256": "366cd244d170072e50b68792b0163440758c1e6f29b99e6d34a5ea8d22caf895"
+  },
+  {
+   "name": "pdb:attach",
+   "line": 3647,
+   "method": false,
+   "sites": 1,
+   "sha256": "bf9a299d3b450077caa4e9cb2a62eff2d89f22695a0d6dc74701dd6c4daa00d9"
+  },
+  {
+   "name": "unittest.main:TestProgram._print_help",
+   "line": 106,
+   "method": true,
+   "sites": 2,
+   "sha256": "5e367f726aadc97e82ecfbfd2bd1817524fb5920ed5a5de4c5a430e23ac0307c"
+  },
+  {
+   "name": "idlelib.run:show_socket_error",
+   "line": 228,
+   "method": false,
+   "sites": 2,
+   "sha256": "ca1ef8b637daea64b3dd32bd969d9214fda674dffa3883c6c0df8dfeb08402ec"
+  },
+  {
+   "name": "asyncio.base_events:BaseEventLoop._run_once",
+   "line": 1996,
+   "method": true,
+   "sites": 4,
+   "sha256": "9846c99deb1451a920d319647b6f17a0b1b5fa737f140311c355ca8d3a171599"
+  },
+  {
+   "name": "multiprocessing.pool:starmapstar",
+   "line": 50,
+   "method": false,
+   "sites": 2,
+   "sha256": "cd5392c28c5f107b74089a62fd895d741b060cbb430b3038bffc7fc1434a1767"
+  },
+  {
+   "name": "turtle:RawTurtle._undo",
+   "line": 3732,
+   "method": true,
+   "sites": 7,
+   "sha256": "795097e46681eb357ce1f9cdc5722fe7493429d523e8752affdda2d4b880ade4"
+  },
+  {
+   "name": "urllib.parse:_NetlocResultMixinBase.port",
+   "line": 198,
+   "method": true,
+   "sites": 1,
+   "sha256": "391fd5f894f722b839663c0c3ed43cc4aabd2e2640d0460d72463ecf38337ff1"
+  },
+  {
+   "name": "encodings.koi8_u:IncrementalEncoder.encode",
+   "line": 18,
+   "method": true,
+   "sites": 1,
+   "sha256": "6b760a592484efd33289bc252fd3c58b0483e975afc545d92ab2980f9e4b5ff0"
+  },
+  {
+   "name": "pydoc:Helper.__repr__",
+   "line": 2002,
+   "method": true,
+   "sites": 2,
+   "sha256": "5458eb7c8767b2752ccd58909071d151702319ee8314a5f3b7d5aea857b834ec"
+  },
+  {
+   "name": "gettext:GNUTranslations.pgettext",
+   "line": 465,
+   "method": true,
+   "sites": 1,
+   "sha256": "b64cb07afd8b2b8c506f85d2821149d68d6465f49ee02f12d5b39c27df076d00"
+  },
+  {
+   "name": "idlelib.squeezer:count_lines_with_wrapping",
+   "line": 28,
+   "method": false,
+   "sites": 5,
+   "sha256": "2bad015eee0f97ae5f09f2c12811f8d0bd043f4294db30268b2eab33c3469a16"
+  },
+  {
+   "name": "xml.dom.pulldom:SAX2DOM.startElement",
+   "line": 303,
+   "method": true,
+   "sites": 2,
+   "sha256": "cd4564515fb0f687579fa5893e7ccafc22cadbcff041386c3b2d92a881bc49a4"
+  },
+  {
+   "name": "shutil:_get_uid",
+   "line": 985,
+   "method": false,
+   "sites": 1,
+   "sha256": "af22b2f84a113438056e9dfdff75c7193d5eec4f78f348593bfb816f7cf81fcc"
+  },
+  {
+   "name": "logging:Manager._fixupParents",
+   "line": 1418,
+   "method": true,
+   "sites": 2,
+   "sha256": "b15299a3e7670602ab2de69ff089a8ecf144be277dcbea6f186b91a17aefb312"
+  },
+  {
+   "name": "idlelib.zoomheight:ZoomHeight.get_max_height_and_y_coord",
+   "line": 60,
+   "method": true,
+   "sites": 2,
+   "sha256": "15f4dff4f93e69fb8dc3b5db6b7113c6ee0b46e3258e06d383a7da633d2f2b34"
+  },
+  {
+   "name": "xmlrpc.server:ServerHTMLDoc.docserver",
+   "line": 777,
+   "method": true,
+   "sites": 3,
+   "sha256": "8871c7539945383131c1468d214096f0a07d3271f1a9a4f8f6fe539c6cf94da4"
+  },
+  {
+   "name": "plistlib:_BinaryPlistParser._read_object",
+   "line": 547,
+   "method": true,
+   "sites": 11,
+   "sha256": "9de77a5910709ff6561fd35634e1d6073308d69c1a87bba37600d17c01747065"
+  },
+  {
+   "name": "enum:global_enum",
+   "line": 1741,
+   "method": false,
+   "sites": 1,
+   "sha256": "be6f3dac46fe3a9355e38ef72ca5c729c0abb4d89e571e58260b1c184f72a7d3"
+  },
+  {
+   "name": "idlelib.multicall:_SimpleBinder.bind",
+   "line": 82,
+   "method": true,
+   "sites": 2,
+   "sha256": "e50118df9275786fc23e696bee570bf1c7e098e4a45b2ec857ae6132aad7657c"
+  },
+  {
+   "name": "xmlrpc.server:SimpleXMLRPCDispatcher.register_function",
+   "line": 209,
+   "method": true,
+   "sites": 1,
+   "sha256": "ea75595fa27a18631167d9f70af9062d6220c53edc1679f3247f8164be0fb4dc"
+  },
+  {
+   "name": "encodings.iso8859_13:IncrementalDecoder.decode",
+   "line": 22,
+   "method": true,
+   "sites": 1,
+   "sha256": "4186d918e7c757be6c5067a538c2d8e557609f08b31e4bd17005ea48e24364fd"
+  },
+  {
+   "name": "_py_warnings:_deprecated",
+   "line": 876,
+   "method": false,
+   "sites": 3,
+   "sha256": "dcaafdb07d612aa25912076a15be2a533fd7fd7f5cc876f2bc81adb5d2617184"
+  },
+  {
+   "name": "re._compiler:_simple",
+   "line": 412,
+   "method": false,
+   "sites": 3,
+   "sha256": "ac25c100d5ae4455d91607ee1f7e63151c0fd4ce88d495b1498660340b1076fb"
+  },
+  {
+   "name": "email.message:Message.add_header",
+   "line": 559,
+   "method": true,
+   "sites": 1,
+   "sha256": "54d74200bb6091b51ae961718ca6ee736169bbb9b36c9f414bb2f51a13955d1b"
+  },
+  {
+   "name": "idlelib.browser:_module_browser",
+   "line": 241,
+   "method": false,
+   "sites": 1,
+   "sha256": "9ee5b628bf415cdce5bf68af4515c0e6070823dd20b1b9c54dff47e41d51e322"
+  },
+  {
+   "name": "multiprocessing.spawn:_fixup_main_from_name",
+   "line": 250,
+   "method": false,
+   "sites": 3,
+   "sha256": "a1aabfac41334c3d4b8afa972ad8a5a9444c2aef1bfd4d71abd7d0195eb22248"
+  },
+  {
+   "name": "_pyrepl.readline:_ReadlineWrapper.get_history_item",
+   "line": 502,
+   "method": true,
+   "sites": 1,
+   "sha256": "af4be108aeeba8c43487857c7eede976aa706129c605ee363be387b5e598286f"
+  },
+  {
+   "name": "pkgutil:_iter_file_finder_modules",
+   "line": 131,
+   "method": false,
+   "sites": 1,
+   "sha256": "6e5edd54f6e5b1c931e19bbfaeb56c6b9c68e662aa002f17c4ecc9a4ca01c147"
+  },
+  {
+   "name": "profiling.sampling.live_collector.widgets:ProgressBarWidget.render_bar",
+   "line": 78,
+   "method": true,
+   "sites": 1,
+   "sha256": "63ccf031f9839a99f92577dcb8fc0a8b408d9fed863cc740531ee8938ee3682c"
+  },
+  {
+   "name": "profiling.sampling._sync_coordinator:main",
+   "line": 204,
+   "method": false,
+   "sites": 3,
+   "sha256": "d6dda5fcf1d3f0ab1fb8172db81d70ef22ef504c2e5a2d183aaee7d80a7b3e2f"
+  },
+  {
+   "name": "csv:Sniffer._guess_quote_and_delimiter",
+   "line": 276,
+   "method": true,
+   "sites": 11,
+   "sha256": "c41a9b76ddde138c2946c2724649d875cbd5f3d8d1b3e443ae841d93307d832b"
+  },
+  {
+   "name": "turtle:TNavigator.teleport",
+   "line": 1703,
+   "method": true,
+   "sites": 2,
+   "sha256": "2c6d2a7c5ffd6e6a1ffd3c89f6c6d3fc5e49833aa79eb9cd4c6abfe245664d64"
+  },
+  {
+   "name": "encodings.cp437:IncrementalDecoder.decode",
+   "line": 22,
+   "method": true,
+   "sites": 1,
+   "sha256": "4186d918e7c757be6c5067a538c2d8e557609f08b31e4bd17005ea48e24364fd"
+  },
+  {
+   "name": "_pydatetime:_days_before_year",
+   "line": 51,
+   "method": false,
+   "sites": 3,
+   "sha256": "c2d164279386db2bed446f4ee224fabf295bad9a165d884b84a592557a8027f8"
+  },
+  {
+   "name": "_osx_support:get_platform_osx",
+   "line": 500,
+   "method": false,
+   "sites": 1,
+   "sha256": "b10b30d16918b04878cfd7648708e22fb2246659c2fc0d1d495d1117da353c2c"
+  },
+  {
+   "name": "multiprocessing.managers:public_methods",
+   "line": 133,
+   "method": false,
+   "sites": 1,
+   "sha256": "9cb9c9431f8dc07a3a35ce93b5bf32eb92f04687c573373b04efe6a008c3440c"
+  },
+  {
+   "name": "configparser:RawConfigParser.options",
+   "line": 735,
+   "method": true,
+   "sites": 1,
+   "sha256": "945a0f80e06dd78598dd7f0dc63a04c73526998277fffbc0121aa12455b250f7"
+  },
+  {
+   "name": "_pyrepl.unix_console:UnixConsole.getheightwidth@623",
+   "line": 623,
+   "method": true,
+   "sites": 2,
+   "sha256": "fb1e361ecc7e07f49755e1fbf832cca7561b85ab344726b791960d83f6aa5648"
+  },
+  {
+   "name": "_pydecimal:_ilog",
+   "line": 5808,
+   "method": false,
+   "sites": 4,
+   "sha256": "ae76879b5db5ec889a03ac760ad1f64d902afeb07137403403254d7390060a88"
+  },
+  {
+   "name": "multiprocessing.util:close_all_fds_except",
+   "line": 530,
+   "method": false,
+   "sites": 3,
+   "sha256": "552e1aac590f457d1b02b016c2c5b30373b1cc7e26d594b45b53b70af588f142"
+  },
+  {
+   "name": "idlelib.help:HelpFrame.toc_menu",
+   "line": 229,
+   "method": true,
+   "sites": 1,
+   "sha256": "7549cb942a9204a2e15d8f46ed42a7f6e65083db4eea9dca2d1fa4d238254d4a"
+  },
+  {
+   "name": "_pyrepl.windows_console:WindowsConsole.__plan_changed_line",
+   "line": 320,
+   "method": true,
+   "sites": 3,
+   "sha256": "c463d2426f71362e12777ac9c589235331a902a3317b5bf9562d3a8ea4baa7c4"
+  },
+  {
+   "name": "unittest.case:TestCase.shortDescription",
+   "line": 538,
+   "method": true,
+   "sites": 1,
+   "sha256": "64e61638780697bb6db62636cc490771d78b2bab65a229a53fcc00c11814fd44"
+  },
+  {
+   "name": "_pyrepl.windows_console:WindowsConsole._scroll",
+   "line": 413,
+   "method": true,
+   "sites": 1,
+   "sha256": "4de0ad87698f4e97472a0f909069bfdc2ba1658eee3ff28a9dba009c70b173be"
+  },
+  {
+   "name": "idlelib.pyshell:PyShell.__init__",
+   "line": 909,
+   "method": true,
+   "sites": 2,
+   "sha256": "706b8f0550fd7f818460985c9b0094d1626653968a628f52eda8120edd62b635"
+  },
+  {
+   "name": "email.mime.image:_pgm",
+   "line": 108,
+   "method": false,
+   "sites": 3,
+   "sha256": "429bba7c329a1c1b8dec00cf02b604dbc1be8d226ff6914d8f31387f47508778"
+  },
+  {
+   "name": "asyncio.tools:display_awaited_by_tasks_table",
+   "line": 283,
+   "method": false,
+   "sites": 7,
+   "sha256": "1b31e2b333173e7460978baba426390c2dc3252768fe941fd6ca0e4d09f44f4c"
+  },
+  {
+   "name": "_pyrepl._module_completer:ModuleCompleter._find_modules",
+   "line": 150,
+   "method": true,
+   "sites": 1,
+   "sha256": "db0946a4903bd0c04f3f6805bcf5b05e1eeaf40e742f48db7345e2f41c47cf32"
+  },
+  {
+   "name": "urllib.request:Request.add_header",
+   "line": 369,
+   "method": true,
+   "sites": 1,
+   "sha256": "b543995f5fd70bf2a5493f37ce8aa536c408f8e4a6cd462af0d94d106e259851"
+  },
+  {
+   "name": "pickle:_Unpickler.get_extension",
+   "line": 1694,
+   "method": true,
+   "sites": 1,
+   "sha256": "1df20df498bf74df238e41459a2625fc676de58df762ad67544828560e01777c"
+  },
+  {
+   "name": "uuid:UUID.time_mid",
+   "line": 355,
+   "method": true,
+   "sites": 1,
+   "sha256": "2db28c0015a5dc898c4bca6a377308574c6243d61618b42495e0537292e8f55b"
+  },
+  {
+   "name": "heapq:heappop_max",
+   "line": 182,
+   "method": false,
+   "sites": 2,
+   "sha256": "9f750e670a7b64f557a98b9149ed7d5a73da868cccfb9ea7af2e48297432ce28"
+  },
+  {
+   "name": "logging:PlaceHolder.append",
+   "line": 1316,
+   "method": true,
+   "sites": 1,
+   "sha256": "7363757ad8ae479771fe62fbb6761e7429812696834e2798d67d8ef65d53a9bb"
+  },
+  {
+   "name": "_pydatetime:_is_leap",
+   "line": 47,
+   "method": false,
+   "sites": 3,
+   "sha256": "0429318dfe627612b411c407353c5616903271054328f3fc52af54b797a90e21"
+  },
+  {
+   "name": "importlib.metadata._context:ExceptionTrap.value",
+   "line": 55,
+   "method": true,
+   "sites": 1,
+   "sha256": "fe0ea5514360d714da5d21e2f8b93b77ff26d386eb185fab8e7e50df735c3e8c"
+  },
+  {
+   "name": "http.server:BaseHTTPRequestHandler.log_message",
+   "line": 645,
+   "method": true,
+   "sites": 1,
+   "sha256": "200b645eef630e57785bb2bc7155eac5af94758edf89d464027954bd2dad1dbf"
+  },
+  {
+   "name": "shutil:_get_gid",
+   "line": 967,
+   "method": false,
+   "sites": 1,
+   "sha256": "e4e689d6835247ef80d9c358e104d93abbf4635336019043f89533fc1b744d6c"
+  },
+  {
+   "name": "tarfile:TarInfo.create_pax_header",
+   "line": 1145,
+   "method": true,
+   "sites": 11,
+   "sha256": "ea61b289f7445fac1233b68cc0463690fb7c2486d989ec385ed886863472cbf5"
+  },
+  {
+   "name": "modulefinder:ModuleFinder.msgin",
+   "line": 147,
+   "method": true,
+   "sites": 1,
+   "sha256": "404785e4edb823a9876ab2953c941d4c43e134e6813b9f6364ddd2dd1c13e77b"
+  },
+  {
+   "name": "unittest.loader:TestLoader.discover",
+   "line": 236,
+   "method": true,
+   "sites": 4,
+   "sha256": "8d630da3fe1420f3720df9d410909172f3a6974e8406fc919d21e5eacaa58d46"
+  },
+  {
+   "name": "_pydatetime:timedelta.total_seconds",
+   "line": 751,
+   "method": true,
+   "sites": 1,
+   "sha256": "77d433ffa6709770e7b88152b1264c6a7b976ccc45445dbe34f5492a24fd8790"
+  },
+  {
+   "name": "mailbox:MH.get_sequences",
+   "line": 1224,
+   "method": true,
+   "sites": 3,
+   "sha256": "7aa1d4a8a57236f89c9e547e37220352743857fe9ac9632fb72af1ed0adb0554"
+  },
+  {
+   "name": "pickle:_Unpickler.load_tuple1",
+   "line": 1577,
+   "method": true,
+   "sites": 2,
+   "sha256": "c4e49865c8bce452a8e8a8cc27964104337769c11fcc235279809b8ef4610635"
+  },
+  {
+   "name": "idlelib.pyparse:Parser.get_base_indent_string",
+   "line": 561,
+   "method": true,
+   "sites": 1,
+   "sha256": "a9fec00dc26107dc2785c3cb69496c4f20920705a576f0fd4029650b8557e4ab"
+  },
+  {
+   "name": "weakref:WeakValueDictionary.get",
+   "line": 160,
+   "method": true,
+   "sites": 1,
+   "sha256": "70ff1a3ac817b0ecca33ecc73c4d2e655bc8f4848db27e83b9e1caba50a5a5c0"
+  },
+  {
+   "name": "idlelib.pathbrowser:DirBrowserTreeItem.GetText",
+   "line": 48,
+   "method": true,
+   "sites": 1,
+   "sha256": "00130ee264ee55b48a7881ad98eebb2b8cefe9cc399cb76718ef2ddd1ca060af"
+  },
+  {
+   "name": "xml.dom.pulldom:SAX2DOM.ignorableWhitespace",
+   "line": 315,
+   "method": true,
+   "sites": 3,
+   "sha256": "98bcede246a72019d3308eafd1a138f7dbb24ca754a2d23de93db8e6e2a24f22"
+  },
+  {
+   "name": "_pydecimal:_format_sign",
+   "line": 6432,
+   "method": false,
+   "sites": 2,
+   "sha256": "db62de17afe8feea3c30b17bdf8e84ec53fa877bf33510410985e23f43624e83"
+  },
+  {
+   "name": "email._header_value_parser:Address.all_mailboxes",
+   "line": 348,
+   "method": true,
+   "sites": 5,
+   "sha256": "096b8d4db7418d651c19a7344cd29c7d15e0f75823c9c00cd65cb96be71a48f4"
+  },
+  {
+   "name": "idlelib.codecontext:CodeContext.update_highlight_colors",
+   "line": 251,
+   "method": true,
+   "sites": 5,
+   "sha256": "d4bfb162119180eb45092b57990febfe6e8daec5f11c6df511e1d6879a73c82b"
+  },
+  {
+   "name": "encodings.cp424:IncrementalDecoder.decode",
+   "line": 22,
+   "method": true,
+   "sites": 1,
+   "sha256": "4186d918e7c757be6c5067a538c2d8e557609f08b31e4bd17005ea48e24364fd"
+  },
+  {
+   "name": "mailbox:Maildir.remove_folder",
+   "line": 518,
+   "method": true,
+   "sites": 1,
+   "sha256": "f389801da3b1177703f03e81c797bc03177e813d582e1ff81b6f9d9ea3ee80b4"
+  },
+  {
+   "name": "multiprocessing.util:Finalize.__repr__",
+   "line": 377,
+   "method": true,
+   "sites": 2,
+   "sha256": "976a2b8c3700becb1cbf1a459256f2559f3523b61dc6b11c5c800f7a6a1544a9"
+  },
+  {
+   "name": "configparser:RawConfigParser._read_inner",
+   "line": 1093,
+   "method": true,
+   "sites": 2,
+   "sha256": "c0b6338a28300b581bb56183d4aa087e8bb80e53e2c985c05d298202fa8dc1a2"
+  },
+  {
+   "name": "pickletools:read_uint4",
+   "line": 275,
+   "method": false,
+   "sites": 1,
+   "sha256": "9c039f1e1b0802e05bc53540cf3975d72723398e11329f6f24e3a40621d4eb49"
+  },
+  {
+   "name": "symtable:SymbolTable.lookup",
+   "line": 143,
+   "method": true,
+   "sites": 2,
+   "sha256": "a051d6014567bec9eb3d74be9158eb3bbc92ad70c735bad1920f57118809707f"
+  },
+  {
+   "name": "optparse:BadOptionError.__str__",
+   "line": 124,
+   "method": true,
+   "sites": 1,
+   "sha256": "89096fd3d262ad5e31d2fc9f5a3e0510e97da53a06c5895834c4efa68e98cb4a"
+  },
+  {
+   "name": "asyncio.unix_events:_UnixSelectorEventLoop._stop_serving",
+   "line": 463,
+   "method": true,
+   "sites": 2,
+   "sha256": "06ea11b83343ff1dd6dcd5e6d46ef87030d870fce6f965a50daf1f78f95f11ea"
+  },
+  {
+   "name": "unittest.loader:TestLoader.loadTestsFromName",
+   "line": 125,
+   "method": true,
+   "sites": 1,
+   "sha256": "e524ffaa3d569a72fac3022c9ecac2616d5ac130d4dddf07108253665a2d33bf"
+  },
+  {
+   "name": "dataclasses:_FuncBuilder.add_fns_to_class",
+   "line": 471,
+   "method": true,
+   "sites": 2,
+   "sha256": "47b33ea986609245a100b9fea41381f034cb8a6300eb755e8c0e6c03eb533254"
+  },
+  {
+   "name": "asyncio.base_events:_interleave_addrinfos",
+   "line": 161,
+   "method": false,
+   "sites": 5,
+   "sha256": "be553b5b24c3513f1b524029a1ed3c9700aa3d723cd95e61d383fa8881e87b6f"
+  },
+  {
+   "name": "ctypes:_PointerTypeCache.__setitem__",
+   "line": 303,
+   "method": true,
+   "sites": 1,
+   "sha256": "f7e7ece1538054d0d1a646e860b7ecabe15e90a6a81a2a645ccb12366771b1c3"
+  },
+  {
+   "name": "tkinter.ttk:Panedwindow.pane",
+   "line": 954,
+   "method": true,
+   "sites": 1,
+   "sha256": "c695281e7e184b60ab9f4d30785a3b4fa4d1eae4b2a71a814b0c0207fd404023"
+  },
+  {
+   "name": "turtledemo.nim:NimView.setup",
+   "line": 144,
+   "method": true,
+   "sites": 4,
+   "sha256": "b6f987d9dd6fcea5ad94bae26bcbcde4172a97abad00b9c16f5fd8fd6cfabb2d"
+  },
+  {
+   "name": "argparse:ArgumentParser._check_value",
+   "line": 2814,
+   "method": true,
+   "sites": 3,
+   "sha256": "9d8d7fc62c91e2f18f30dcad5ff4565453d2718a2e2edfa812a2936f31f4851f"
+  },
+  {
+   "name": "turtle:read_docstrings",
+   "line": 3982,
+   "method": false,
+   "sites": 1,
+   "sha256": "372fdb6680ab6bf15ef2b502735a4b7a8872fccb0df51a2e3eacc4d8a3d9bf69"
+  },
+  {
+   "name": "_pydecimal:InvalidOperation.handle",
+   "line": 158,
+   "method": true,
+   "sites": 2,
+   "sha256": "2ac8dea84a09f3ca4a15ecf9992b999a6dc6a9cea48398ec0832f28fc750cb79"
+  },
+  {
+   "name": "statistics:variance",
+   "line": 521,
+   "method": false,
+   "sites": 1,
+   "sha256": "4bb54108206022c4e961b2b1d30601a1d2db7528f1f73b37465cd61d5fa045e2"
+  },
+  {
+   "name": "random:Random.sample",
+   "line": 365,
+   "method": true,
+   "sites": 7,
+   "sha256": "dec21ce0b62f83c91de50f98daf6d024604ebdc28073d762b8a3f03c417b53e0"
+  },
+  {
+   "name": "plistlib:load",
+   "line": 894,
+   "method": false,
+   "sites": 4,
+   "sha256": "921bd34d9b91ec5455eecad0f653f80f4adfd1b7c1d9e718061513e3b171affc"
+  },
+  {
+   "name": "pickle:_Unpickler.load_binfloat",
+   "line": 1451,
+   "method": true,
+   "sites": 1,
+   "sha256": "2340c22819f1c15c4b45e4c01aef9cab8cc242b3cb969dead095d64ec2b711d7"
+  },
+  {
+   "name": "_pyrepl.reader:make_default_commands",
+   "line": 80,
+   "method": false,
+   "sites": 3,
+   "sha256": "44dd7fd62cedc961b0e8b403ebba94298cdd500307dfdf670efd04e181777efa"
+  },
+  {
+   "name": "difflib:restore",
+   "line": 2075,
+   "method": false,
+   "sites": 1,
+   "sha256": "bcdd49c72e3f68a6baeb8040c8263f04d2e2e397bc82d1a1078bafc4a7cad97f"
+  },
+  {
+   "name": "turtledemo.clock:wochentag",
+   "line": 91,
+   "method": false,
+   "sites": 1,
+   "sha256": "76a422d887bef6a28297146df6e89882d0e47f5c4ce7c1caacd62dd9d4077fd9"
+  },
+  {
+   "name": "email.quoprimime:header_check",
+   "line": 74,
+   "method": false,
+   "sites": 1,
+   "sha256": "21374d3bc7c7cd27cef8921fa20de0080f7d8a21d3e626dcc905a97718edebf3"
+  },
+  {
+   "name": "idlelib.run:main",
+   "line": 123,
+   "method": false,
+   "sites": 1,
+   "sha256": "45b16930ac6de73ccd6ee689d4868e8901f416e5625bfbe9d96862a0de7d42b7"
+  },
+  {
+   "name": "calendar:_monthlen",
+   "line": 195,
+   "method": false,
+   "sites": 1,
+   "sha256": "b7d3f2ce81bb20de7cc7e3daf13af8278784e9d3771b4126e2bcecf6144c28b4"
+  },
+  {
+   "name": "_pydatetime:datetime._fromtimestamp",
+   "line": 1821,
+   "method": true,
+   "sites": 1,
+   "sha256": "0094b120ef949266d03898f20a1de1ffa0e01aed24fa6529b07a76ff82521f1c"
+  },
+  {
+   "name": "idlelib.debugger_r:FrameProxy._get_dict_proxy",
+   "line": 232,
+   "method": true,
+   "sites": 2,
+   "sha256": "1f341dfa4ae53741e372982d0916f551229edb2f332d7ced5216722065e71333"
+  },
+  {
+   "name": "profiling.sampling.cli:_parse_mode",
+   "line": 205,
+   "method": false,
+   "sites": 1,
+   "sha256": "59d593fb1e88a0d3fada825993f522805a0497924b77756d43e937efc92c761c"
+  },
+  {
+   "name": "pdb:Pdb._validate_file_mtime",
+   "line": 817,
+   "method": true,
+   "sites": 2,
+   "sha256": "35737a14af9d40e707fa20a2c6eba87fa26c35e64db9bf4c9bde04a0060aebe1"
+  },
+  {
+   "name": "_strptime:_strptime_time",
+   "line": 809,
+   "method": false,
+   "sites": 1,
+   "sha256": "53fa9025a27b44b0aecc9f4b24482c405529267d1ecf0a6bc1c6dc65238675ee"
+  },
+  {
+   "name": "typing:_strip_annotations",
+   "line": 2531,
+   "method": false,
+   "sites": 1,
+   "sha256": "9906353c3ce6a06099cb98ed07c5e7a73c6f311d693bf2d124567fa3e872c50a"
+  },
+  {
+   "name": "statistics:NormalDist.overlap",
+   "line": 1298,
+   "method": true,
+   "sites": 4,
+   "sha256": "fa7feb9a21bdea2ff15e3f7968b7cdd51a82b402009c4f80c5c7e953afd48f06"
+  },
+  {
+   "name": "_pyio:IncrementalNewlineDecoder.setstate",
+   "line": 2032,
+   "method": true,
+   "sites": 1,
+   "sha256": "2ccc7c4c56b8ce9f281a8383451e19a0a473e006657baeb776f84a6a53c370cf"
+  },
+  {
+   "name": "linecache:getlines",
+   "line": 32,
+   "method": false,
+   "sites": 1,
+   "sha256": "9ddf6fb93df317a4408bdcd29b2479041b85ad7bcb7c71da77ebc668b408589e"
+  },
+  {
+   "name": "_osx_support:_override_all_archs",
+   "line": 315,
+   "method": false,
+   "sites": 3,
+   "sha256": "8d479f7f687f53c05a483862e801b325a2a498d479c53d2cfe3951bc53e68042"
+  },
+  {
+   "name": "functools:total_ordering",
+   "line": 188,
+   "method": false,
+   "sites": 1,
+   "sha256": "272b96750de6036c5cb756116488e1c449bcbdb076f7f35adf3e862556a079da"
+  },
+  {
+   "name": "argparse:_SubParsersAction.__call__",
+   "line": 1423,
+   "method": true,
+   "sites": 4,
+   "sha256": "07dd491cb3126100f18b78d3badefb12df81d2dce64e3bd6a33980d82aa55c7f"
+  },
+  {
+   "name": "turtle:RawTurtle.get_shapepoly",
+   "line": 3072,
+   "method": true,
+   "sites": 1,
+   "sha256": "770368714b154753c0d50b172a39caf00201bf09c4ab15d5216cfb0a4c677c98"
+  },
+  {
+   "name": "xmlrpc.server:ServerHTMLDoc.docroutine",
+   "line": 748,
+   "method": true,
+   "sites": 2,
+   "sha256": "76f9badd84e879fc0362fd5d713612e3d3d8748c81da754d5530f6cc475ae55a"
+  },
+  {
+   "name": "pdb:Pdb.do_unalias",
+   "line": 2602,
+   "method": true,
+   "sites": 3,
+   "sha256": "0a5e4f0cc7ca66133bdcc4d6e8f02f1580f3e66b3aeac82d5628f46c2b9b0882"
+  },
+  {
+   "name": "operator:floordiv",
+   "line": 91,
+   "method": false,
+   "sites": 1,
+   "sha256": "c0f7c0d0add9b5bd339a043a773512a4e9f34324afdc1033aa52e047acc05d57"
+  },
+  {
+   "name": "unittest.mock:AsyncMockMixin.__init__",
+   "line": 2292,
+   "method": true,
+   "sites": 11,
+   "sha256": "0352ff2d64b1acd89571756b3c4aef37f31b45766b1f5c9e248030bb383ab5ac"
+  },
+  {
+   "name": "tabnanny:format_witnesses",
+   "line": 267,
+   "method": false,
+   "sites": 1,
+   "sha256": "05f09643cb560d1361066c2623d5659a207f84ffb8a9ab4bc85369080dc2a9b1"
+  },
+  {
+   "name": "zoneinfo._zoneinfo:_parse_tz_str",
+   "line": 627,
+   "method": false,
+   "sites": 1,
+   "sha256": "a7cfd44564f95bc6840bbc4021ff2acf8f47264a7d41f5d31a83cec38afc9960"
+  },
+  {
+   "name": "_strptime:TimeRE.pattern",
+   "line": 453,
+   "method": true,
+   "sites": 1,
+   "sha256": "b4dbc34b3bb898ee5bc320991ee85be94aef880a34c1b07899838daebefc95ba"
+  },
+  {
+   "name": "profile:Profile.trace_dispatch_mac",
+   "line": 225,
+   "method": true,
+   "sites": 4,
+   "sha256": "127c35d59f1088c1c0a28664ace2734ae2c95c145532bbdf236dd2bbbfb7732e"
+  },
+  {
+   "name": "idlelib.editor:EditorWindow.update_recent_files_list",
+   "line": 947,
+   "method": true,
+   "sites": 1,
+   "sha256": "6cebd9b3d1ba1afb9e5dd480318cd182b49ea1777dea276504ae051f42f26ddc"
+  },
+  {
+   "name": "ctypes.util:find_library@319",
+   "line": 319,
+   "method": false,
+   "sites": 1,
+   "sha256": "fdaba59616e04de15312b0d918a7eef796cf5a67502c15f5cbf31fdcb5fda94a"
+  },
+  {
+   "name": "calendar:_CLIDemoCalendar.formatyear",
+   "line": 768,
+   "method": true,
+   "sites": 1,
+   "sha256": "0bbafed10532698fad6831ba600aaf034c53cb03a726cd901857bd473711640f"
+  },
+  {
+   "name": "shelve:Shelf.sync",
+   "line": 176,
+   "method": true,
+   "sites": 1,
+   "sha256": "c153785f9cd6ea25c3bc8124c3e6852043f1955c082f5db05b6e22561eaf2fb4"
+  },
+  {
+   "name": "idlelib.format:FormatRegion.untabify_region_event",
+   "line": 334,
+   "method": true,
+   "sites": 2,
+   "sha256": "e29d874c9ba3302e81167c7783d90b6f6b7cf01cf8b65e389d93edd39101ad40"
+  },
+  {
+   "name": "dis:Instruction.make",
+   "line": 383,
+   "method": true,
+   "sites": 1,
+   "sha256": "fae2596d8e06c8be6b04f774c73069184cbf8b9047abd8d9e6cbfeaf75b233b1"
+  },
+  {
+   "name": "profiling.sampling.jsonl_collector:JsonlCollector._build_meta_record",
+   "line": 170,
+   "method": true,
+   "sites": 1,
+   "sha256": "9ce9ca1ede05a7a40da58f2fa40a2ad8bf05ac70cfb8f0395d8be89d6b427c1a"
+  },
+  {
+   "name": "turtle:Vec2D.rotate",
+   "line": 208,
+   "method": true,
+   "sites": 6,
+   "sha256": "a593e71eddc43406493348e45addd7cc2754fdde9d87774d7b8f9d7127035bb8"
+  },
+  {
+   "name": "profiling.sampling.heatmap_collector:HeatmapCollector.process_frames",
+   "line": 412,
+   "method": true,
+   "sites": 4,
+   "sha256": "3a1229ea38d92ebc110944aaafef5f20a225874db72903f689a5cdee6fcf89dc"
+  },
+  {
+   "name": "profiling.sampling.live_collector.display:MockDisplay.get_color_pair",
+   "line": 174,
+   "method": true,
+   "sites": 1,
+   "sha256": "0e941cecdebd8ab3b19bf7a5a688d8b9ac1ab2156ffbccf15547fad5a64bf164"
+  },
+  {
+   "name": "tarfile:_LowLevelFile.__init__",
+   "line": 335,
+   "method": true,
+   "sites": 1,
+   "sha256": "1326ccdedaf8a66ff9bbb38c56275b59f8b542475f551d11650d05ccf528774c"
+  },
+  {
+   "name": "idlelib.configdialog:HelpFrame.load_helplist",
+   "line": 2235,
+   "method": true,
+   "sites": 1,
+   "sha256": "6fea9d6a9d6163ae491f2502ab57eb6d196bfd9b54e5bcf2bcb4acbff77a7138"
+  },
+  {
+   "name": "optparse:HelpFormatter.store_option_strings",
+   "line": 312,
+   "method": true,
+   "sites": 2,
+   "sha256": "8932e1173cd3c1290b28f1696d891ae58a1a1b2df1069531a78752dbe6384b65"
+  },
+  {
+   "name": "_pyrepl.unix_console:UnixConsole.finish",
+   "line": 652,
+   "method": true,
+   "sites": 1,
+   "sha256": "91c6f3258d54993a43db85d5f370d3949708676fde2e7e624bca3586820f0393"
+  },
+  {
+   "name": "_pydecimal:Decimal.__divmod__",
+   "line": 1473,
+   "method": true,
+   "sites": 1,
+   "sha256": "7abedd650d3a23b319de7c504d9be99869428fa4b1d47d54e937a38739e892d7"
+  },
+  {
+   "name": "plistlib:_PlistParser.end_key",
+   "line": 264,
+   "method": true,
+   "sites": 1,
+   "sha256": "407c234fcb08a6cdda18de23ce35db45945c0a5377c7f84e1f44d034d88bab9b"
+  },
+  {
+   "name": "logging.handlers:TimedRotatingFileHandler.getFilesToDelete",
+   "line": 386,
+   "method": true,
+   "sites": 1,
+   "sha256": "6e556b272d1190e47740fb3a670496a69971627ce25a699a4fa9dac0fb26e3b0"
+  },
+  {
+   "name": "sysconfig.__main__:_generate_posix_vars",
+   "line": 150,
+   "method": false,
+   "sites": 7,
+   "sha256": "c6575387611f9205dbffede3fd8fdafcf93381d46d51d84f584420f64430b920"
+  },
+  {
+   "name": "statistics:_float_sqrt_of_frac",
+   "line": 1718,
+   "method": false,
+   "sites": 6,
+   "sha256": "b5e54e2216860dcad69a52d56bda2df80ce6dfcad6d17f576788c722e4d3186c"
+  },
+  {
+   "name": "wsgiref.simple_server:WSGIServer.setup_environ",
+   "line": 52,
+   "method": true,
+   "sites": 6,
+   "sha256": "ea5c14df413bf9e54a29b8293cb30fea2a14b2d9e8b711c85c9000fa9bdc53ac"
+  },
+  {
+   "name": "imaplib:IMAP4._get_capabilities",
+   "line": 1258,
+   "method": true,
+   "sites": 1,
+   "sha256": "d52983226544e788765dccf1b6c2df3268fbd6593a846e005727a57072061cdc"
+  },
+  {
+   "name": "tkinter:PhotoImage.put",
+   "line": 4607,
+   "method": true,
+   "sites": 1,
+   "sha256": "7e5d28d710d02d9b779cc4687dbbcc454bf8dd0745cd98737d4c80ff3bfa0148"
+  },
+  {
+   "name": "idlelib.stackviewer:FrameTreeItem.GetText",
+   "line": 55,
+   "method": true,
+   "sites": 1,
+   "sha256": "a582c91ed795b31b753a3e710c42185cabc17c355810d337a6d886110d911c78"
+  },
+  {
+   "name": "tkinter.dnd:DndHandler.__init__",
+   "line": 123,
+   "method": true,
+   "sites": 2,
+   "sha256": "713db7095b20a3ce84fac30ce4a1e44f56d285ace694ccfec3eb5bb9198ed3bc"
+  },
+  {
+   "name": "argparse:HelpFormatter._format_text",
+   "line": 550,
+   "method": true,
+   "sites": 1,
+   "sha256": "cf4a67d9ef26f7cade4362dd89c3fd1081e778d8b3ee65741f9ec85edb432404"
+  },
+  {
+   "name": "pathlib:PurePath.with_name",
+   "line": 409,
+   "method": true,
+   "sites": 1,
+   "sha256": "b0c894f17d08fe0185a407e08c112ee1477735829cff8753c802a8205b3b59dc"
+  },
+  {
+   "name": "tkinter.ttk:_tclobj_to_py",
+   "line": 311,
+   "method": false,
+   "sites": 1,
+   "sha256": "2cfa1417c824b649f42ff23985125cee20f54ba137ce8ce24af26c51ac25eece"
+  },
+  {
+   "name": "urllib.request:HTTPPasswordMgr._reduce_uri_with_scheme",
+   "line": 855,
+   "method": true,
+   "sites": 2,
+   "sha256": "91fd856d64548c0657a6e4a039e1cadd9d5cd25da5cd06e7a74af134ea64ac2e"
+  },
+  {
+   "name": "tkinter:Misc._substitute",
+   "line": 1776,
+   "method": true,
+   "sites": 1,
+   "sha256": "2264ea15c107c2d4418ce2a3c9f6114df655e502482e0cb7843d5c0e05bd3098"
+  },
+  {
+   "name": "xml.dom.minidom:NamedNodeMap.__setitem__",
+   "line": 598,
+   "method": true,
+   "sites": 1,
+   "sha256": "8c5f8ec8cb7549c6d3edcaf4b379fe6b33538efbac06a7e2a61cede40db6c860"
+  },
+  {
+   "name": "idlelib.editor:EditorWindow.reset_help_menu_entries",
+   "line": 915,
+   "method": true,
+   "sites": 4,
+   "sha256": "822643eb10a2a589613a26c91440a1ed039a27cc1d19ba127428672bcd99d017"
+  },
+  {
+   "name": "_collections_abc:MutableMapping.pop",
+   "line": 930,
+   "method": true,
+   "sites": 2,
+   "sha256": "ad0eccb3a8d9110cd12836b90bf43ca2908ef6d5e76761be772fdb5a4e0473a0"
+  },
+  {
+   "name": "posixpath:commonpath",
+   "line": 561,
+   "method": false,
+   "sites": 2,
+   "sha256": "2d23541648569eb123f9427c5527e7e9ff4525a08c033d46ed553e56e995ed4c"
+  },
+  {
+   "name": "multiprocessing.managers:SharedMemoryServer.create",
+   "line": 1346,
+   "method": true,
+   "sites": 3,
+   "sha256": "58a753f6c03b29a6c7983efb773b3d3b9c31e5d4101ee1d517070c49633eee75"
+  },
+  {
+   "name": "multiprocessing.reduction:ForkingPickler.register",
+   "line": 44,
+   "method": true,
+   "sites": 1,
+   "sha256": "7ed94f05bb95eae7a41ae8121a2a340bc50388efe6f6a91eca9436d0fcb72b9f"
+  },
+  {
+   "name": "profiling.sampling._child_monitor:ChildProcessMonitor._build_child_cli_args",
+   "line": 263,
+   "method": true,
+   "sites": 1,
+   "sha256": "4718adc6276cdad20ff360b646b2a319e8b4bb6e8cb913aa57b552d33589bc87"
+  },
+  {
+   "name": "tkinter:Image.configure",
+   "line": 4449,
+   "method": true,
+   "sites": 1,
+   "sha256": "03fa3825bbf921a85b39400c6a11789e2f41849c8b97d9013b25200a2fc70923"
+  },
+  {
+   "name": "webbrowser:register_standard_browsers",
+   "line": 491,
+   "method": false,
+   "sites": 4,
+   "sha256": "ad0339a19a278b59ef8a6a5a2486c0d19328e9a588399653cdf7587213eea7be"
+  },
+  {
+   "name": "idlelib.debugger_r:IdbAdapter.code_filename",
+   "line": 153,
+   "method": true,
+   "sites": 1,
+   "sha256": "b6a5d87fb5dadd35817fa721bcf62a526cdc2bfc5416409d65e1010f285ff4cc"
+  },
+  {
+   "name": "idlelib.debugger:NamespaceViewer.__init__",
+   "line": 511,
+   "method": true,
+   "sites": 2,
+   "sha256": "d9fb0a63f97b861ade2c21c72ee26848b64046f2734772136f136f8390e273c5"
+  }
+ ]
+}

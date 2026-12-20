@@ -615,4 +615,5 @@ def subtrees(U, total, pct):
     print(f"size of a subtree (resolved part): median {sizes[total // 2]}, 90% under {sizes[total * 9 // 10]}, largest {sizes[-1]}")
 
 
-main()
+if __name__ == "__main__":
+    main()

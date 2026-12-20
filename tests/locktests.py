@@ -1,4 +1,4 @@
-"""The lock file: which edits ask for a new proof, and where."""
+"""The lock file: which edits ask for a new proof, and where, and that no result outlives its obligation."""
 import json
 from pyport import index as X, forward
 from pyport import lock as K
@@ -101,3 +101,83 @@ def lockfile(need, samples):
                  for f, e in whole.items()), name, "hashes differ with stubs")
         n += len(whole)
     return n
+
+
+GUARDED = '''def pick(xs: list, i: int):
+    if 0 <= i < len(xs):
+        return xs[i]
+
+
+def half(n: int):
+    return n // 2
+
+
+def bits(n):
+    return 1 << len(n)
+
+
+def plain(n):
+    return n
+'''
+CHANGES = [  # (what, the edit, the function whose result must go)
+    ("a weaker guard", R(("i < len", "i <= len")), "pick"),
+    ("no guard", R(("if 0 <= i < len(xs)", "if xs")), "pick"),
+    ("half a guard", R(("0 <= i < len(xs)", "i < len(xs)")), "pick"),
+    ("another index", R(("return xs[i]", "return xs[i + 1]")), "pick"),
+    ("a type less", R(("xs: list", "xs")), "pick"),
+    ("a divisor of 0", R(("// 2", "// 0")), "half"),
+    ("an unknown divisor", R(("// 2", "// n")), "half"),
+    ("one more obligation", R(("return n // 2", "return n // 2 // n")), "half"),
+    ("a shift that can be negative", R(("len(n)", "len(n) - 1")), "bits"),
+    ("len is another function", lambda s: s + "\n\nlen = int\n", "pick"),
+]
+
+
+class Prover:
+    """Says yes or no to everything, to test what the lock file does with the answer."""
+    build = "a test"
+
+    def __init__(self, yes):
+        self.yes, self.calls = yes, 0
+
+    def accepted(self, module, texts):
+        self.calls += bool(texts)
+        self.times = dict.fromkeys(texts, 1)
+        return dict(self.times) if self.yes else {}
+
+
+def results(need):
+    src, yes, no = {"m.py": GUARDED.encode()}, Prover(True), Prover(False)
+    old = json.loads(json.dumps(K.prove(src, yes)))
+    got = {n: e["result"] for n, e in old["files"]["m.py"].items()}
+    need(got == {"pick": "proved", "half": "proved", "bits": "proved", "plain": "no obligations"}, got)
+    need(all(o["proof"] and len(o["proof"]) == 64 for e in old["files"]["m.py"].values() for o in e["obligations"]), "no hash of a proof")
+    need(not K.stale(old, src), "a fresh lock is stale", K.stale(old, src))
+    refused = K.prove(src, no)["files"]["m.py"]
+    need(not any(e["result"] == "proved" or any(o["result"] in ("proved", "moved") for o in e["obligations"]) for e in refused.values()),
+         "a result that the prover refused")
+    need(not any(e["result"] == "proved" for e in K.make(src)["files"]["m.py"].values()), "proved without a prover")
+    need(K.prove(src, no, old)["files"] == old["files"] and no.calls == 3, "an unchanged file is proved again", no.calls)
+    n = 6
+    for what, f, gone in CHANGES:
+        new = {"m.py": f(GUARDED).encode()}
+        need(new != src, what, "edited nothing")
+        after = K.prove(new, Prover(False), old)["files"]["m.py"]
+        need(after[gone]["result"] != "proved", what, "keeps the old result")
+        # the same with every hash forged to match, so that only the obligations themselves can tell
+        forged = K.make(new)
+        for name, e in forged["files"]["m.py"].items():
+            if name in old["files"]["m.py"]:
+                e.update({k: old["files"]["m.py"][name][k] for k in ("obligations", "result")})
+        need(gone in {x for _, x, _ in K.stale(forged, new)}, what, "is not seen behind forged hashes")
+        need(K.prove(new, Prover(False), forged)["files"]["m.py"][gone]["result"] != "proved", what, "is taken over from a forged lock")
+        n += 3
+    lie = json.loads(json.dumps(K.prove({"m.py": b"def f(a, b): return a // b[0]\n"}, yes)))
+    e = lie["files"]["m.py"]["f"]
+    need(e["result"] == "not proved", e)
+    e["result"] = "proved"
+    need(K.stale(lie, {"m.py": b"def f(a, b): return a // b[0]\n"}), "the word proved, over obligations that are not")
+    for o in e["obligations"]:
+        o["result"] = "proved"
+    need(K.stale(lie, {"m.py": b"def f(a, b): return a // b[0]\n"}), "obligations said to be proved that have no proof")
+    return n + 3

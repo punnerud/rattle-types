@@ -11,7 +11,7 @@ import sys
 from dataclasses import dataclass
 from . import core as C
 
-FORMAT = "pyport1-core-1"          # bump when the serialization or a node's shape changes
+FORMAT = "core-1"          # bump when the serialization or a node's shape changes
 
 
 def canonical(x):
@@ -47,7 +47,10 @@ def files_digest(tag, *names):
 VERSIONS = {"translator": files_digest("tool", "core.py", "front.py", "layout.py", "index.py", "lock.py"),
             "checker": files_digest("tool", "check.py"),
             "model": files_digest("tool", "evaluate.py", "../antt/src/Core.antt", "../antt/src/Eval.antt"),
-            "trusted": files_digest("tool", "trusted.json")}
+            "trusted": files_digest("tool", "trusted.json", "lang.py"),
+            "obligations": files_digest("tool", "loose.py", "refute.py", *(f"../shared/{n}.py" for n in ("tree", "linear", "check", "prove")),
+                                        "../antt/src/Floor.antt")}
+LANGUAGE = {"language": "python", "language version": ".".join(map(str, sys.version_info[:3]))}     # fields of every key
 
 
 @dataclass(frozen=True)
@@ -73,7 +76,7 @@ def key(idx, name, versions=None):
     e = idx[name]
     parts = {"interface": e.interface, "body": e.body,
              "callees": {g: idx[g].interface for g in e.calls},
-             "python": ".".join(map(str, sys.version_info[:3])), **VERSIONS, **(versions or {})}
+             **LANGUAGE, **VERSIONS, **(versions or {})}
     return digest("key", json.dumps(parts, sort_keys=True, separators=(",", ":")).encode())
 
 

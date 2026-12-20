@@ -6,19 +6,21 @@ The goal has two halves, in this order of priority:
 2. **Ports of single functions.** Turn a function into Rattle, with a proof that both compute the same.
 
 Both rest on the same base, which is built and tested here: a small core AST with exact meaning, and a
-reversible translation from Python to it. This file says what is built (sections 1 to 7), what is only
-designed (sections 8 to 11), and what has to be trusted (section 12).
+reversible translation from Python to it. Each section says whether its subject is built or only designed. Section 12
+says what has to be trusted, and section 13 what another language would need.
 
 | Part | State |
 |---|---|
 | Front end, residual, inverse, checker, evaluator (`pyport/`) | built, tested |
-| Hash index and lock file (`index.py`, `lock.py`) | built, tested; every result says "not proved" |
+| Hash index and lock file (`index.py`, `lock.py`) | built, tested; `lock prove` records what AnTT accepted |
 | Core AST and evaluator in AnTT (`antt/`) | built; AnTT admits all of it, with no axiom and no hole |
 | Survey of the standard library (`survey/`) | built, measured |
-| Type layer, subtree results, per-function porting proofs | **designed only** |
+| Checking path: obligations for division, indexing and shifts (`shared/`, `loose.py`, `lang.py`, `refute.py`) | built, tested, measured on a fixed sample |
+| Written types, types for attributes and `self`, subtree results, porting proofs | **designed only** |
 
 Commands: `./run_tests.sh`, `./run_tests.sh --faults`, `antt/check.sh [--no-cache]`,
-`python3 survey/survey.py`, `python3 -m pyport.lock write|check`. Python 3.12 or later, standard library only.
+`python3 survey/survey.py`, `python3 survey/measure.py`, `python3 -m pyport.lock write|prove|check`. The checking path has its own
+tests: `./run_tests.sh --loose` and `./run_tests.sh --loose --faults`. Python 3.12 or later, standard library only.
 
 ## 1. The pair and its laws
 
@@ -114,8 +116,8 @@ All random input is seeded. Counts are cases, from `./run_tests.sh`.
 | core edits | 186 | 12 by hand, 1 rename, 170 integers (166 exact, 4 respelled, 0 refused), 3 that must be refused |
 | rejections | 79 | each with a message and a place |
 | recheck index | 437 | which edits change which hash |
-| lock file | 46 | 14 edits, 5 tool versions, 5 other cases, 22 functions hashed with and without stubs |
-| **all** | **8,430** | **0 failed, 59 s** |
+| lock file | 48 | 14 edits, 7 tool versions and language fields, 5 other cases, 22 functions hashed with and without stubs |
+| **all** | **8,432** | **0 failed, 60 s** |
 
 **Size of the residual.** The nine samples have 5,410 bytes of source and 3,552 bytes of residual (66%). Of these, 1,361 are
 comments, docstrings and messages, and 2,191 are places and JSON. The share runs from 34% to 104%: in `crc32.py` the
@@ -125,6 +127,29 @@ residual is larger than the source. A denser format would help, and nothing depe
 the round trip alone cannot see it. All 18 are caught. Three are caught only by `corners`, the functions that
 aim at one rule of Python each: the order of value and place in `xs[i] = e`, a chain that evaluates every
 operand, and a loop steered by its own variable. Ordinary sample functions would have missed them.
+
+**The checking path** has its own tests, `./run_tests.sh --loose`:
+
+| Check | Cases | What it does |
+|---|---|---|
+| the border | 24 | the shared part imports no adapter and no parser; the porting core refuses nodes of the checking tree; a language with other rules is refused |
+| forget | 64 | 44 planted changes, each confirmed to fail in CPython, after which nothing may be proved without a listed assumption; 18 cases where nothing is lost and all is proved; easy obligations are called easy; a store into a map |
+| trusted lists | 17,372 | each entry of `lang.py` against CPython on random arguments |
+| arithmetic | 3,000 | the helper never sees a contradiction in formulas that small numbers satisfy |
+| results in the lock | 39 | 10 edits, each also behind forged hashes: no result outlives its obligation |
+| the same in every process | 22 | the obligations of the samples, worked out in two processes with other hash seeds, are equal: else no stored result could be found again |
+| through AnTT | 19 | 9 functions with known results, and 7 false statements that AnTT must refuse |
+| random programs, loose | 3,600 | 300 programs, each run 12 times in CPython with every obligation watched. 1,839 obligations failed in those runs. None of them was proved, except 72 proved under the assumption that an argument's length is not changed by unknown code, or that two arguments are not one object, which these programs break on purpose. 860 were moved, and in each of those runs the caller broke the precondition |
+
+**Planted faults** (`--loose --faults`): 27, all caught. 11 make `forget` lose too little: names that a nested function
+rebinds, lengths of lists, of values of unknown type, module-level names, attributes, keys, operators without their
+assumption, objects in a block that an error cuts short, a change seen through one name only, nothing escaping, a
+container whose items do not escape. Others: a handler that starts from the wrong state; loops that miss `x += 1` or
+`x = 1`; a range that reaches its end; no lower bound for an index; a map taken for a list; an unknown container taken for
+a list; four wrong trusted entries; a helper that says yes to everything; a remainder by a negative number said to be
+positive; AnTT's refusals counted as accepted; a lock file that does not compare obligations, or that says `proved` if
+any obligation is. Before the faults, the run checks that every check passes at its reduced size. A check that fails
+anyway would seem to catch every fault: one did, and that hid two weak cases until it was fixed.
 
 ## 4. The AnTT model
 
@@ -194,7 +219,7 @@ ensures { result ≡ specs.twin x }                            the Rattle functi
 
 1. its interface hash and body hash;
 2. the interface hash of each function that it calls;
-3. the Python version;
+3. the language and its version, as two fields;
 4. the versions of the model, the translator and the checker, and of the trusted list of builtins. Each is the hash
    of the files themselves, so nobody has to remember to raise a number.
 
@@ -249,13 +274,24 @@ have the same hashes on Python 3.12, 3.13, 3.14 and 3.15. For the core this foll
 For source text it rests on Python's tokenizer, which changed f-strings in 3.12, and may change again. The Python
 version is in the key all the same, because the meaning of the code may depend on it.
 
+### Results
+
+`write` only hashes. `prove` also runs AnTT, and keeps for each obligation: its kind, the result, the assumptions, the
+precondition or the example, the attempts with their times, and `proof`, a hash of the full text of every theorem that it
+needs, statements and proofs.
+
+- **A function is `proved` only if AnTT accepted every obligation in it.** One that has none is `no obligations`.
+- **A changed obligation never keeps an old result.** `prove` and `check` work out each function's obligations afresh and
+  compare them with the stored ones: kind, assumptions, precondition and proof hash. This holds even if all other
+  hashes match, and is tested with forged hashes.
+- `check` needs no AnTT. It can say that the theorems are the same, not that AnTT ever accepted them.
+
 ### What a match means
 
 > The code is the same as when the lock file was written.
 
-It does **not** say that anything was proved. Today the result is always `not proved`. Later, when the field can say
-`proved`, a match still says nothing about whether the proof was real: anyone who can edit the lock file can write
-that word. The hashes are not secrets, so they don't help. The options:
+It does **not** say that anything was proved, not even where the lock says `proved`: anyone who can edit the file can
+write that word. The hashes are not secrets, so they don't help. The options:
 
 | Option | What is then trusted | Cost |
 |---|---|---|
@@ -345,9 +381,12 @@ Calls are resolved only where the source is clear: a function or class of the sa
 - **A type for `self` is worth most.** It resolves attribute reads and the two largest groups of calls.
 - **Not counted:** calls that no name shows, such as operators on objects, properties, `with` and iteration.
 
-## 9. The type layer (designed)
+## 9. The type layer (9.1 and 9.5 are built for obligations; the rest is designed)
 
 ### 9.1 Partly supported functions
+
+**Built:** `pyport/loose.py` (Python to the checking tree), `shared/tree.py` (the tree), `shared/check.py` (the paths, and
+the one function `State.forget`), `shared/linear.py` (the helper that searches), `shared/prove.py` (theorems for AnTT).
 
 Checking must not need the whole function to be in the subset. A second translation, beside the porting one, turns
 an unsupported expression or call into an explicit node and goes on. **The porting path keeps rejecting.** The two
@@ -377,8 +416,31 @@ path cannot take.
 - **Generators and `await`** hand control to others at each `yield` or `await`. Forget as for a call.
 - **Threads** can change shared objects between any two steps. "No other thread changes this" is a listed assumption.
 
-Forgetting is sound only if it is complete, so it is written once, as one function `forget(state, node)`, and tested
-with planted calls that change each kind of thing in the table.
+Forgetting is sound only if it is complete, so it is written once, as `State.forget`, and tested with planted calls that
+change each kind of thing in the table (`tests/looser.py`), and with planted faults that forget too little
+(`tests/loosefaults.py`).
+
+**A type is never assumed in silence.** `a // b` on unknown values may run any code, and `d[k]` may be a map that lacks
+the key. Each result lists what it rests on:
+
+| Class | The assumption |
+|---|---|
+| declared | an annotation is true |
+| guess | a value has a kind that its use suggests, such as "`xs`: a text, bytes, tuple or list" for `xs[0]` |
+| method | a method that only some builtin kinds have was called on one of them |
+| test | a test such as `isinstance` says what it seems to say |
+| operators | operators, attribute reads and tests on values of unknown type change nothing that is used here |
+| fixed | unknown code does not change the length of an object that it could reach |
+| alias | two arguments are not the same object |
+| name | a module-level name keeps the value that the module gives it |
+
+- **No guess for `d[k]` with a key that is a text, a tuple or unknown.** The container may be a map, so the result is
+  unknown.
+- **Assumptions that contradict each other,** or that contradict the path, prove nothing. Such a proof is thrown away.
+- **Loops** go to a fixed point over what a turn can change. Facts that hold on each turn are guessed from the code,
+  and AnTT must accept that each holds at the start and is kept by a turn.
+- **Limits:** 8 paths kept apart, and a budget that counts work, not seconds, so a function always gets the same
+  answer. A function over the budget is run again with less care, and is unknown if that fails too.
 
 ### 9.2 Where types come from
 
@@ -444,7 +506,48 @@ def lower_bound(xs: Annotated[list[int], "sorted(xs)"],
 - **A run-time check** tests the condition and raises an error of its own, so a caller can't mistake it for the
   function's. `sorted(xs)` costs time on every call, so those are opt-in.
 
-### 9.6 What AnTT automates today
+For the obligations of the body there is a fourth result, **moved**: a condition on the arguments alone is enough, and it
+becomes a precondition. AnTT accepts that the condition implies the obligation, and that one example meets it.
+
+- **The helper in `shared/linear.py` decides nothing.** It picks the hypotheses. The goal then goes to AnTT, and only
+  `kernel_checked` with no hole, no assumption and no error counts as proved.
+- **Refuted** needs a run. `pyport/refute.py` runs our evaluator on our core tree, and only for functions that the porting
+  front end accepts whole. Found code is never imported or run. So almost all failures in ordinary code can only
+  be unknown or moved, never refuted.
+- **Each attempt is recorded** with its method and its time in microseconds: `search` (the helper), `constants`, `omega`,
+  `hypothesis`.
+
+### 9.6 Measured, on the fixed sample
+
+`survey/SAMPLE.txt`, with each site in `survey/sample-results.jsonl`: 300 functions drawn at random from the 3,359 in
+Python 3.15.3's library that have such a site, with 868 sites. The seed and the list were written before any work.
+Development used 300 other functions.
+
+| Obligations | All | Proved | Refuted | Moved | Unknown |
+|---|---|---|---|---|---|
+| all | 816 | 281 (34.4%) | 0 | 26 (3.2%) | 509 (62.4%) |
+| trivial: no unknown in the goal, such as `x // 2` | 71 | 71 | 0 | 0 | 0 |
+| repeated: met before on the same path | 34 | 34 | 0 | 0 | 0 |
+| **the others** | **711** | **176 (24.8%)** | 0 | **26 (3.7%)** | **509 (71.6%)** |
+| of these, with no assumption | | 13 (1.8%) | | 2 | |
+
+- **Assumptions** behind the other 176 proved: 146 guess a kind from the value's use, 140 that operators on unknown
+  values run no code that matters, 37 that unknown code leaves a length alone, 25 that a method name means a builtin kind,
+  5 that two arguments are not one object, 4 that a test means what it says, 3 that a module-level name is not rebound,
+  and 1 a declared type.
+- **Why unknown:** an item by a text key, where a map may lack it (163); the result of a call (110); an attribute or its
+  length (77); an item or slice of a container (41); a number or length that a loop changes (38); a length that an
+  unknown call may change (27); an argument of which nothing is known, and a condition that could not be moved (25).
+- **Refuted: 0.** Refuting needs a run, and only functions in the porting subset are run. The sample has none.
+- **Unknown nodes:** 826 of 24,992 (3.31%). One function was over the budget and has no result for its 8 sites.
+- **Time per function,** for the checker and AnTT together: median 0.32 s, 95th percentile 1.72 s, at most 8.7 s. Without
+  AnTT: median 0.016 s, 95th percentile 1.47 s. AnTT is one run per function: median 0.35 s, 95th percentile 0.40 s.
+- **Attempts:** the helper searched 625 times and found 307 proofs. AnTT checked theorems by constants (71, median
+  6.1 ms), from a hypothesis (36, 1.0 ms) and by `omega` (200, median 7.1 ms, 95th percentile 22 ms). It refused none
+  that the helper expected. So far the helper is the limit, not AnTT.
+- **65 of the 300 functions** have every obligation proved, under their assumptions.
+
+### 9.7 What AnTT automates today
 
 Read in the documentation, and tried in `antt/src/Probe.antt`:
 
@@ -461,15 +564,15 @@ Read in the documentation, and tried in `antt/src/Probe.antt`:
 
 What is **not** automatic:
 
-- **Python's `//` on ℤ.** `omega integers` failed on the middle of a range with `floor_div`, because the ruleset has no
-  rule for it. `(lo + hi) // 2` is everywhere, so two lemmas about its positive and negative part come first.
+- **Python's `//` and `%` on ℤ** were not. `antt/src/Floor.antt` now has the lemmas, and `omega floors` proves
+  `(lo + hi) // 2`, `i % len(xs)` and `x & 255`. A divisor that is no numeral needs its lemma named at its arguments.
 - **Loop invariants.** No tactic does induction (`primer-tactics.md`, on `grind`). Guess them from templates (ranges of
   the loop variable, `len` unchanged, accumulator bounds) and from an LLM, then prove them.
 - **Products of two unknowns** are unknowns to `omega`.
 - **Proving that a function sorts.** Rattle has specifications (`rattle/library/core/specs/Sequences/Sort.antt`), but the
   proof is by hand.
 
-### 9.7 Metrics for the next stage
+### 9.8 Metrics for the next stage
 
 | Metric | Definition | Guard against a good-looking number |
 |---|---|---|
@@ -554,14 +657,42 @@ prove, four where only the subtree result changes.
 If the body is changed so that its own proof now *fails*, everything above keeps its own result and loses "verified".
 The list then names the failing function.
 
-## 11. Next step
+## 11. Next steps
 
-1. Two lemmas about `floor_div` for `omega`, so that Python's `//` is as easy as `/ℤ`.
-2. The checking translation with `Unknown` and `forget`, first for functions without `self`. Measure the unknown share.
-3. Obligations for division, indexing and shifts only, with no written types: prove, refute or move to the caller. The
-   survey finds such obligations in 4,006 functions, so this says something about a quarter of the library before anyone
-   writes a type.
-4. Then objects: types for attributes, and for `self`. The survey says that nothing else opens as much.
+### 11.1 Milestone B: across files, with gateways
+
+Names qualified by module, imports, one verdict per module, and Rattle functions in the same tree.
+
+**A module is reduced to its gateway:** the interfaces of the functions, constants and classes that other modules use. If
+those hashes are unchanged, the search for what must be proved again stops at the module's edge. The subtree results
+above it are still worked out again, since they depend on what is below.
+
+The gateway must also cover:
+
+- **top-level code that runs on import.** It can change other modules, register things and raise. A module whose top level
+  does more than define names has that code's hash in its gateway;
+- **anything that can rebind names:** `global`, star imports, `setattr` on a module or class, `globals()`, monkeypatching
+  seen in the source. Each exported name is either bound once, or listed as open to rebinding;
+- for a class: its bases, its attributes' types, and what its decorators and metaclass may change;
+- the trusted entries and the assumptions that an exported interface rests on.
+
+**Equal subtrees are stored once,** by hash. A proof may be reused only where its assumptions and its context are equal
+too: the same code under another binding of a name is another claim.
+
+### 11.2 Proofs on demand (right after B)
+
+- Prove only what the requested entry points reach.
+- **Cheapest method first:** a trivial check, then `omega` or `grind`, then an LLM's suggestion, which AnTT still checks.
+  Each step has a time limit, and the result records which step settled it.
+- **"Not tried" is a result of its own.** It differs from "unknown", which means that the steps were tried and failed.
+- **The order comes from measurements.** The times of section 9.6 are the first. Something not measured is shown as not
+  measured: never an invented cost or likelihood.
+- Plain graph search first. A larger index of what reaches what waits until that search has been measured and found too
+  slow.
+
+### 11.3 Objects
+
+Types for attributes and for `self`. The survey says that nothing else opens as much.
 
 ## 12. What is trusted, and what is not proved
 
@@ -569,6 +700,8 @@ The list then names the failing function.
 |---|---|
 | Python's `ast` and `tokenize` | they define what the source says |
 | `front.py`: that the core means what the Python code means | **not proved.** Compared with CPython on samples, corners and random programs |
+| `loose.py`, `shared/check.py`: that every obligation is found, and that each hypothesis really holds on its path | **not proved, and the largest risk here.** AnTT checks that the goal follows from the hypotheses, not that they are the right ones. Stands against it: random programs run in CPython with every obligation watched, planted calls, planted faults |
+| `lang.py`: types of builtins and methods | axioms, compared with CPython on random arguments |
 | `evaluate.py` and `Eval.antt`: that the model is Python | **not proved**, and it can't be, since Python has no formal meaning to prove it against. Both are compared with CPython. The two are written separately and are not proved equal |
 | `check.py`: no type error can arise in a checked core | tested; not proved in AnTT |
 | `emit_antt.py`: core to AnTT text | tested through the runs that it writes. It drops names |
@@ -577,3 +710,47 @@ The list then names the failing function.
 | Assumptions about the program | no monkeypatching, no other threads, arguments of exactly the annotated type |
 
 Nothing here is a proof about Python code as CPython runs it, and no Rattle code has been written in this part.
+
+## 13. A new language adapter
+
+The checking core, `forget`, the obligations, the proofs and the results are in `shared/`, which imports no adapter and
+no language's parser. Python is the first adapter. There is no second one yet.
+
+**An adapter supplies:**
+
+| What | For Python |
+|---|---|
+| source to the checking tree. What it can't express becomes `Unknown`, with the reason and the names that it may bind; it never rejects | `loose.py` |
+| a `Language`: name, version, and each rule below, stated. None has a default | `lang.py` |
+| the kinds and signatures of its builtins and methods, the trusted list | `lang.py` |
+| the names of the errors that a failed obligation raises | `lang.py` |
+| optional: inputs that break an obligation, from its own evaluator | `refute.py` |
+| optional, for editing a file in place: source to core to source, byte for byte | `front.py`, `layout.py` |
+
+**Rules that differ between languages** are parameters or separate nodes:
+
+| Rule | Python | Other values |
+|---|---|---|
+| integers | unbounded | fixed width that wraps, or that traps |
+| index | from the end if negative | from the start only |
+| division | the operators `floordiv` and `floormod` | `truncdiv` and `truncmod`, which are named and refused |
+| `%` on a text | formats | no such rule |
+| a bool is an int | yes | no |
+
+Only Python's values are implemented. All others raise `Unsupported`, and so does an operator that the core doesn't know.
+The name and version of the language are fields of every key, so results never cross between languages.
+
+**Acceptance test for an adapter:**
+
+1. Source to tree to source gives the same tree in the language's own parser, and the same core tree. Byte-identical text
+   is asked only of an adapter that edits files in place.
+2. Its meaning is tested against the real language: random programs run there with every obligation watched, and no
+   proved one may fail.
+3. The trusted list agrees with the real language on generated and edge inputs.
+4. Planted faults in each rule of the adapter are caught.
+5. Each parameter is stated, and the shared part is unchanged or its change is tested for all languages.
+
+**What still has Python in the shared part:** the AnTT library is named `pyport`, and `Core.antt` and `Eval.antt` name
+Python's errors and hold its division. The porting core `core.py`, `index.py` and `lock.py` live in the adapter's package,
+with Python's error and type names in the core's nodes, and `lock.py` reads Python source. They move when a second
+language needs them.
