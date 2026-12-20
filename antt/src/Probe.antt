@@ -1,0 +1,42 @@
+-- What AnTT proves today, unaided, of the obligations that a type layer would pose. Not part of the model.
+-- Each is stated over Rattle's ℤ with the facts that the types and the branches give. The proof is one call.
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
+from RattleIntegers.Integer use pos, ℤ, ◌+ℤ◌, ◌<ℤ◌, ◌≤ℤ◌, ◌/ℤ◌
+from RattleIntegers.Proofs.Integer use integers
+from native.List use elements, get_or, length, lengths, set, take
+from std.List use List, ◌++◌
+from std.Path use ◌≡◌
+
+-- x // y under `if y > 0`
+pub divisor : (y : ℤ) → pos 0 <ℤ y → y ≡ pos 0 → ⊥
+divisor y h = omega integers
+
+-- xs[i + 1] under `0 <= i` and `i + 1 < len(xs)`
+pub next_index : (i : ℤ) (n : ℕ) → pos 0 ≤ℤ i → (i +ℤ pos 1) <ℤ pos n
+    → (pos 0 ≤ℤ (i +ℤ pos 1)) × ((i +ℤ pos 1) <ℤ pos n)
+next_index i n a b = omega integers
+
+-- xs[mid] in search.py, mid = (lo + hi) // 2, with the loop's invariant 0 <= lo < hi <= len(xs)
+pub middle : (lo hi : ℤ) (n : ℕ) → pos 0 ≤ℤ lo → lo <ℤ hi → hi ≤ℤ pos n
+    → (lo ≤ℤ ((lo +ℤ hi) /ℤ pos 2)) × (((lo +ℤ hi) /ℤ pos 2) <ℤ hi)
+middle lo hi n a b c = omega integers
+
+-- the length of a slice, of a concatenation, and of a list after an item is stored
+pub lens : (xs ys : List ℤ) (k : ℕ) (v : ℤ) → k ≤ length xs
+    → (length (take k xs) ≡ k) × (length (xs ++ ys) ≡ length xs + length ys) × (length (set xs k v) ≡ length xs)
+lens xs ys k v h = omega lengths
+
+-- a stored item leaves the others alone
+pub stored : (xs : List ℤ) (i j : ℕ) (v d : ℤ) → i < length xs → j < length xs → (i ≡ j → ⊥)
+    → get_or (set xs i v) j d ≡ get_or xs j d
+stored xs i j v d h k ne = grind elements
+
+-- USING sortedness, as binary search does. (Proving that a loop sorts needs an invariant, by hand.)
+abbrev pub Sorted : List ℤ → Type 0
+Sorted xs = (i j : ℕ) → i ≤ j → j < length xs → get_or xs i (pos 0) ≤ℤ get_or xs j (pos 0)
+
+pub below_middle : (xs : List ℤ) (i j : ℕ) (x : ℤ) → Sorted xs → i ≤ j → j < length xs
+    → get_or xs j (pos 0) <ℤ x → get_or xs i (pos 0) <ℤ x
+below_middle xs i j x s h k l = grind integers
+
+-- Not here, since `integers` has no rule for floor_div (tried 2026-12-20): `middle` with Python's // for /ℤ.

@@ -1,0 +1,820 @@
+-- Written by make_samples.py: tests/corners.py, one rule of Python at a time, with CPython's answers.
+from RattleIntegers.Integer use negsuc, pos
+from pyport.Core use
+    int, bool, bytes, ints, bools, zero_division, index_error, value_error, ok, err, add, sub,
+    mul, floordiv, floormod, pow, shl, ashr, bitand, bitor, bitxor, concat, repeat, eq, ne, lt,
+    ge, len, truth, bytes_of_list, negate, invert, nott, int_item, bool_item, lit, var,
+    list_of, prim, bin, cmp, and_value, or_value, ite, index, slice, call, end, more, done,
+    link, absent, at, assign, set_index, when, while, for_range, for_each, return, break,
+    continue, stop, then, Fun, fun
+from pyport.Eval use run
+from std.Bool use false, true
+from std.List use List, [], ◌∷◌
+from std.Path use refl, ◌≡◌
+
+-- floor division
+abbrev pub c0-f : Fun
+c0-f = fun 0 (then (return (bin floordiv (var 0) (var 1))) stop)
+
+abbrev pub c0 : List Fun
+c0 = [ c0-f ]
+
+pub c0-run0 : run c0 10 40 0 [ (int (pos 7)), (int (pos 2)) ] ≡ ok (int (pos 3))
+c0-run0 = refl
+
+pub c0-run1 : run c0 10 40 0 [ (int (negsuc 6)), (int (pos 2)) ] ≡ ok (int (negsuc 3))
+c0-run1 = refl
+
+pub c0-run2 : run c0 10 40 0 [ (int (pos 7)), (int (negsuc 1)) ] ≡ ok (int (negsuc 3))
+c0-run2 = refl
+
+pub c0-run3 : run c0 10 40 0 [ (int (negsuc 6)), (int (negsuc 1)) ] ≡ ok (int (pos 3))
+c0-run3 = refl
+
+pub c0-run4 : run c0 10 40 0 [ (int (pos 6)), (int (negsuc 1)) ] ≡ ok (int (negsuc 2))
+c0-run4 = refl
+
+pub c0-run5 : run c0 10 40 0 [ (int (pos 0)), (int (negsuc 2)) ] ≡ ok (int (pos 0))
+c0-run5 = refl
+
+pub c0-run6 : run c0 10 40 0 [ (int (pos 1)), (int (pos 0)) ] ≡ err zero_division
+c0-run6 = refl
+
+pub c0-run7 : run c0 10 40 0 [ (int (negsuc 1267650600228229401496703205375)), (int (pos 3)) ] ≡ ok (int (negsuc 422550200076076467165567735125))
+c0-run7 = refl
+
+pub c0-run8 : run c0 10 40 0 [ (int (negsuc 0)), (int (pos 1267650600228229401496703205376)) ] ≡ ok (int (negsuc 0))
+c0-run8 = refl
+
+-- floor modulo
+abbrev pub c1-f : Fun
+c1-f = fun 0 (then (return (bin floormod (var 0) (var 1))) stop)
+
+abbrev pub c1 : List Fun
+c1 = [ c1-f ]
+
+pub c1-run0 : run c1 10 40 0 [ (int (pos 7)), (int (pos 3)) ] ≡ ok (int (pos 1))
+c1-run0 = refl
+
+pub c1-run1 : run c1 10 40 0 [ (int (negsuc 6)), (int (pos 3)) ] ≡ ok (int (pos 2))
+c1-run1 = refl
+
+pub c1-run2 : run c1 10 40 0 [ (int (pos 7)), (int (negsuc 2)) ] ≡ ok (int (negsuc 1))
+c1-run2 = refl
+
+pub c1-run3 : run c1 10 40 0 [ (int (negsuc 6)), (int (negsuc 2)) ] ≡ ok (int (negsuc 0))
+c1-run3 = refl
+
+pub c1-run4 : run c1 10 40 0 [ (int (pos 6)), (int (negsuc 2)) ] ≡ ok (int (pos 0))
+c1-run4 = refl
+
+pub c1-run5 : run c1 10 40 0 [ (int (pos 0)), (int (pos 0)) ] ≡ err zero_division
+c1-run5 = refl
+
+pub c1-run6 : run c1 10 40 0 [ (int (negsuc 1267650600228229401496703205375)), (int (pos 7)) ] ≡ ok (int (pos 5))
+c1-run6 = refl
+
+pub c1-run7 : run c1 10 40 0 [ (int (pos 1)), (int (negsuc 1267650600228229401496703205375)) ] ≡ ok (int (negsuc 1267650600228229401496703205374))
+c1-run7 = refl
+
+-- arithmetic shift
+abbrev pub c2-f : Fun
+c2-f = fun 0 (then (return (bin ashr (var 0) (var 1))) stop)
+
+abbrev pub c2 : List Fun
+c2 = [ c2-f ]
+
+pub c2-run0 : run c2 10 40 0 [ (int (negsuc 0)), (int (pos 1)) ] ≡ ok (int (negsuc 0))
+c2-run0 = refl
+
+pub c2-run1 : run c2 10 40 0 [ (int (negsuc 4)), (int (pos 1)) ] ≡ ok (int (negsuc 2))
+c2-run1 = refl
+
+pub c2-run2 : run c2 10 40 0 [ (int (negsuc 1208925819614629174706175)), (int (pos 70)) ] ≡ ok (int (negsuc 1023))
+c2-run2 = refl
+
+pub c2-run3 : run c2 10 40 0 [ (int (pos 1208925819614629174706176)), (int (pos 70)) ] ≡ ok (int (pos 1024))
+c2-run3 = refl
+
+pub c2-run4 : run c2 10 40 0 [ (int (pos 5)), (int (pos 0)) ] ≡ ok (int (pos 5))
+c2-run4 = refl
+
+pub c2-run5 : run c2 10 40 0 [ (int (negsuc 4)), (int (pos 200)) ] ≡ ok (int (negsuc 0))
+c2-run5 = refl
+
+pub c2-run6 : run c2 10 40 0 [ (int (pos 1)), (int (negsuc 0)) ] ≡ err value_error
+c2-run6 = refl
+
+-- left shift
+abbrev pub c3-f : Fun
+c3-f = fun 0 (then (return (bin shl (var 0) (var 1))) stop)
+
+abbrev pub c3 : List Fun
+c3 = [ c3-f ]
+
+pub c3-run0 : run c3 10 40 0 [ (int (negsuc 0)), (int (pos 70)) ] ≡ ok (int (negsuc 1180591620717411303423))
+c3-run0 = refl
+
+pub c3-run1 : run c3 10 40 0 [ (int (pos 3)), (int (pos 0)) ] ≡ ok (int (pos 3))
+c3-run1 = refl
+
+pub c3-run2 : run c3 10 40 0 [ (int (pos 1)), (int (pos 64)) ] ≡ ok (int (pos 18446744073709551616))
+c3-run2 = refl
+
+pub c3-run3 : run c3 10 40 0 [ (int (pos 0)), (int (negsuc 0)) ] ≡ err value_error
+c3-run3 = refl
+
+-- bits of negative numbers
+abbrev pub c4-f : Fun
+c4-f = fun 0 (then (return (bin add (bin add (bin mul (bin bitand (var 0) (var 1)) (bin pow (lit (int (pos 2))) (lit (int (pos 300))))) (bin mul (bin bitor (var 0) (var 1)) (bin pow (lit (int (pos 2))) (lit (int (pos 150)))))) (bin bitxor (var 0) (var 1)))) stop)
+
+abbrev pub c4 : List Fun
+c4 = [ c4-f ]
+
+pub c4-run0 : run c4 10 40 0 [ (int (pos 0)), (int (pos 0)) ] ≡ ok (int (pos 0))
+c4-run0 = refl
+
+pub c4-run1 : run c4 10 40 0 [ (int (pos 0)), (int (pos 5)) ] ≡ ok (int (pos 7136238463529799405291429847247475681913733125))
+c4-run1 = refl
+
+pub c4-run2 : run c4 10 40 0 [ (int (pos 0)), (int (negsuc 0)) ] ≡ ok (int (negsuc 1427247692705959881058285969449495136382746624))
+c4-run2 = refl
+
+pub c4-run3 : run c4 10 40 0 [ (int (pos 0)), (int (negsuc 5)) ] ≡ ok (int (negsuc 8563486156235759286349715816696970818296479749))
+c4-run3 = refl
+
+pub c4-run4 : run c4 10 40 0 [ (int (pos 0)), (int (pos 73786976294838206467)) ] ≡ ok (int (pos 105312291668557186702199770761788311962069953382684572958297423875))
+c4-run4 = refl
+
+pub c4-run5 : run c4 10 40 0 [ (int (pos 0)), (int (negsuc 2361183241434822606847)) ] ≡ ok (int (negsuc 3369993333393829974333376885877453834204643055178754801572773887999))
+c4-run5 = refl
+
+pub c4-run6 : run c4 10 40 0 [ (int (pos 1)), (int (pos 0)) ] ≡ ok (int (pos 1427247692705959881058285969449495136382746625))
+c4-run6 = refl
+
+pub c4-run7 : run c4 10 40 0 [ (int (pos 1)), (int (pos 5)) ] ≡ ok (int (pos 2037035976334486086268445688409378161051468400802174714165939854645811147010812388097130500))
+c4-run7 = refl
+
+pub c4-run8 : run c4 10 40 0 [ (int (pos 1)), (int (negsuc 0)) ] ≡ ok (int (pos 2037035976334486086268445688409378161051468392238688557930180568296095330313841569800650750))
+c4-run8 = refl
+
+pub c4-run9 : run c4 10 40 0 [ (int (pos 1)), (int (negsuc 5)) ] ≡ ok (int (negsuc 7136238463529799405291429847247475681913733124))
+c4-run9 = refl
+
+pub c4-run10 : run c4 10 40 0 [ (int (pos 1)), (int (pos 73786976294838206467)) ] ≡ ok (int (pos 2037035976334486086268445793721669829608655095865707012424452411424334682447909664480821250))
+c4-run10 = refl
+
+pub c4-run11 : run c4 10 40 0 [ (int (pos 1)), (int (negsuc 2361183241434822606847)) ] ≡ ok (int (negsuc 3369993333393829974331949638184747874323584769209305306436391141374))
+c4-run11 = refl
+
+pub c4-run12 : run c4 10 40 0 [ (int (negsuc 0)), (int (pos 0)) ] ≡ ok (int (negsuc 1427247692705959881058285969449495136382746624))
+c4-run12 = refl
+
+pub c4-run13 : run c4 10 40 0 [ (int (negsuc 0)), (int (pos 5)) ] ≡ ok (int (pos 10185179881672430431342228442046890805257341966902433560474742365713620529367188394534240250))
+c4-run13 = refl
+
+pub c4-run14 : run c4 10 40 0 [ (int (negsuc 0)), (int (negsuc 0)) ] ≡ ok (int (negsuc 2037035976334486086268445688409378161051468395093183943342100330412667269212831842566143999))
+c4-run14 = refl
+
+pub c4-run15 : run c4 10 40 0 [ (int (negsuc 0)), (int (negsuc 5)) ] ≡ ok (int (negsuc 12222215858006916517610674130456268966308810363422865196522802577184573768029515373483130874))
+c4-run15 = refl
+
+pub c4-run16 : run c4 10 40 0 [ (int (negsuc 0)), (int (pos 73786976294838206467)) ] ≡ ok (int (pos 150306725297525326591037866123521028010849020195360606208421027357631938666537401848681593752678735681373077500))
+c4-run16 = refl
+
+pub c4-run17 : run c4 10 40 0 [ (int (negsuc 0)), (int (negsuc 2361183241434822606847)) ] ≡ ok (int (negsuc 4809815209520810450717656262224562232065397860164239095208531909699391331127424052094713832300272557510962970624))
+c4-run17 = refl
+
+pub c4-run18 : run c4 10 40 0 [ (int (pos 12)), (int (pos 0)) ] ≡ ok (int (pos 17126972312471518572699431633393941636592959500))
+c4-run18 = refl
+
+pub c4-run19 : run c4 10 40 0 [ (int (pos 12)), (int (pos 5)) ] ≡ ok (int (pos 8148143905337944345073782753637512644205873593217965007722040251175242801896783597709295625))
+c4-run19 = refl
+
+pub c4-run20 : run c4 10 40 0 [ (int (pos 12)), (int (negsuc 0)) ] ≡ ok (int (pos 24444431716013833035221348260912537932617620722563987314927725511194289627710545337818021875))
+c4-run20 = refl
+
+pub c4-run21 : run c4 10 40 0 [ (int (pos 12)), (int (negsuc 5)) ] ≡ ok (int (pos 16296287810675888690147565507275025288411747146472994619677203832718478459207703376701685750))
+c4-run21 = refl
+
+pub c4-run22 : run c4 10 40 0 [ (int (pos 12)), (int (pos 73786976294838206467)) ] ≡ ok (int (pos 105312291668557186719326743074259830534769385016078514594890383375))
+c4-run22 = refl
+
+pub c4-run23 : run c4 10 40 0 [ (int (pos 12)), (int (negsuc 2361183241434822606847)) ] ≡ ok (int (negsuc 3369993333393829974316249913564982315631943623545360859936180928499))
+c4-run23 = refl
+
+pub c4-run24 : run c4 10 40 0 [ (int (negsuc 11)), (int (pos 0)) ] ≡ ok (int (negsuc 17126972312471518572699431633393941636592959499))
+c4-run24 = refl
+
+pub c4-run25 : run c4 10 40 0 [ (int (negsuc 11)), (int (pos 5)) ] ≡ ok (int (pos 8148143905337944345073782753637512644205873558964020382779003105776379535108900324523376625))
+c4-run25 = refl
+
+pub c4-run26 : run c4 10 40 0 [ (int (negsuc 11)), (int (negsuc 0)) ] ≡ ok (int (negsuc 24444431716013833035221348260912537932617620725418482700339645273310861566609535610583515124))
+c4-run26 = refl
+
+pub c4-run27 : run c4 10 40 0 [ (int (negsuc 11)), (int (negsuc 5)) ] ≡ ok (int (negsuc 32592575621351777380295131014550050576823494301509475395590166951786672735112377571699851249))
+c4-run27 = refl
+
+pub c4-run28 : run c4 10 40 0 [ (int (negsuc 11)), (int (pos 73786976294838206467)) ] ≡ ok (int (pos 150306725297525326584926758194517569752043683130132471725266622165216148372981301452152162097792764471760912375))
+c4-run28 = refl
+
+pub c4-run29 : run c4 10 40 0 [ (int (negsuc 11)), (int (negsuc 2361183241434822606847)) ] ≡ ok (int (negsuc 4809815209520810450717656262224562232065397860164239095208531909715091055747189610786354977964217004011173183499))
+c4-run29 = refl
+
+pub c4-run30 : run c4 10 40 0 [ (int (pos 1180591620717411303424)), (int (pos 0)) ] ≡ ok (int (pos 1684996666696914987166688442938726917102321527589377400786386944000))
+c4-run30 = refl
+
+pub c4-run31 : run c4 10 40 0 [ (int (pos 1180591620717411303424)), (int (pos 5)) ] ≡ ok (int (pos 1684996666696914987173824681402256716507612957436624876468300677125))
+c4-run31 = refl
+
+pub c4-run32 : run c4 10 40 0 [ (int (pos 1180591620717411303424)), (int (negsuc 0)) ] ≡ ok (int (pos 2404907604760405225358828131112281116032698930082119547604265954847554794024653086225769487195962036050907365375))
+c4-run32 = refl
+
+pub c4-run33 : run c4 10 40 0 [ (int (pos 1180591620717411303424)), (int (negsuc 5)) ] ≡ ok (int (pos 2404907604760405225358828131112281116032698930082119547604265954840418555561123286820478057348714560368993632250))
+c4-run33 = refl
+
+pub c4-run34 : run c4 10 40 0 [ (int (pos 1180591620717411303424)), (int (pos 73786976294838206467)) ] ≡ ok (int (pos 1790308958365472173868888213700515229064391480972061973744684367875))
+c4-run34 = refl
+
+pub c4-run35 : run c4 10 40 0 [ (int (pos 1180591620717411303424)), (int (negsuc 2361183241434822606847)) ] ≡ ok (int (negsuc 1684996666696914987166688442938726917102321527589377400786386943999))
+c4-run35 = refl
+
+pub c4-run36 : run c4 10 40 0 [ (int (negsuc 1180591620717411303423)), (int (pos 0)) ] ≡ ok (int (negsuc 1684996666696914987166688442938726917102321527589377400786386943999))
+c4-run36 = refl
+
+pub c4-run37 : run c4 10 40 0 [ (int (negsuc 1180591620717411303423)), (int (pos 5)) ] ≡ ok (int (negsuc 1684996666696914987159552204475197117697030097742129925104473210874))
+c4-run37 = refl
+
+pub c4-run38 : run c4 10 40 0 [ (int (negsuc 1180591620717411303423)), (int (negsuc 0)) ] ≡ ok (int (negsuc 2404907604760405225358828131112281116032698930082119547604265954850409289410065005987886059134861026323672858624))
+c4-run38 = refl
+
+pub c4-run39 : run c4 10 40 0 [ (int (negsuc 1180591620717411303423)), (int (negsuc 5)) ] ≡ ok (int (negsuc 2404907604760405225358828131112281116032698930082119547604265954857545527873594805393177488982108502005586591749))
+c4-run39 = refl
+
+pub c4-run40 : run c4 10 40 0 [ (int (negsuc 1180591620717411303423)), (int (pos 73786976294838206467)) ] ≡ ok (int (negsuc 1579684375028357800464488672176938605140251574206692827828089520124))
+c4-run40 = refl
+
+pub c4-run41 : run c4 10 40 0 [ (int (negsuc 1180591620717411303423)), (int (negsuc 2361183241434822606847)) ] ≡ ok (int (negsuc 4809815209520810450717656262224562232065397861849235761905446896864652526373445009315977073920200463160967167999))
+c4-run41 = refl
+
+pub c4-run42 : run c4 10 40 0 [ (int (negsuc 1180591620717411303424)), (int (pos 0)) ] ≡ ok (int (negsuc 1684996666696914987168115690631432876983379813558826895922769690624))
+c4-run42 = refl
+
+pub c4-run43 : run c4 10 40 0 [ (int (negsuc 1180591620717411303424)), (int (pos 5)) ] ≡ ok (int (pos 10185179881672430431342226757050224108342354800213990621747825263392092939989787608147296250))
+c4-run43 = refl
+
+pub c4-run44 : run c4 10 40 0 [ (int (negsuc 1180591620717411303424)), (int (negsuc 0)) ] ≡ ok (int (negsuc 2404907604760405225360865167088615602118967375770528925765317423244075225660701146437240440434624363029856255999))
+c4-run44 = refl
+
+pub c4-run45 : run c4 10 40 0 [ (int (negsuc 1180591620717411303424)), (int (negsuc 5)) ] ≡ ok (int (negsuc 2404907604760405225371050346970288032550309604212575816570574765212404906913881848684012346933441046560773242874))
+c4-run45 = refl
+
+pub c4-run46 : run c4 10 40 0 [ (int (negsuc 1180591620717411303424)), (int (pos 73786976294838206467)) ] ≡ ok (int (pos 150306725297525326591037866123521028010849018510363939511506040190943495727810484746360066163301334894986133500))
+c4-run46 = refl
+
+pub c4-run47 : run c4 10 40 0 [ (int (negsuc 1180591620717411303424)), (int (negsuc 2361183241434822606847)) ] ≡ ok (int (negsuc 4809815209520810450717656262224562232065397861849235761905446896866079774066150969197035359889649958297349914624))
+c4-run47 = refl
+
+-- inversion
+abbrev pub c5-f : Fun
+c5-f = fun 0 (then (return (prim invert (var 0))) stop)
+
+abbrev pub c5 : List Fun
+c5 = [ c5-f ]
+
+pub c5-run0 : run c5 10 40 0 [ (int (pos 0)) ] ≡ ok (int (negsuc 0))
+c5-run0 = refl
+
+pub c5-run1 : run c5 10 40 0 [ (int (negsuc 0)) ] ≡ ok (int (pos 0))
+c5-run1 = refl
+
+pub c5-run2 : run c5 10 40 0 [ (int (pos 5)) ] ≡ ok (int (negsuc 5))
+c5-run2 = refl
+
+pub c5-run3 : run c5 10 40 0 [ (int (negsuc 1237940039285380274899124223)) ] ≡ ok (int (pos 1237940039285380274899124223))
+c5-run3 = refl
+
+-- or gives an operand
+abbrev pub c6-f : Fun
+c6-f = fun 0 (then (return (or_value (var 0) (more (var 1) end))) stop)
+
+abbrev pub c6 : List Fun
+c6 = [ c6-f ]
+
+pub c6-run0 : run c6 10 40 0 [ (int (pos 0)), (int (pos 5)) ] ≡ ok (int (pos 5))
+c6-run0 = refl
+
+pub c6-run1 : run c6 10 40 0 [ (int (pos 3)), (int (pos 5)) ] ≡ ok (int (pos 3))
+c6-run1 = refl
+
+pub c6-run2 : run c6 10 40 0 [ (int (pos 0)), (int (pos 0)) ] ≡ ok (int (pos 0))
+c6-run2 = refl
+
+pub c6-run3 : run c6 10 40 0 [ (int (negsuc 0)), (int (pos 2)) ] ≡ ok (int (negsuc 0))
+c6-run3 = refl
+
+-- and gives an operand
+abbrev pub c7-f : Fun
+c7-f = fun 0 (then (return (and_value (var 0) (more (var 1) end))) stop)
+
+abbrev pub c7 : List Fun
+c7 = [ c7-f ]
+
+pub c7-run0 : run c7 10 40 0 [ (int (pos 0)), (int (pos 5)) ] ≡ ok (int (pos 0))
+c7-run0 = refl
+
+pub c7-run1 : run c7 10 40 0 [ (int (pos 3)), (int (pos 5)) ] ≡ ok (int (pos 5))
+c7-run1 = refl
+
+pub c7-run2 : run c7 10 40 0 [ (int (pos 3)), (int (pos 0)) ] ≡ ok (int (pos 0))
+c7-run2 = refl
+
+-- or of sequences
+abbrev pub c8-f : Fun
+c8-f = fun 0 (then (return (or_value (var 0) (more (var 1) end))) stop)
+
+abbrev pub c8 : List Fun
+c8 = [ c8-f ]
+
+pub c8-run0 : run c8 10 40 0 [ (bytes []), (bytes [ 120 ]) ] ≡ ok (bytes [ 120 ])
+c8-run0 = refl
+
+pub c8-run1 : run c8 10 40 0 [ (bytes [ 121 ]), (bytes [ 120 ]) ] ≡ ok (bytes [ 121 ])
+c8-run1 = refl
+
+pub c8-run2 : run c8 10 40 0 [ (bytes []), (bytes []) ] ≡ ok (bytes [])
+c8-run2 = refl
+
+-- or stops early
+abbrev pub c9-f : Fun
+c9-f = fun 0 (then (return (or_value (var 0) (more (bin floordiv (lit (int (pos 1))) (var 1)) end))) stop)
+
+abbrev pub c9 : List Fun
+c9 = [ c9-f ]
+
+pub c9-run0 : run c9 10 40 0 [ (int (pos 1)), (int (pos 0)) ] ≡ ok (int (pos 1))
+c9-run0 = refl
+
+pub c9-run1 : run c9 10 40 0 [ (int (pos 0)), (int (pos 0)) ] ≡ err zero_division
+c9-run1 = refl
+
+pub c9-run2 : run c9 10 40 0 [ (int (pos 0)), (int (pos 1)) ] ≡ ok (int (pos 1))
+c9-run2 = refl
+
+-- a chain stops early
+abbrev pub c10-f : Fun
+c10-f = fun 0 (then (return (cmp (var 0) (link lt (var 1) (link lt (index (var 2) (lit (int (pos 0)))) done)))) stop)
+
+abbrev pub c10 : List Fun
+c10 = [ c10-f ]
+
+pub c10-run0 : run c10 10 40 0 [ (int (pos 2)), (int (pos 1)), (ints []) ] ≡ ok (bool false)
+c10-run0 = refl
+
+pub c10-run1 : run c10 10 40 0 [ (int (pos 1)), (int (pos 2)), (ints []) ] ≡ err index_error
+c10-run1 = refl
+
+pub c10-run2 : run c10 10 40 0 [ (int (pos 1)), (int (pos 2)), (ints [ pos 3 ]) ] ≡ ok (bool true)
+c10-run2 = refl
+
+pub c10-run3 : run c10 10 40 0 [ (int (pos 1)), (int (pos 2)), (ints [ pos 2 ]) ] ≡ ok (bool false)
+c10-run3 = refl
+
+-- a chain is not nested
+abbrev pub c11-f : Fun
+c11-f = fun 0 (then (return (cmp (var 0) (link lt (var 1) (link lt (var 2) done)))) stop)
+
+abbrev pub c11 : List Fun
+c11 = [ c11-f ]
+
+pub c11-run0 : run c11 10 40 0 [ (int (pos 3)), (int (pos 2)), (int (pos 5)) ] ≡ ok (bool false)
+c11-run0 = refl
+
+pub c11-run1 : run c11 10 40 0 [ (int (negsuc 2)), (int (negsuc 1)), (int (negsuc 0)) ] ≡ ok (bool true)
+c11-run1 = refl
+
+pub c11-run2 : run c11 10 40 0 [ (int (pos 1)), (int (pos 2)), (int (pos 3)) ] ≡ ok (bool true)
+c11-run2 = refl
+
+-- a chain of mixed operators
+abbrev pub c12-f : Fun
+c12-f = fun 0 (then (return (cmp (var 0) (link eq (var 1) (link ne (var 2) (link ge (var 0) done))))) stop)
+
+abbrev pub c12 : List Fun
+c12 = [ c12-f ]
+
+pub c12-run0 : run c12 10 40 0 [ (int (pos 1)), (int (pos 1)), (int (pos 2)) ] ≡ ok (bool true)
+c12-run0 = refl
+
+pub c12-run1 : run c12 10 40 0 [ (int (pos 1)), (int (pos 1)), (int (pos 1)) ] ≡ ok (bool false)
+c12-run1 = refl
+
+pub c12-run2 : run c12 10 40 0 [ (int (pos 2)), (int (pos 2)), (int (pos 1)) ] ≡ ok (bool false)
+c12-run2 = refl
+
+pub c12-run3 : run c12 10 40 0 [ (int (pos 1)), (int (pos 2)), (int (pos 3)) ] ≡ ok (bool false)
+c12-run3 = refl
+
+-- negative index
+abbrev pub c13-f : Fun
+c13-f = fun 0 (then (return (index (var 0) (var 1))) stop)
+
+abbrev pub c13 : List Fun
+c13 = [ c13-f ]
+
+pub c13-run0 : run c13 10 40 0 [ (ints [ pos 1, pos 2, pos 3 ]), (int (negsuc 3)) ] ≡ err index_error
+c13-run0 = refl
+
+pub c13-run1 : run c13 10 40 0 [ (ints [ pos 1, pos 2, pos 3 ]), (int (negsuc 2)) ] ≡ ok (int (pos 1))
+c13-run1 = refl
+
+pub c13-run2 : run c13 10 40 0 [ (ints [ pos 1, pos 2, pos 3 ]), (int (negsuc 0)) ] ≡ ok (int (pos 3))
+c13-run2 = refl
+
+pub c13-run3 : run c13 10 40 0 [ (ints [ pos 1, pos 2, pos 3 ]), (int (pos 0)) ] ≡ ok (int (pos 1))
+c13-run3 = refl
+
+pub c13-run4 : run c13 10 40 0 [ (ints [ pos 1, pos 2, pos 3 ]), (int (pos 2)) ] ≡ ok (int (pos 3))
+c13-run4 = refl
+
+pub c13-run5 : run c13 10 40 0 [ (ints [ pos 1, pos 2, pos 3 ]), (int (pos 3)) ] ≡ err index_error
+c13-run5 = refl
+
+pub c13-run6 : run c13 10 40 0 [ (ints []), (int (pos 0)) ] ≡ err index_error
+c13-run6 = refl
+
+pub c13-run7 : run c13 10 40 0 [ (ints []), (int (negsuc 0)) ] ≡ err index_error
+c13-run7 = refl
+
+-- slices clamp
+abbrev pub c14-f : Fun
+c14-f = fun 0 (then (return (bin concat (bin concat (bin concat (bin concat (slice (var 0) (at (var 1)) (at (var 2))) (lit (bytes [ 124 ]))) (slice (var 0) (at (var 1)) absent)) (lit (bytes [ 124 ]))) (slice (var 0) absent (at (var 2))))) stop)
+
+abbrev pub c14 : List Fun
+c14 = [ c14-f ]
+
+pub c14-run0 : run c14 10 40 0 [ (bytes [ 97, 98, 99, 100, 101, 102 ]), (int (negsuc 98)), (int (negsuc 98)) ] ≡ ok (bytes [ 124, 97, 98, 99, 100, 101, 102, 124 ])
+c14-run0 = refl
+
+pub c14-run1 : run c14 10 40 0 [ (bytes [ 97, 98, 99, 100, 101, 102 ]), (int (negsuc 98)), (int (negsuc 2)) ] ≡ ok (bytes [ 97, 98, 99, 124, 97, 98, 99, 100, 101, 102, 124, 97, 98, 99 ])
+c14-run1 = refl
+
+pub c14-run2 : run c14 10 40 0 [ (bytes [ 97, 98, 99, 100, 101, 102 ]), (int (negsuc 98)), (int (pos 0)) ] ≡ ok (bytes [ 124, 97, 98, 99, 100, 101, 102, 124 ])
+c14-run2 = refl
+
+pub c14-run3 : run c14 10 40 0 [ (bytes [ 97, 98, 99, 100, 101, 102 ]), (int (negsuc 98)), (int (pos 4)) ] ≡ ok (bytes [ 97, 98, 99, 100, 124, 97, 98, 99, 100, 101, 102, 124, 97, 98, 99, 100 ])
+c14-run3 = refl
+
+pub c14-run4 : run c14 10 40 0 [ (bytes [ 97, 98, 99, 100, 101, 102 ]), (int (negsuc 98)), (int (pos 99)) ] ≡ ok (bytes [ 97, 98, 99, 100, 101, 102, 124, 97, 98, 99, 100, 101, 102, 124, 97, 98, 99, 100, 101, 102 ])
+c14-run4 = refl
+
+pub c14-run5 : run c14 10 40 0 [ (bytes [ 97, 98, 99, 100, 101, 102 ]), (int (negsuc 5)), (int (negsuc 98)) ] ≡ ok (bytes [ 124, 97, 98, 99, 100, 101, 102, 124 ])
+c14-run5 = refl
+
+pub c14-run6 : run c14 10 40 0 [ (bytes [ 97, 98, 99, 100, 101, 102 ]), (int (negsuc 5)), (int (negsuc 2)) ] ≡ ok (bytes [ 97, 98, 99, 124, 97, 98, 99, 100, 101, 102, 124, 97, 98, 99 ])
+c14-run6 = refl
+
+pub c14-run7 : run c14 10 40 0 [ (bytes [ 97, 98, 99, 100, 101, 102 ]), (int (negsuc 5)), (int (pos 0)) ] ≡ ok (bytes [ 124, 97, 98, 99, 100, 101, 102, 124 ])
+c14-run7 = refl
+
+pub c14-run8 : run c14 10 40 0 [ (bytes [ 97, 98, 99, 100, 101, 102 ]), (int (negsuc 5)), (int (pos 4)) ] ≡ ok (bytes [ 97, 98, 99, 100, 124, 97, 98, 99, 100, 101, 102, 124, 97, 98, 99, 100 ])
+c14-run8 = refl
+
+pub c14-run9 : run c14 10 40 0 [ (bytes [ 97, 98, 99, 100, 101, 102 ]), (int (negsuc 5)), (int (pos 99)) ] ≡ ok (bytes [ 97, 98, 99, 100, 101, 102, 124, 97, 98, 99, 100, 101, 102, 124, 97, 98, 99, 100, 101, 102 ])
+c14-run9 = refl
+
+pub c14-run10 : run c14 10 40 0 [ (bytes [ 97, 98, 99, 100, 101, 102 ]), (int (negsuc 1)), (int (negsuc 98)) ] ≡ ok (bytes [ 124, 101, 102, 124 ])
+c14-run10 = refl
+
+pub c14-run11 : run c14 10 40 0 [ (bytes [ 97, 98, 99, 100, 101, 102 ]), (int (negsuc 1)), (int (negsuc 2)) ] ≡ ok (bytes [ 124, 101, 102, 124, 97, 98, 99 ])
+c14-run11 = refl
+
+pub c14-run12 : run c14 10 40 0 [ (bytes [ 97, 98, 99, 100, 101, 102 ]), (int (negsuc 1)), (int (pos 0)) ] ≡ ok (bytes [ 124, 101, 102, 124 ])
+c14-run12 = refl
+
+pub c14-run13 : run c14 10 40 0 [ (bytes [ 97, 98, 99, 100, 101, 102 ]), (int (negsuc 1)), (int (pos 4)) ] ≡ ok (bytes [ 124, 101, 102, 124, 97, 98, 99, 100 ])
+c14-run13 = refl
+
+pub c14-run14 : run c14 10 40 0 [ (bytes [ 97, 98, 99, 100, 101, 102 ]), (int (negsuc 1)), (int (pos 99)) ] ≡ ok (bytes [ 101, 102, 124, 101, 102, 124, 97, 98, 99, 100, 101, 102 ])
+c14-run14 = refl
+
+pub c14-run15 : run c14 10 40 0 [ (bytes [ 97, 98, 99, 100, 101, 102 ]), (int (pos 0)), (int (negsuc 98)) ] ≡ ok (bytes [ 124, 97, 98, 99, 100, 101, 102, 124 ])
+c14-run15 = refl
+
+pub c14-run16 : run c14 10 40 0 [ (bytes [ 97, 98, 99, 100, 101, 102 ]), (int (pos 0)), (int (negsuc 2)) ] ≡ ok (bytes [ 97, 98, 99, 124, 97, 98, 99, 100, 101, 102, 124, 97, 98, 99 ])
+c14-run16 = refl
+
+pub c14-run17 : run c14 10 40 0 [ (bytes [ 97, 98, 99, 100, 101, 102 ]), (int (pos 0)), (int (pos 0)) ] ≡ ok (bytes [ 124, 97, 98, 99, 100, 101, 102, 124 ])
+c14-run17 = refl
+
+pub c14-run18 : run c14 10 40 0 [ (bytes [ 97, 98, 99, 100, 101, 102 ]), (int (pos 0)), (int (pos 4)) ] ≡ ok (bytes [ 97, 98, 99, 100, 124, 97, 98, 99, 100, 101, 102, 124, 97, 98, 99, 100 ])
+c14-run18 = refl
+
+pub c14-run19 : run c14 10 40 0 [ (bytes [ 97, 98, 99, 100, 101, 102 ]), (int (pos 0)), (int (pos 99)) ] ≡ ok (bytes [ 97, 98, 99, 100, 101, 102, 124, 97, 98, 99, 100, 101, 102, 124, 97, 98, 99, 100, 101, 102 ])
+c14-run19 = refl
+
+pub c14-run20 : run c14 10 40 0 [ (bytes [ 97, 98, 99, 100, 101, 102 ]), (int (pos 3)), (int (negsuc 98)) ] ≡ ok (bytes [ 124, 100, 101, 102, 124 ])
+c14-run20 = refl
+
+pub c14-run21 : run c14 10 40 0 [ (bytes [ 97, 98, 99, 100, 101, 102 ]), (int (pos 3)), (int (negsuc 2)) ] ≡ ok (bytes [ 124, 100, 101, 102, 124, 97, 98, 99 ])
+c14-run21 = refl
+
+pub c14-run22 : run c14 10 40 0 [ (bytes [ 97, 98, 99, 100, 101, 102 ]), (int (pos 3)), (int (pos 0)) ] ≡ ok (bytes [ 124, 100, 101, 102, 124 ])
+c14-run22 = refl
+
+pub c14-run23 : run c14 10 40 0 [ (bytes [ 97, 98, 99, 100, 101, 102 ]), (int (pos 3)), (int (pos 4)) ] ≡ ok (bytes [ 100, 124, 100, 101, 102, 124, 97, 98, 99, 100 ])
+c14-run23 = refl
+
+pub c14-run24 : run c14 10 40 0 [ (bytes [ 97, 98, 99, 100, 101, 102 ]), (int (pos 3)), (int (pos 99)) ] ≡ ok (bytes [ 100, 101, 102, 124, 100, 101, 102, 124, 97, 98, 99, 100, 101, 102 ])
+c14-run24 = refl
+
+pub c14-run25 : run c14 10 40 0 [ (bytes [ 97, 98, 99, 100, 101, 102 ]), (int (pos 6)), (int (negsuc 98)) ] ≡ ok (bytes [ 124, 124 ])
+c14-run25 = refl
+
+pub c14-run26 : run c14 10 40 0 [ (bytes [ 97, 98, 99, 100, 101, 102 ]), (int (pos 6)), (int (negsuc 2)) ] ≡ ok (bytes [ 124, 124, 97, 98, 99 ])
+c14-run26 = refl
+
+pub c14-run27 : run c14 10 40 0 [ (bytes [ 97, 98, 99, 100, 101, 102 ]), (int (pos 6)), (int (pos 0)) ] ≡ ok (bytes [ 124, 124 ])
+c14-run27 = refl
+
+pub c14-run28 : run c14 10 40 0 [ (bytes [ 97, 98, 99, 100, 101, 102 ]), (int (pos 6)), (int (pos 4)) ] ≡ ok (bytes [ 124, 124, 97, 98, 99, 100 ])
+c14-run28 = refl
+
+pub c14-run29 : run c14 10 40 0 [ (bytes [ 97, 98, 99, 100, 101, 102 ]), (int (pos 6)), (int (pos 99)) ] ≡ ok (bytes [ 124, 124, 97, 98, 99, 100, 101, 102 ])
+c14-run29 = refl
+
+pub c14-run30 : run c14 10 40 0 [ (bytes [ 97, 98, 99, 100, 101, 102 ]), (int (pos 99)), (int (negsuc 98)) ] ≡ ok (bytes [ 124, 124 ])
+c14-run30 = refl
+
+pub c14-run31 : run c14 10 40 0 [ (bytes [ 97, 98, 99, 100, 101, 102 ]), (int (pos 99)), (int (negsuc 2)) ] ≡ ok (bytes [ 124, 124, 97, 98, 99 ])
+c14-run31 = refl
+
+pub c14-run32 : run c14 10 40 0 [ (bytes [ 97, 98, 99, 100, 101, 102 ]), (int (pos 99)), (int (pos 0)) ] ≡ ok (bytes [ 124, 124 ])
+c14-run32 = refl
+
+pub c14-run33 : run c14 10 40 0 [ (bytes [ 97, 98, 99, 100, 101, 102 ]), (int (pos 99)), (int (pos 4)) ] ≡ ok (bytes [ 124, 124, 97, 98, 99, 100 ])
+c14-run33 = refl
+
+pub c14-run34 : run c14 10 40 0 [ (bytes [ 97, 98, 99, 100, 101, 102 ]), (int (pos 99)), (int (pos 99)) ] ≡ ok (bytes [ 124, 124, 97, 98, 99, 100, 101, 102 ])
+c14-run34 = refl
+
+-- repeat by a negative count
+abbrev pub c15-f : Fun
+c15-f = fun 0 (then (return (bin repeat (var 0) (var 1))) stop)
+
+abbrev pub c15 : List Fun
+c15 = [ c15-f ]
+
+pub c15-run0 : run c15 10 40 0 [ (bytes [ 97, 98 ]), (int (negsuc 0)) ] ≡ ok (bytes [])
+c15-run0 = refl
+
+pub c15-run1 : run c15 10 40 0 [ (bytes [ 97, 98 ]), (int (pos 0)) ] ≡ ok (bytes [])
+c15-run1 = refl
+
+pub c15-run2 : run c15 10 40 0 [ (bytes [ 97, 98 ]), (int (pos 3)) ] ≡ ok (bytes [ 97, 98, 97, 98, 97, 98 ])
+c15-run2 = refl
+
+-- value before index
+abbrev pub c16-f : Fun
+c16-f = fun 1 (then (assign 3 (slice (var 0) absent absent)) (then (set_index 3 (bin floordiv (var 1) (var 2)) (index (var 0) (lit (int (pos 9))))) (then (return (index (var 3) (lit (int (pos 0))))) stop)))
+
+abbrev pub c16 : List Fun
+c16 = [ c16-f ]
+
+pub c16-run0 : run c16 10 40 0 [ (ints [ pos 1 ]), (int (pos 0)), (int (pos 0)) ] ≡ err index_error
+c16-run0 = refl
+
+pub c16-run1 : run c16 10 40 0 [ (ints [ pos 1 ]), (int (pos 0)), (int (pos 1)) ] ≡ err index_error
+c16-run1 = refl
+
+pub c16-run2 : run c16 10 40 0 [ (ints [ pos 0, pos 1, pos 2, pos 3, pos 4, pos 5, pos 6, pos 7, pos 8, pos 9 ]), (int (pos 3)), (int (pos 0)) ] ≡ err zero_division
+c16-run2 = refl
+
+pub c16-run3 : run c16 10 40 0 [ (ints [ pos 0, pos 1, pos 2, pos 3, pos 4, pos 5, pos 6, pos 7, pos 8, pos 9 ]), (int (pos 0)), (int (pos 3)) ] ≡ ok (int (pos 9))
+c16-run3 = refl
+
+pub c16-run4 : run c16 10 40 0 [ (ints [ pos 0, pos 1, pos 2, pos 3, pos 4, pos 5, pos 6, pos 7, pos 8, pos 9 ]), (int (pos 30)), (int (pos 3)) ] ≡ err index_error
+c16-run4 = refl
+
+-- stored item, then the place
+abbrev pub c17-f : Fun
+c17-f = fun 1 (then (assign 3 (slice (var 0) absent absent)) (then (set_index 3 (var 1) (bin floordiv (lit (int (pos 1))) (var 2))) (then (return (index (var 3) (var 1))) stop)))
+
+abbrev pub c17 : List Fun
+c17 = [ c17-f ]
+
+pub c17-run0 : run c17 10 40 0 [ (ints [ pos 1 ]), (int (pos 5)), (int (pos 0)) ] ≡ err zero_division
+c17-run0 = refl
+
+pub c17-run1 : run c17 10 40 0 [ (ints [ pos 1 ]), (int (pos 5)), (int (pos 1)) ] ≡ err index_error
+c17-run1 = refl
+
+pub c17-run2 : run c17 10 40 0 [ (ints [ pos 1 ]), (int (pos 0)), (int (pos 1)) ] ≡ ok (int (pos 1))
+c17-run2 = refl
+
+pub c17-run3 : run c17 10 40 0 [ (ints [ pos 1 ]), (int (negsuc 0)), (int (pos 1)) ] ≡ ok (int (pos 1))
+c17-run3 = refl
+
+-- the loop variable may be assigned
+abbrev pub c18-f : Fun
+c18-f = fun 2 (then (assign 1 (lit (int (pos 0)))) (then (for_range 2 (lit (int (pos 0))) (var 0) (lit (int (pos 1))) (then (assign 1 (bin add (bin mul (var 1) (lit (int (pos 10)))) (var 2))) (then (assign 2 (bin add (var 2) (lit (int (pos 5))))) (then (assign 1 (bin add (var 1) (var 2))) stop)))) (then (return (var 1)) stop)))
+
+abbrev pub c18 : List Fun
+c18 = [ c18-f ]
+
+pub c18-run0 : run c18 10 40 0 [ (int (pos 0)) ] ≡ ok (int (pos 0))
+c18-run0 = refl
+
+pub c18-run1 : run c18 10 40 0 [ (int (pos 1)) ] ≡ ok (int (pos 5))
+c18-run1 = refl
+
+pub c18-run2 : run c18 10 40 0 [ (int (pos 4)) ] ≡ ok (int (pos 5801))
+c18-run2 = refl
+
+pub c18-run3 : run c18 10 40 0 [ (int (negsuc 2)) ] ≡ ok (int (pos 0))
+c18-run3 = refl
+
+-- range bounds are taken once
+abbrev pub c19-f : Fun
+c19-f = fun 2 (then (assign 1 (lit (int (pos 0)))) (then (for_range 2 (lit (int (pos 0))) (var 0) (lit (int (pos 1))) (then (assign 0 (lit (int (pos 0)))) (then (assign 1 (bin add (var 1) (bin add (var 2) (lit (int (pos 1)))))) stop))) (then (return (bin add (var 1) (var 0))) stop)))
+
+abbrev pub c19 : List Fun
+c19 = [ c19-f ]
+
+pub c19-run0 : run c19 10 40 0 [ (int (pos 0)) ] ≡ ok (int (pos 0))
+c19-run0 = refl
+
+pub c19-run1 : run c19 10 40 0 [ (int (pos 5)) ] ≡ ok (int (pos 15))
+c19-run1 = refl
+
+-- a range that goes down
+abbrev pub c20-f : Fun
+c20-f = fun 2 (then (assign 3 (lit (int (pos 1)))) (then (for_range 4 (var 0) (var 1) (var 2) (then (assign 3 (bin add (bin mul (var 3) (lit (int (pos 7)))) (var 4))) stop)) (then (return (var 3)) stop)))
+
+abbrev pub c20 : List Fun
+c20 = [ c20-f ]
+
+pub c20-run0 : run c20 10 40 0 [ (int (pos 5)), (int (pos 0)), (int (negsuc 0)) ] ≡ ok (int (pos 30346))
+c20-run0 = refl
+
+pub c20-run1 : run c20 10 40 0 [ (int (pos 5)), (int (pos 0)), (int (negsuc 1)) ] ≡ ok (int (pos 610))
+c20-run1 = refl
+
+pub c20-run2 : run c20 10 40 0 [ (int (pos 0)), (int (pos 5)), (int (negsuc 0)) ] ≡ ok (int (pos 1))
+c20-run2 = refl
+
+pub c20-run3 : run c20 10 40 0 [ (int (pos 0)), (int (pos 5)), (int (pos 2)) ] ≡ ok (int (pos 361))
+c20-run3 = refl
+
+pub c20-run4 : run c20 10 40 0 [ (int (pos 0)), (int (pos 5)), (int (pos 0)) ] ≡ err value_error
+c20-run4 = refl
+
+pub c20-run5 : run c20 10 40 0 [ (int (negsuc 2)), (int (pos 4)), (int (pos 3)) ] ≡ ok (int (pos 199))
+c20-run5 = refl
+
+-- a loop over a list that is replaced
+abbrev pub c21-f : Fun
+c21-f = fun 3 (then (assign 1 (slice (var 0) absent absent)) (then (assign 2 (lit (int (pos 0)))) (then (for_each 3 (var 1) (then (assign 1 (list_of int_item (more (lit (int (pos 9))) end))) (then (assign 2 (bin add (bin mul (var 2) (lit (int (pos 3)))) (var 3))) stop))) (then (return (bin add (var 2) (prim len (var 1)))) stop))))
+
+abbrev pub c21 : List Fun
+c21 = [ c21-f ]
+
+pub c21-run0 : run c21 10 40 0 [ (ints []) ] ≡ ok (int (pos 0))
+c21-run0 = refl
+
+pub c21-run1 : run c21 10 40 0 [ (ints [ pos 1, pos 2, pos 3 ]) ] ≡ ok (int (pos 19))
+c21-run1 = refl
+
+-- break and continue
+abbrev pub c22-f : Fun
+c22-f = fun 2 (then (assign 1 (lit (int (pos 0)))) (then (for_each 2 (var 0) (then (when (cmp (var 2) (link eq (lit (int (pos 1))) done)) (then continue stop) stop) (then (when (cmp (var 2) (link eq (lit (int (pos 2))) done)) (then break stop) stop) (then (while (lit (bool true)) (then (assign 1 (bin add (var 1) (var 2))) (then (when (prim truth (bin floormod (var 1) (lit (int (pos 2))))) (then break stop) stop) (then (assign 1 (bin add (var 1) (lit (int (pos 1))))) (then continue stop))))) stop)))) (then (return (var 1)) stop)))
+
+abbrev pub c22 : List Fun
+c22 = [ c22-f ]
+
+pub c22-run0 : run c22 10 40 0 [ (bytes []) ] ≡ ok (int (pos 0))
+c22-run0 = refl
+
+pub c22-run1 : run c22 10 40 0 [ (bytes [ 1, 3, 4, 2, 5 ]) ] ≡ ok (int (pos 7))
+c22-run1 = refl
+
+pub c22-run2 : run c22 10 40 0 [ (bytes [ 4, 4 ]) ] ≡ ok (int (pos 13))
+c22-run2 = refl
+
+-- bytes of a bad list
+abbrev pub c23-f : Fun
+c23-f = fun 0 (then (return (prim bytes_of_list (list_of int_item (more (var 0) (more (lit (int (pos 7))) end))))) stop)
+
+abbrev pub c23 : List Fun
+c23 = [ c23-f ]
+
+pub c23-run0 : run c23 10 40 0 [ (int (pos 0)) ] ≡ ok (bytes [ 0, 7 ])
+c23-run0 = refl
+
+pub c23-run1 : run c23 10 40 0 [ (int (pos 255)) ] ≡ ok (bytes [ 255, 7 ])
+c23-run1 = refl
+
+pub c23-run2 : run c23 10 40 0 [ (int (pos 256)) ] ≡ err value_error
+c23-run2 = refl
+
+pub c23-run3 : run c23 10 40 0 [ (int (negsuc 0)) ] ≡ err value_error
+c23-run3 = refl
+
+-- which error comes first
+abbrev pub c24-f : Fun
+c24-f = fun 0 (then (return (bin add (index (var 1) (lit (int (pos 3)))) (bin floordiv (lit (int (pos 1))) (var 0)))) stop)
+
+abbrev pub c24 : List Fun
+c24 = [ c24-f ]
+
+pub c24-run0 : run c24 10 40 0 [ (int (pos 0)), (ints []) ] ≡ err index_error
+c24-run0 = refl
+
+pub c24-run1 : run c24 10 40 0 [ (int (pos 0)), (ints [ pos 1, pos 1, pos 1, pos 1 ]) ] ≡ err zero_division
+c24-run1 = refl
+
+pub c24-run2 : run c24 10 40 0 [ (int (pos 1)), (ints []) ] ≡ err index_error
+c24-run2 = refl
+
+pub c24-run3 : run c24 10 40 0 [ (int (pos 2)), (ints [ pos 5, pos 5, pos 5, pos 5 ]) ] ≡ ok (int (pos 5))
+c24-run3 = refl
+
+-- truth of every type
+abbrev pub c25-f : Fun
+c25-f = fun 0 (then (return (list_of bool_item (more (prim truth (var 0)) (more (prim truth (var 1)) (more (prim nott (prim truth (var 2))) (more (prim nott (var 3)) (more (prim truth (var 3)) (more (prim nott (prim nott (prim truth (var 0)))) end)))))))) stop)
+
+abbrev pub c25 : List Fun
+c25 = [ c25-f ]
+
+pub c25-run0 : run c25 10 40 0 [ (int (pos 0)), (bytes []), (ints []), (bool false) ] ≡ ok (bools [ false, false, true, true, false, false ])
+c25-run0 = refl
+
+pub c25-run1 : run c25 10 40 0 [ (int (negsuc 0)), (bytes [ 0 ]), (ints [ pos 0 ]), (bool true) ] ≡ ok (bools [ true, true, false, false, true, true ])
+c25-run1 = refl
+
+-- power and unary minus
+abbrev pub c26-f : Fun
+c26-f = fun 0 (then (return (bin sub (bin add (bin sub (bin add (prim negate (bin pow (var 0) (lit (int (pos 2))))) (bin pow (prim negate (var 0)) (lit (int (pos 3))))) (prim negate (bin pow (lit (int (pos 3))) (lit (int (pos 2)))))) (bin pow (lit (int (negsuc 2))) (lit (int (pos 2))))) (prim negate (lit (int (pos 5)))))) stop)
+
+abbrev pub c26 : List Fun
+c26 = [ c26-f ]
+
+pub c26-run0 : run c26 10 40 0 [ (int (pos 3)) ] ≡ ok (int (negsuc 12))
+c26-run0 = refl
+
+pub c26-run1 : run c26 10 40 0 [ (int (negsuc 3)) ] ≡ ok (int (pos 71))
+c26-run1 = refl
+
+pub c26-run2 : run c26 10 40 0 [ (int (pos 0)) ] ≡ ok (int (pos 23))
+c26-run2 = refl
+
+-- recursion
+abbrev pub c27-f : Fun
+c27-f = fun 0 (then (return (ite (cmp (var 0) (link lt (lit (int (pos 2))) done)) (lit (int (pos 1))) (bin add (call 0 (more (bin sub (var 0) (lit (int (pos 1)))) end)) (call 0 (more (bin sub (var 0) (lit (int (pos 2)))) end))))) stop)
+
+abbrev pub c27 : List Fun
+c27 = [ c27-f ]
+
+pub c27-run0 : run c27 10 40 0 [ (int (pos 0)) ] ≡ ok (int (pos 1))
+c27-run0 = refl
+
+pub c27-run1 : run c27 10 40 0 [ (int (pos 1)) ] ≡ ok (int (pos 1))
+c27-run1 = refl
+
+pub c27-run2 : run c27 10 40 0 [ (int (pos 9)) ] ≡ ok (int (pos 55))
+c27-run2 = refl
+
+-- a conditional takes one branch
+abbrev pub c28-f : Fun
+c28-f = fun 0 (then (return (ite (cmp (var 0) (link eq (lit (int (pos 0))) done)) (lit (int (pos 0))) (bin floordiv (lit (int (pos 10))) (var 0)))) stop)
+
+abbrev pub c28 : List Fun
+c28 = [ c28-f ]
+
+pub c28-run0 : run c28 10 40 0 [ (int (pos 0)) ] ≡ ok (int (pos 0))
+c28-run0 = refl
+
+pub c28-run1 : run c28 10 40 0 [ (int (pos 3)) ] ≡ ok (int (pos 3))
+c28-run1 = refl
+
+pub c28-run2 : run c28 10 40 0 [ (int (negsuc 2)) ] ≡ ok (int (negsuc 3))
+c28-run2 = refl
+
+-- a counter at an index
+abbrev pub c29-f : Fun
+c29-f = fun 2 (then (assign 1 (bin repeat (list_of int_item (more (lit (int (pos 0))) end)) (lit (int (pos 4))))) (then (for_each 2 (var 0) (then (set_index 1 (bin sub (var 2) (lit (int (pos 4)))) (bin add (index (var 1) (bin sub (var 2) (lit (int (pos 4))))) (var 2))) stop)) (then (return (var 1)) stop)))
+
+abbrev pub c29 : List Fun
+c29 = [ c29-f ]
+
+pub c29-run0 : run c29 10 40 0 [ (bytes [ 0, 1, 2 ]) ] ≡ ok (ints [ pos 0, pos 1, pos 2, pos 0 ])
+c29-run0 = refl
+
+pub c29-run1 : run c29 10 40 0 [ (bytes [ 7 ]) ] ≡ ok (ints [ pos 0, pos 0, pos 0, pos 7 ])
+c29-run1 = refl
+
+pub c29-run2 : run c29 10 40 0 [ (bytes [ 8 ]) ] ≡ err index_error
+c29-run2 = refl
+
+pub c29-run3 : run c29 10 40 0 [ (bytes []) ] ≡ ok (ints [ pos 0, pos 0, pos 0, pos 0 ])
+c29-run3 = refl

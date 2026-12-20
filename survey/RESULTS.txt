@@ -1,0 +1,142 @@
+Python 3.15.3, 694 modules (without test suites), 0 unreadable
+functions and methods           16266   of them methods 12606; 609 more inside functions are counted with those
+accepted whole by the front end     2   0.0%
+fully annotated (but for self)    711   4.4%
+with any annotation               770   4.7%
+with an obligation in the body   4006  24.6%   index 3013, division 1409, shift 37
+blocked by missing types alone    102   0.6%
+   of these, 67 call no other function; forward accepts 63 of them under some typing with int, bool, bytes and list[int], 4 under none, 0 not tried (many parameters)
+
+Reasons for rejection, as the front end is: 2 functions have none
+reason                                                          blocks  alone   best order: accepted after this step
+no type annotations                                              15555    100     1.    102   0.6%
+self or cls: objects                                             12492      0     2.    284   1.7%
+attribute reads                                                   9979      0     3.    664   4.1%
+None                                                              8538      0     6.   1532   9.4%
+calls to a method of a value whose type is not known              7865      0     4.    912   5.6%
+str                                                               7409      0     5.   1248   7.7%
+calls for their effect                                            6411      0     7.   1936  11.9%
+module-level names or functions read as values                    4990      3    13.   5370  33.0%
+calls to a method of self, cls or super(), which a subclass may replace    4767      0     8.   2675  16.4%
+tuples                                                            4005      0    11.   4283  26.3%
+default, keyword-only or positional-only parameters               3679      0    10.   3805  23.4%
+builtins outside the subset                                       3665      0    12.   4820  29.6%
+attribute writes                                                  3198      0     9.   3254  20.0%
+keyword or * arguments in calls                                   2979      0    17.   7714  47.4%
+raise of other errors, or with a computed message                 2426      0    15.   6538  40.2%
+try                                                               2124      0    18.   8302  51.0%
+calls to a name that the module does not bind (star import, submodule)    1496      0    16.   7165  44.0%
+in, not in                                                        1469      0    22.  10342  63.6%
+calls to a name bound more than once, as by a C version           1252      0    20.   9255  56.9%
+making objects of Python classes                                  1243      0    21.   9789  60.2%
+decorators                                                        1239      0    14.   5915  36.4%
+calls to a local value or parameter (callback, nested function)    1034      0    27.  12295  75.6%
+calls to C functions                                               902      1    24.  11183  68.8%
+*args or **kwargs parameters                                       901      0    19.   8780  54.0%
+dict and set displays                                              756      0    25.  11551  71.0%
+annotated with a type outside the subset                           694      2    23.  10793  66.4%
+comprehensions                                                     689      0    26.  11926  73.3%
+is, other than with None                                           635      0    28.  12689  78.0%
+best order: no type annotations 102; self or cls: objects 284; attribute reads 664; calls to a method of a value whose type is not known 912; str 1248; None 1532; calls for their effect 1936; calls to a method of self, cls or super(), which a subclass may replace 2675; attribute writes 3254; default, keyword-only or positional-only parameters 3805; tuples 4283; builtins outside the subset 4820; module-level names or functions read as values 5370; decorators 5915; raise of other errors, or with a computed message 6538; calls to a name that the module does not bind (star import, submodule) 7165
+
+Reasons for rejection, if every function had types (the type layer's case): 104 functions have none
+reason                                                          blocks  alone   best order: accepted after this step
+self or cls: objects                                             12492    182     1.    286   1.8%
+attribute reads                                                   9979     20     2.    674   4.1%
+None                                                              8538     23     5.   1584   9.7%
+calls to a method of a value whose type is not known              7865     31     3.    926   5.7%
+str                                                               7409     28     4.   1280   7.9%
+calls for their effect                                            6411      3     6.   2001  12.3%
+module-level names or functions read as values                    4990     32    13.   6220  38.2%
+calls to a method of self, cls or super(), which a subclass may replace    4767      0     7.   2772  17.0%
+tuples                                                            4005     11    11.   5025  30.9%
+default, keyword-only or positional-only parameters               3679      9     9.   3961  24.4%
+builtins outside the subset                                       3665      6    12.   5615  34.5%
+attribute writes                                                  3198      3     8.   3391  20.8%
+keyword or * arguments in calls                                   2979      6    16.   8075  49.6%
+raise of other errors, or with a computed message                 2426      1    14.   6866  42.2%
+try                                                               2124      0    17.   8677  53.3%
+calls to a name that the module does not bind (star import, submodule)    1496      5    15.   7497  46.1%
+in, not in                                                        1469      1    21.  10793  66.4%
+calls to a name bound more than once, as by a C version           1252      6    19.   9659  59.4%
+making objects of Python classes                                  1243      1    20.  10214  62.8%
+decorators                                                        1239      6    10.   4510  27.7%
+calls to a local value or parameter (callback, nested function)    1034      0    25.  12295  75.6%
+calls to C functions                                               902      7    22.  11183  68.8%
+*args or **kwargs parameters                                       901      1    18.   9160  56.3%
+dict and set displays                                              756      0    23.  11551  71.0%
+comprehensions                                                     689      3    24.  11926  73.3%
+is, other than with None                                           635      3    26.  12689  78.0%
+import inside a function                                           603      0    27.  13075  80.4%
+with                                                               565      0    28.  13462  82.8%
+best order: self or cls: objects 286; attribute reads 674; calls to a method of a value whose type is not known 926; str 1280; None 1584; calls for their effect 2001; calls to a method of self, cls or super(), which a subclass may replace 2772; attribute writes 3391; default, keyword-only or positional-only parameters 3961; decorators 4510; tuples 5025; builtins outside the subset 5615; module-level names or functions read as values 6220; raise of other errors, or with a computed message 6866; calls to a name that the module does not bind (star import, submodule) 7497; keyword or * arguments in calls 8075
+
+Whole call subtrees
+functions that call some other Python function, resolved   2750  16.9%
+inside the subset, types and all                              2   0.0%   of them 0 call another function
+inside, if every function had types                          68   0.4%   of them 0 call another function
+  and every builtin had a hand-written type                  74   0.5%   of them 0 call another function
+  and every C function too                                   80   0.5%   of them 0 call another function
+every call below is resolved, whatever the syntax          4139  25.4%
+  and none of them makes an object of a Python class       3827  23.5%
+
+Calls whose target is not clear, by group: subtrees that reach it, functions that call it
+    8574   7873  a method of a value whose type is not known
+    4775   4775  a method of self, cls or super(), which a subclass may replace
+    1824   1299  a name bound more than once, as by a C version
+    1801   1546  a name that the module does not bind (star import, submodule)
+    1634   1039  a local value or parameter (callback, nested function)
+     533    269  a value held by a module-level name
+     245     96  the result of an expression
+
+Builtins outside the subset: subtrees that reach it, functions that call it
+    1982   1028  isinstance
+    1111    434  TypeError
+     949    367  type
+     713    410  getattr
+     651    330  hasattr
+     578    377  str
+     571    322  ValueError
+     447    447  super
+     388     82  next
+     341     71  iter
+     313    254  print
+     293    165  tuple
+     257    147  repr
+     249    170  set
+
+C functions: subtrees that reach it, functions that call it
+      83     47  sys.audit
+      65     44  _io.BytesIO
+      65     30  sys._getframe
+      54     41  time.time
+      49     43  sys.exit
+      44     36  time.monotonic
+      41     30  _weakref.ref
+      41     20  _io.text_encoding
+      34     12  _io.open_code
+      33     29  _io.StringIO
+
+Python classes that are instantiated: subtrees that reach it, functions that call it
+     114     25  _pydecimal:Decimal
+      61      6  traceback:TracebackException
+      59      3  email.errors:UndecodableBytesDefect
+      57     32  email.errors:HeaderParseError
+      57      1  email.errors:NonPrintableDefect
+      56     29  email._header_value_parser:ValueTerminal
+
+Python callees that are themselves outside the subset: subtrees above them that they block
+     232  re:_compile
+     118  re:compile
+     101  inspect:isfunction
+      95  inspect:isclass
+      92  _pydecimal:_convert_other
+      90  inspect:ismethod
+      68  inspect:ismodule
+      66  email.utils:_has_surrogates
+      64  re:sub
+      58  _colorize:can_colorize
+      56  email._header_value_parser:_validate_xtext
+      54  linecache:_bless_my_loader
+functions whose only obstacle is ONE callee: 18; curses.ascii:_ctoi 13, base64:b64encode 1, enum:_iter_bits_lsb 1, pickletools:_genops 1, _pyrepl.completing_reader:stripcolor 1, urllib.parse:_unquote_impl 1
+size of a subtree (resolved part): median 1, 90% under 2, largest 56

@@ -1,0 +1,85 @@
+-- The core AST (pyport/core.py). Variables and functions are numbers: their places in a frame and a module.
+from Prim.Native.Nat use ℕ
+from RattleIntegers.Integer use ℤ
+from std.Bool use Bool
+from std.List use List
+
+-- no list holds lists, so a value needs no nested recursion
+pub data Val : Type 0 where
+  unset : Val
+  int : ℤ → Val
+  bool : Bool → Val
+  bytes : List ℕ → Val
+  ints : List ℤ → Val
+  bools : List Bool → Val
+  texts : List (List ℕ) → Val
+
+pub data Err : Type 0 where
+  zero_division index_error value_error : Err
+
+-- what an expression gives: `stuck` is a type error, which check.py rules out
+pub data Res (A : Type 0) : Type 0 where
+  ok : A → Res A
+  err : Err → Res A
+  no_fuel : Res A
+  stuck : Res A
+
+pub data Op : Type 0 where
+  add sub mul floordiv floormod pow shl ashr bitand bitor bitxor concat repeat : Op
+
+pub data Rel : Type 0 where
+  eq ne lt le gt ge : Rel
+
+pub data Prim1 : Type 0 where
+  len truth int_of_bool bytes_of_list list_of_bytes abs_of negate invert nott : Prim1
+
+pub data Item : Type 0 where
+  int_item bool_item bytes_item : Item
+
+mutual
+  pub data Expr : Type 0 where
+    lit : Val → Expr
+    var : ℕ → Expr
+    list_of : Item → Exprs → Expr
+    prim : Prim1 → Expr → Expr
+    min_of max_of : Expr → Expr → Expr
+    bin : Op → Expr → Expr → Expr
+    cmp : Expr → Links → Expr
+    and_value or_value : Expr → Exprs → Expr
+    ite : Expr → Expr → Expr → Expr
+    index : Expr → Expr → Expr
+    slice : Expr → Bound → Bound → Expr
+    call : ℕ → Exprs → Expr
+
+  pub data Exprs : Type 0 where
+    end : Exprs
+    more : Expr → Exprs → Exprs
+
+  pub data Links : Type 0 where
+    done : Links
+    link : Rel → Expr → Links → Links
+
+  pub data Bound : Type 0 where
+    absent : Bound
+    at : Expr → Bound
+
+mutual
+  pub data Stmt : Type 0 where
+    assign : ℕ → Expr → Stmt
+    set_index : ℕ → Expr → Expr → Stmt
+    append : ℕ → Expr → Stmt
+    when : Expr → Block → Block → Stmt
+    while : Expr → Block → Stmt
+    for_range : ℕ → Expr → Expr → Expr → Block → Stmt
+    for_each : ℕ → Expr → Block → Stmt
+    return : Expr → Stmt
+    raise : Err → Stmt
+    break continue pass : Stmt
+
+  pub data Block : Type 0 where
+    stop : Block
+    then : Stmt → Block → Block
+
+-- a function: how many places its frame has beyond the arguments, and its body
+pub data Fun : Type 0 where
+  fun : ℕ → Block → Fun

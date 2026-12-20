@@ -1,0 +1,47 @@
+-- Per-function theorems for ALL inputs: the evaluator on a function's core AST gives its twin, a plain AnTT
+-- function. A Rattle contract `ensures { result ≡ twin .. }` then speaks of the same twin.
+from RattleIntegers.Integer use neg_ℤ, pos, floor_div, ℤ, ◌+ℤ◌
+from Prim.Native.Nat use ℕ
+from pyport.Core use Val, add, assign, bin, bytes, int, ints, ok, stop, then, unset, var
+from pyport.Eval use block, each, for_loop, int_and, int_xor, next, run
+from pyport.Samples use lists, sums, zigzag
+from std.List use List, [], ◌∷◌
+from std.Path use refl, ◌≡◌
+
+-- ── no loop: unzigzag(z) = (z >> 1) ^ -(z & 1)
+abbrev pub unzigzag : ℤ → ℤ
+unzigzag z = int_xor (floor_div z 2) (neg_ℤ (int_and z (pos 1)))
+
+pub unzigzag-twin : (z : ℤ) → run zigzag 1 0 1 [ int z ] ≡ ok (int (unzigzag z))
+unzigzag-twin z = refl
+
+-- ── `or` gives an operand: a or b or b"\x00none"
+abbrev pub first_nonempty : List ℕ → List ℕ → List ℕ
+first_nonempty (x ∷ a) b = x ∷ a
+first_nonempty [] (y ∷ b) = y ∷ b
+first_nonempty [] [] = [ 0, 110, 111, 110, 101 ]
+
+pub first_nonempty-twin : (a b : List ℕ)
+    → run lists 1 0 4 [ bytes a, bytes b ] ≡ ok (bytes (first_nonempty a b))
+first_nonempty-twin (x ∷ a) b = refl
+first_nonempty-twin [] (y ∷ b) = refl
+first_nonempty-twin [] [] = refl
+
+-- ── a loop: total(xs), by induction on the list with the frame as the invariant
+abbrev pub sum : ℤ → List ℤ → ℤ
+sum s [] = s
+sum s (x ∷ xs) = sum (s +ℤ x) xs
+
+abbrev pub last : Val → List ℤ → Val
+last v [] = v
+last v (x ∷ xs) = last (int x) xs
+
+pub total-loop : (todo all : List ℤ) (s : ℤ) (x : Val)
+    → for_loop (each int todo) 2 (block (run sums 0 0) 0 (then (assign 1 (bin add (var 1) (var 2))) stop))
+        [ ints all, int s, x ]
+      ≡ ok (next [ ints all, int (sum s todo), last x todo ])
+total-loop [] all s x = refl
+total-loop (y ∷ todo) all s x = total-loop todo all (s +ℤ y) (int y)
+
+pub total-twin : (xs : List ℤ) → run sums 1 0 0 [ ints xs ] ≡ ok (int (sum (pos 0) xs))
+total-twin xs = rw (total-loop xs xs (pos 0) unset) refl

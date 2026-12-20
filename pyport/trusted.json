@@ -1,0 +1,15 @@
+{
+  "note": "Builtins whose types are taken on trust. Tested against CPython by tests/run.py (samples, corners, random programs). The type layer adds to this list.",
+  "types": {
+    "abs": "(x: int) -> int where result == max(x, -x)",
+    "bool": "(x: int | bool | bytes | list) -> bool where result == truth(x)",
+    "bytes": "(xs: list[int]) -> bytes where len(result) == len(xs); raises ValueError unless all(0 <= x < 256 for x in xs)",
+    "int": "(b: bool) -> int where 0 <= result <= 1",
+    "len": "(s: bytes | list) -> int where result >= 0",
+    "list": "(b: bytes) -> list[int] where len(result) == len(b) and all(0 <= x < 256 for x in result)",
+    "list.append": "(self: list[T], x: T) -> None where len(self) grows by 1",
+    "max": "(a: int, b: int) -> int where result >= a and result >= b",
+    "min": "(a: int, b: int) -> int where result <= a and result <= b",
+    "range": "(start: int, stop: int, step: int) -> ints; raises ValueError if step == 0"
+  }
+}

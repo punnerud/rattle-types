@@ -1,0 +1,247 @@
+"""A lock file that plain Python can check: which functions are as they were, and which must be proved again.
+
+    python3 -m pyport.lock write LOCK FILE..     parse the files and write their hashes
+    python3 -m pyport.lock check LOCK            exit 0 if nothing has to be proved again, else 1 and why
+
+The checked code is parsed, never imported or run. A match says that the CODE is the code that the lock file
+was written for. It says nothing about whether a proof was made: DESIGN.md section 7.
+"""
+import ast
+import builtins
+import io
+import json
+import sys
+import tokenize
+import warnings
+from . import core as C
+from .front import forward
+from .index import VERSIONS, digest, index
+
+DEFS = (ast.FunctionDef, ast.AsyncFunctionDef)
+NOT_PROVED = "not proved"
+WHY = {"below": "a function that it reaches changed; its own key stands", "gone": "in the lock, not in the source"}
+pack = lambda x: json.dumps(x, separators=(",", ":"), sort_keys=True, ensure_ascii=True).encode()
+
+
+class File:
+    """One source file: its tokens without comments and layout, and its functions."""
+
+    def __init__(self, source):
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            self.tree = ast.parse(source)
+        skip = {tokenize.COMMENT, tokenize.NL, tokenize.ENCODING, tokenize.ENDMARKER}
+        blank = {tokenize.NEWLINE, tokenize.INDENT, tokenize.DEDENT}      # they count, but not how they are written
+        self.tokens = [(t.start, tokenize.tok_name[t.type], "" if t.type in blank else t.string)
+                       for t in tokenize.tokenize(io.BytesIO(source).readline) if t.type not in skip]
+        self.lines = source.splitlines()
+        self.units, inside, self.bound, self.star = {}, [], {}, False
+        self.walk(self.tree.body, "", inside)
+        for n in ast.walk(self.tree):
+            if isinstance(n, ast.Global):                                 # a function may rebind a module's name
+                for name in n.names:
+                    self.bound[name] = self.bound.get(name, 0) + 1
+        # all that stands outside functions: imports, constants, class heads
+        self.context = digest("context", pack([t[1:] for t in self.tokens if not any(a <= t[0] < b for a, b in inside)]))
+
+    def pos(self, line, col):
+        return line, len(self.lines[line - 1][:col].decode())
+
+    def span(self, n):
+        first = min([n] + n.decorator_list, key=lambda x: x.lineno)
+        start = self.pos(first.lineno, first.col_offset)
+        if n.decorator_list:
+            start = (start[0], 0)                                         # the @ stands before the expression
+        return start, self.pos(n.end_lineno, n.end_col_offset)
+
+    def walk(self, body, prefix, inside):
+        for n in body:
+            for name in names_bound(n) if not prefix else ():
+                self.bound[name] = self.bound.get(name, 0) + 1
+            self.star |= isinstance(n, ast.ImportFrom) and n.names[0].name == "*"
+            if isinstance(n, DEFS):
+                name = prefix + n.name
+                while name in self.units:                                 # defined again: each is a function
+                    name += "'"
+                self.units[name] = n
+                inside.append(self.span(n))
+            elif isinstance(n, ast.ClassDef):
+                self.walk(n.body, prefix + n.name + ".", inside)
+            else:
+                for f in ("body", "orelse", "finalbody"):
+                    self.walk(getattr(n, f, []), prefix, inside)
+                for h in getattr(n, "handlers", []):
+                    self.walk(h.body, prefix, inside)
+
+    def text(self, a, b):
+        return [t[1:] for t in self.tokens if a <= t[0] < b]
+
+
+def names_bound(n):
+    """The names that a module-level statement binds, not looking into its blocks."""
+    if isinstance(n, (*DEFS, ast.ClassDef)):
+        return [n.name]
+    if isinstance(n, (ast.Import, ast.ImportFrom)):
+        return [(a.asname or a.name).split(".")[0] for a in n.names]
+    if hasattr(n, "body") and not isinstance(n, (ast.For, ast.AsyncFor, ast.With, ast.AsyncWith)):
+        return [h.name for h in getattr(n, "handlers", []) if h.name]
+    heads = [n] if not hasattr(n, "body") else [getattr(n, "target", None)] + [i.optional_vars for i in getattr(n, "items", [])]
+    return [x.id for h in heads if h for x in ast.walk(h) if isinstance(x, ast.Name) and isinstance(x.ctx, ast.Store)]
+
+
+def stub(n):
+    return f"def {n.name}({ast.unparse(n.args)}) -> {ast.unparse(n.returns)}: raise ValueError\n"
+
+
+def translate(file, name, n, called):
+    """(interface, body) hashes of the core AST, or None if the function is outside the subset. The functions
+    that it calls stand there as stubs, so only their signatures count."""
+    used = called | {x.id for x in ast.walk(n) if isinstance(x, ast.Name) and x.id in C.RESERVED}
+    if name != n.name or file.star or file.bound.get(name) != 1 or \
+            any(file.bound.get(x, 0) != (x in called) for x in used - {name}):
+        return None                            # a name may not mean what the subset says it means
+    try:
+        stubs = "".join(stub(file.units[g]) for g in sorted(called - {n.name}) if file.units[g].returns)
+        e = index(forward(stubs + ast.unparse(n))[0])[n.name]
+    except C.Reject:
+        return None
+    return e.interface, e.body
+
+
+def functions(source):
+    """name -> {kind, interface, body, calls, assumes, result, subtree} of one file."""
+    file, out = File(source), {}
+    for name, n in file.units.items():
+        called, assumes = set(), set()
+        for x in ast.walk(n):
+            if isinstance(x, ast.Name) and x.id in file.units:            # called, or passed on to be called
+                called.add(x.id)
+            if isinstance(x, ast.Call):
+                f = x.func
+                if isinstance(f, ast.Name) and f.id in file.units and file.bound.get(f.id) == 1 and not file.star:
+                    pass
+                elif isinstance(f, ast.Name) and f.id in dir(builtins) and f.id not in file.bound:
+                    assumes.add(f"builtin {f.id}")
+                else:
+                    assumes.add(f"call {ast.unparse(f)[:80]}")
+        core = translate(file, name, n, called)
+        if core:
+            kind, (interface, body) = "core", core
+            assumes = {"trusted " + a for a in assumes}                   # the types in trusted.json
+        else:
+            kind, (a, b) = "source", file.span(n)
+            mid = file.pos(n.body[0].lineno, n.body[0].col_offset)
+            interface = digest("source interface", pack([name, file.text(a, mid)]))
+            body = digest("source body", pack([file.context, file.text(mid, b)]))
+            assumes.add("outside the subset: checked as source text only")
+        out[name] = {"kind": kind, "interface": interface, "body": body, "calls": sorted(called),
+                     "assumes": sorted(assumes), "result": NOT_PROVED}
+    for group in components({k: e["calls"] for k, e in out.items()}):     # callees come before their callers
+        below = sorted({(g, out[g]["subtree"]) for k in group for g in out[k]["calls"] if g not in group})
+        own = [(k, out[k]["kind"], out[k]["interface"], out[k]["body"], out[k]["assumes"]) for k in sorted(group)]
+        whole = digest("group", pack([own, below]))
+        for k in group:
+            out[k]["subtree"] = digest("subtree", pack([k, whole]))
+    return out
+
+
+def components(graph):
+    """Tarjan's strongly connected components, without recursion; each after those that it calls."""
+    num, low, stack, on, out = {}, {}, [], set(), []
+    for root in graph:
+        work = [(root, iter(graph[root]))] if root not in num else []
+        while work:
+            v, rest = work[-1]
+            if v not in num:
+                num[v] = low[v] = len(num)
+                stack.append(v)
+                on.add(v)
+            for w in rest:
+                if w not in num:
+                    work.append((w, iter(graph[w])))
+                    break
+                if w in on:
+                    low[v] = min(low[v], num[w])
+            else:
+                work.pop()
+                if work:
+                    low[work[-1][0]] = min(low[work[-1][0]], low[v])
+                if low[v] == num[v]:
+                    group = set()
+                    while v not in group:
+                        group.add(stack.pop())
+                    on -= group
+                    out.append(group)
+    return out
+
+
+def versions():
+    return {"python": ".".join(map(str, sys.version_info[:3])), **VERSIONS}
+
+
+def make(sources):
+    """The lock of {file name: bytes}."""
+    files = {name: functions(src) for name, src in sorted(sources.items())}
+    return {"format": 1, "versions": versions(), "files": files, "root": root(files)}
+
+
+def root(files):
+    return digest("root", pack([[f, n, e["subtree"]] for f, es in sorted(files.items()) for n, e in sorted(es.items())]))
+
+
+def compare(lock, now):
+    """(file, function, state, why). State: unchanged, below (only a subtree result changes), prove, gone."""
+    tools = sorted(k for k, v in now["versions"].items() if lock["versions"].get(k) != v)
+    if not tools and lock["root"] == now["root"] and lock["files"].keys() == now["files"].keys():
+        return [(f, n, "unchanged", "") for f, es in now["files"].items() for n in es]        # one comparison
+    rows = []
+    for f, es in now["files"].items():
+        old = lock["files"].get(f, {})
+        for n, e in es.items():
+            was = old.get(n)
+            if was is None:
+                rows.append((f, n, "prove", "new"))
+                continue
+            why = [f"new version of {', '.join(tools)}"] if tools else []
+            why += [f"{part} changed" for part in ("kind", "interface", "body", "assumes") if was[part] != e[part]]
+            why += [f"interface of {g} changed" for g in e["calls"]
+                    if g != n and g in old and old[g]["interface"] != es[g]["interface"]]
+            state = "prove" if why else "below" if was["subtree"] != e["subtree"] else "unchanged"
+            rows.append((f, n, state, "; ".join(why)))
+        rows += [(f, n, "gone", "") for n in old if n not in es]
+    return rows + [(f, n, "gone", "") for f in lock["files"].keys() - now["files"].keys() for n in lock["files"][f]]
+
+
+def read(names):
+    out = {}
+    for name in names:
+        try:
+            with open(name, "rb") as f:
+                out[name] = f.read()
+        except FileNotFoundError:
+            pass
+    return out
+
+
+def main(args):
+    if len(args) < 2 or args[0] not in ("write", "check"):
+        sys.exit(__doc__)
+    if args[0] == "write":
+        lock = make(read(args[2:]))
+        with open(args[1], "w", encoding="utf-8") as f:
+            json.dump(lock, f, indent=1, sort_keys=True)
+            f.write("\n")
+        print(sum(map(len, lock["files"].values())), "functions locked, all of them", NOT_PROVED)
+        return 0
+    with open(args[1], encoding="utf-8") as f:
+        lock = json.load(f)
+    rows = compare(lock, make(read(lock["files"])))
+    for f, n, state, why in rows:
+        if state != "unchanged":
+            print(f"{state:9} {f}:{n}  {why or WHY[state]}".rstrip())
+    print(", ".join(f"{sum(r[2] == s for r in rows)} {s}" for s in ("unchanged", "below", "prove", "gone")))
+    return int(any(r[2] != "unchanged" for r in rows))
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

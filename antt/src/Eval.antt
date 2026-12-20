@@ -1,0 +1,374 @@
+-- The evaluator of pyport/evaluate.py in AnTT. Expressions and blocks are structural. A loop is a fold over
+-- its own fuel and gets its body as a function; calls are structural in a depth.
+from Prim.Native.Nat use suc, zero, ℕ, bit_and, bit_or, bit_xor, ◌-◌ as ◌-ₙ◌, ◌^◌ as ◌^ₙ◌, ◌%◌ as ◌%ₙ◌
+from RattleIntegers.Integer use
+    eqb_ℤ, floor_div, leb_ℤ, ltb_ℤ, magnitude, negsuc, neg_ℤ, pos, positive_part, ℤ, ◌*ℤ◌, ◌+ℤ◌, ◌-ℤ◌
+from native.Bool use eqb as eqbₙ
+from native.List use drop, get_elem?, length, set, take
+from pyport.Core use
+    Val, unset, int, bool, bytes, ints, bools, texts, zero_division, index_error, value_error,
+    Res, ok, err, no_fuel, stuck, Op, add, sub, mul, floordiv, floormod, pow, shl, ashr, bitand,
+    bitor, bitxor, concat, repeat, Rel, eq, ne, lt, le, gt, ge, Prim1, len, truth, int_of_bool,
+    bytes_of_list, list_of_bytes, abs_of, negate, invert, nott, Item, int_item, bool_item,
+    bytes_item, Expr, lit, var, list_of, prim, min_of, max_of, bin, cmp, and_value, or_value,
+    ite, index, slice, call, Exprs, end, more, Links, done, link, Bound, absent, at, Stmt,
+    assign, set_index, append, when, while, for_range, for_each, return, raise, break, continue,
+    pass, Block, stop, then, Fun, fun
+from std.Bool use Bool, cond, false, true, not, ◌&&◌
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Option use Option, none, some
+
+abbrev pub bind : {A B : Type 0} → Res A → (A → Res B) → Res B
+bind (ok a) f = f a
+bind (err k) f = err k
+bind no_fuel f = no_fuel
+bind stuck f = stuck
+
+-- ── integers: RattleIntegers.Integer's ℤ, the one that Rattle's contracts speak of.
+-- Python's // rounds down. Its ◌/ℤ◌ and Rattle's `/` round towards zero, and its floor_div takes a positive
+-- divisor only, so a negative one is moved to the dividend: a // b is (-a) // (-b).
+abbrev pub quotient : ℤ → ℤ → ℤ
+quotient a (pos n) = floor_div a n
+quotient a (negsuc n) = floor_div (neg_ℤ a) (suc n)
+
+abbrev pub remainder : ℤ → ℤ → ℤ
+remainder a b = a -ℤ quotient a b *ℤ b
+
+-- ~a, which swaps every bit of an endless two's complement: `negsuc n` is ~n
+abbrev pub flip : ℤ → ℤ
+flip (pos n) = negsuc n
+flip (negsuc n) = pos n
+
+abbrev pub int_and : ℤ → ℤ → ℤ
+int_and (pos a) (pos b) = pos (bit_and a b)
+int_and (pos a) (negsuc b) = pos (a -ₙ bit_and a b)
+int_and (negsuc a) (pos b) = pos (b -ₙ bit_and b a)
+int_and (negsuc a) (negsuc b) = negsuc (bit_or a b)
+
+abbrev pub int_or : ℤ → ℤ → ℤ
+int_or a b = flip (int_and (flip a) (flip b))
+
+abbrev pub int_xor : ℤ → ℤ → ℤ
+int_xor (pos a) (pos b) = pos (bit_xor a b)
+int_xor (pos a) (negsuc b) = negsuc (bit_xor a b)
+int_xor (negsuc a) (pos b) = negsuc (bit_xor a b)
+int_xor (negsuc a) (negsuc b) = pos (bit_xor a b)
+
+abbrev pub power : ℤ → ℕ → ℤ
+power (pos a) n = pos (a ^ₙ n)
+power (negsuc a) n = cond (eqbₙ (n %ₙ 2) 0) (pos (suc a ^ₙ n)) (neg_ℤ (pos (suc a ^ₙ n)))
+
+abbrev pub is_neg : ℤ → Bool
+is_neg (pos n) = false
+is_neg (negsuc n) = true
+
+abbrev pub arith : Op → ℤ → ℤ → Res Val
+arith add a b = ok (int (a +ℤ b))
+arith sub a b = ok (int (a -ℤ b))
+arith mul a b = ok (int (a *ℤ b))
+arith floordiv a b = cond (eqb_ℤ b (pos 0)) (err zero_division) (ok (int (quotient a b)))
+arith floormod a b = cond (eqb_ℤ b (pos 0)) (err zero_division) (ok (int (remainder a b)))
+arith pow a b = cond (is_neg b) stuck (ok (int (power a (magnitude b))))
+arith shl a b = cond (is_neg b) (err value_error) (ok (int (a *ℤ pos (2 ^ₙ magnitude b))))
+arith ashr a b = cond (is_neg b) (err value_error) (ok (int (floor_div a (2 ^ₙ magnitude b))))
+arith bitand a b = ok (int (int_and a b))
+arith bitor a b = ok (int (int_or a b))
+arith bitxor a b = ok (int (int_xor a b))
+arith concat a b = stuck
+arith repeat a b = stuck
+
+-- ── sequences
+mod _ {A : Type 0} where
+  abbrev pub times : ℕ → List A → List A
+  times zero s = []
+  times (suc n) s = s ++ times n s
+
+  abbrev pub all_eq : (A → A → Bool) → List A → List A → Bool
+  all_eq f [] [] = true
+  all_eq f [] (y ∷ t) = false
+  all_eq f (x ∷ s) [] = false
+  all_eq f (x ∷ s) (y ∷ t) = f x y && all_eq f s t
+
+abbrev pub not_empty : {A : Type 0} → List A → Bool
+not_empty [] = false
+not_empty (x ∷ s) = true
+
+abbrev pub bool_eq : Bool → Bool → Bool
+bool_eq a b = cond a b (not b)
+
+-- where index i of n items points: from the end if it is negative
+abbrev pub wrap : ℤ → ℕ → Option ℕ
+wrap i n =
+    let j : ℤ = cond (is_neg i) (i +ℤ pos n) i in
+    cond (is_neg j) none (cond (ltb_ℤ j (pos n)) (some (magnitude j)) none)
+
+abbrev pub clamp : ℤ → ℕ → ℕ
+clamp i n =
+    let j : ℤ = cond (is_neg i) (i +ℤ pos n) i in
+    cond (is_neg j) 0 (cond (ltb_ℤ (pos n) j) n (magnitude j))
+
+abbrev pub size : Val → Res ℕ
+size (bytes s) = ok (length s)
+size (ints s) = ok (length s)
+size (bools s) = ok (length s)
+size (texts s) = ok (length s)
+size _ = stuck
+
+abbrev pub pick : {A : Type 0} → (A → Val) → List A → ℤ → Res Val
+pick f s i =
+    elim (wrap i (length s)) [
+      none ↦ err index_error
+    | some j ↦ elim (get_elem? s j) [ none ↦ stuck | some x ↦ ok (f x) ] ]
+
+abbrev pub item_at : Val → Val → Res Val
+item_at (bytes s) (int i) = pick (λ (x : ℕ). int (pos x)) s i
+item_at (ints s) (int i) = pick int s i
+item_at (bools s) (int i) = pick bool s i
+item_at (texts s) (int i) = pick bytes s i
+item_at _ _ = stuck
+
+abbrev pub cut : Val → ℕ → ℕ → Res Val
+cut (bytes s) a b = ok (bytes (take (b -ₙ a) (drop a s)))
+cut (ints s) a b = ok (ints (take (b -ₙ a) (drop a s)))
+cut (bools s) a b = ok (bools (take (b -ₙ a) (drop a s)))
+cut (texts s) a b = ok (texts (take (b -ₙ a) (drop a s)))
+cut _ a b = stuck
+
+abbrev pub put : {A : Type 0} → (List A → Val) → List A → ℤ → A → Res Val
+put f s i x = elim (wrap i (length s)) [ none ↦ err index_error | some j ↦ ok (f (set s j x)) ]
+
+abbrev pub put_at : Val → Val → Val → Res Val
+put_at (ints s) (int i) (int x) = put ints s i x
+put_at (bools s) (int i) (bool x) = put bools s i x
+put_at (texts s) (int i) (bytes x) = put texts s i x
+put_at _ _ _ = stuck
+
+abbrev pub add_item : Val → Val → Res Val
+add_item (ints s) (int x) = ok (ints (s ++ [ x ]))
+add_item (bools s) (bool x) = ok (bools (s ++ [ x ]))
+add_item (texts s) (bytes x) = ok (texts (s ++ [ x ]))
+add_item _ _ = stuck
+
+-- ── operators on values
+abbrev pub binary : Op → Val → Val → Res Val
+binary op (int a) (int b) = arith op a b
+binary concat (bytes s) (bytes t) = ok (bytes (s ++ t))
+binary concat (ints s) (ints t) = ok (ints (s ++ t))
+binary concat (bools s) (bools t) = ok (bools (s ++ t))
+binary concat (texts s) (texts t) = ok (texts (s ++ t))
+binary repeat (bytes s) (int n) = ok (bytes (times (positive_part n) s))
+binary repeat (ints s) (int n) = ok (ints (times (positive_part n) s))
+binary repeat (bools s) (int n) = ok (bools (times (positive_part n) s))
+binary repeat (texts s) (int n) = ok (texts (times (positive_part n) s))
+binary _ _ _ = stuck
+
+abbrev pub same : Val → Val → Res Bool
+same (int a) (int b) = ok (eqb_ℤ a b)
+same (bool a) (bool b) = ok (bool_eq a b)
+same (bytes a) (bytes b) = ok (all_eq eqbₙ a b)
+same (ints a) (ints b) = ok (all_eq eqb_ℤ a b)
+same (bools a) (bools b) = ok (all_eq bool_eq a b)
+same (texts a) (texts b) = ok (all_eq (all_eq eqbₙ) a b)
+same _ _ = stuck
+
+abbrev pub order : (ℤ → ℤ → Bool) → Val → Val → Res Bool
+order f (int a) (int b) = ok (f a b)
+order f _ _ = stuck
+
+abbrev pub holds : Rel → Val → Val → Res Bool
+holds eq a b = same a b
+holds ne a b = bind (same a b) λ t. ok (not t)
+holds lt a b = order ltb_ℤ a b
+holds le a b = order leb_ℤ a b
+holds gt a b = order (λ x y. ltb_ℤ y x) a b
+holds ge a b = order (λ x y. leb_ℤ y x) a b
+
+abbrev pub truthy : Val → Res Bool
+truthy (int a) = ok (not (eqb_ℤ a (pos 0)))
+truthy (bool b) = ok b
+truthy (bytes s) = ok (not_empty s)
+truthy (ints s) = ok (not_empty s)
+truthy (bools s) = ok (not_empty s)
+truthy (texts s) = ok (not_empty s)
+truthy unset = stuck
+
+abbrev pub to_bytes : List ℤ → Res (List ℕ)
+to_bytes [] = ok []
+to_bytes (x ∷ s) =
+    cond (is_neg x) (err value_error)
+      (cond (ltb_ℤ x (pos 256)) (bind (to_bytes s) λ t. ok (magnitude x ∷ t)) (err value_error))
+
+abbrev pub to_ints : List ℕ → List ℤ
+to_ints [] = []
+to_ints (x ∷ s) = pos x ∷ to_ints s
+
+abbrev pub unary : Prim1 → Val → Res Val
+unary len v = bind (size v) λ n. ok (int (pos n))
+unary truth v = bind (truthy v) λ b. ok (bool b)
+unary int_of_bool (bool b) = ok (int (cond b (pos 1) (pos 0)))
+unary bytes_of_list (ints s) = bind (to_bytes s) λ t. ok (bytes t)
+unary list_of_bytes (bytes s) = ok (ints (to_ints s))
+unary abs_of (int a) = ok (int (cond (is_neg a) (neg_ℤ a) a))
+unary negate (int a) = ok (int (neg_ℤ a))
+unary invert (int a) = ok (int (flip a))
+unary nott (bool b) = ok (bool (not b))
+unary _ _ = stuck
+
+abbrev pub lesser : Bool → Val → Val → Res Val
+lesser least (int a) (int b) = ok (int (cond least (cond (ltb_ℤ b a) b a) (cond (ltb_ℤ a b) b a)))
+lesser least _ _ = stuck
+
+abbrev pub empty : Item → Val
+empty int_item = ints []
+empty bool_item = bools []
+empty bytes_item = texts []
+
+abbrev pub gather : Val → List Val → Res Val
+gather acc [] = ok acc
+gather acc (x ∷ s) = bind (add_item acc x) λ t. gather t s
+
+abbrev pub Env : Type 0
+Env = List Val
+
+abbrev pub load : Env → ℕ → Res Val
+load env n = elim (get_elem? env n) [ none ↦ stuck | some v ↦ elim v [ unset ↦ stuck | x ↦ ok x ] ]
+
+-- ── expressions. `invoke` runs another function of the module.
+mod _ (invoke : ℕ → List Val → Res Val) where
+  abbrev mutual
+    pub expr : Expr → Env → Res Val
+    expr (lit v) env = ok v
+    expr (var n) env = load env n
+    expr (list_of t es) env = bind (exprs es env) λ vs. gather (empty t) vs
+    expr (prim p e) env = bind (expr e env) λ v. unary p v
+    expr (min_of a b) env = bind (expr a env) λ x. bind (expr b env) λ y. lesser true x y
+    expr (max_of a b) env = bind (expr a env) λ x. bind (expr b env) λ y. lesser false x y
+    expr (bin op a b) env = bind (expr a env) λ x. bind (expr b env) λ y. binary op x y
+    expr (cmp a ls) env = bind (expr a env) λ x. links ls x env
+    expr (and_value a es) env = bind (expr a env) λ x. operands false es x env
+    expr (or_value a es) env = bind (expr a env) λ x. operands true es x env
+    expr (ite c a b) env =
+        bind (expr c env) λ v. bind (truthy v) λ t. cond t (expr a env) (expr b env)
+    expr (index s i) env = bind (expr s env) λ v. bind (expr i env) λ j. item_at v j
+    expr (slice s a b) env =
+        bind (expr s env) λ v. bind (size v) λ n.
+          bind (bound a 0 n env) λ i. bind (bound b n n env) λ j. cut v i j
+    expr (call f es) env = bind (exprs es env) λ vs. invoke f vs
+
+    pub exprs : Exprs → Env → Res (List Val)
+    exprs end env = ok []
+    exprs (more e es) env = bind (expr e env) λ v. bind (exprs es env) λ vs. ok (v ∷ vs)
+
+    -- a chained comparison: each operand once, and none after the first false
+    pub links : Links → Val → Env → Res Val
+    links done x env = ok (bool true)
+    links (link r e ls) x env =
+        bind (expr e env) λ y. bind (holds r x y) λ t. cond t (links ls y env) (ok (bool false))
+
+    -- and, or: the first operand whose truth is `until`, else the last
+    pub operands : Bool → Exprs → Val → Env → Res Val
+    operands until end x env = ok x
+    operands until (more e es) x env =
+        bind (truthy x) λ t.
+          cond (bool_eq t until) (ok x) (bind (expr e env) λ y. operands until es y env)
+
+    pub bound : Bound → ℕ → ℕ → Env → Res ℕ
+    bound absent d n env = ok d
+    bound (at e) d n env =
+        bind (expr e env) λ v. elim v [ int i ↦ ok (clamp i n) | _ ↦ stuck ]
+
+-- ── statements: what is left to do after one
+pub data Out : Type 0 where
+  next broke continued : Env → Out
+  returned : Val → Out
+
+abbrev pub store : Env → ℕ → Val → Env
+store env n v = set env n v
+
+-- after one turn of a loop: leave it, or go on with the new frame
+abbrev pub turn : Res Out → (Env → Res Out) → Res Out
+turn r again =
+    bind r λ o. elim o [
+      next env ↦ again env | continued env ↦ again env | broke env ↦ ok (next env) | returned v ↦ ok (returned v) ]
+
+abbrev pub while_loop : ℕ → (Env → Res Bool) → (Env → Res Out) → Env → Res Out
+while_loop zero test body env = bind (test env) λ t. cond t no_fuel (ok (next env))
+while_loop (suc n) test body env =
+    bind (test env) λ t. cond t (turn (body env) (while_loop n test body)) (ok (next env))
+
+-- a range as its items: how many, then count them
+abbrev pub range_size : ℤ → ℤ → ℤ → ℕ
+range_size a b s =
+    cond (is_neg s) (positive_part (neg_ℤ (quotient (b -ℤ a) (neg_ℤ s)))) (positive_part (neg_ℤ (quotient (a -ℤ b) s)))
+
+abbrev pub range_items : ℕ → ℤ → ℤ → List Val
+range_items zero a s = []
+range_items (suc n) a s = int a ∷ range_items n (a +ℤ s) s
+
+abbrev pub each : {A : Type 0} → (A → Val) → List A → List Val
+each f [] = []
+each f (x ∷ s) = f x ∷ each f s
+
+abbrev pub items : Val → Res (List Val)
+items (bytes s) = ok (each (λ (x : ℕ). int (pos x)) s)
+items (ints s) = ok (each int s)
+items (bools s) = ok (each bool s)
+items (texts s) = ok (each bytes s)
+items _ = stuck
+
+-- a for loop needs no fuel: it is a fold over its items
+abbrev pub for_loop : List Val → ℕ → (Env → Res Out) → Env → Res Out
+for_loop [] n body env = ok (next env)
+for_loop (v ∷ vs) n body env = turn (body (store env n v)) (for_loop vs n body)
+
+abbrev pub range_of : Val → Val → Val → Res (List Val)
+range_of (int a) (int b) (int s) =
+    cond (eqb_ℤ s (pos 0)) (err value_error) (ok (range_items (range_size a b s) a s))
+range_of _ _ _ = stuck
+
+mod _ (invoke : ℕ → List Val → Res Val) (fuel : ℕ) where
+  abbrev pub test : Expr → Env → Res Bool
+  test c env = bind (expr invoke c env) λ v. truthy v
+
+  abbrev mutual
+    pub stmt : Stmt → Env → Res Out
+    stmt (assign n e) env = bind (expr invoke e env) λ v. ok (next (store env n v))
+    stmt (set_index n i e) env =
+        bind (expr invoke e env) λ v. bind (expr invoke i env) λ j. bind (load env n) λ s.
+          bind (put_at s j v) λ t. ok (next (store env n t))
+    stmt (append n e) env =
+        bind (load env n) λ s. bind (expr invoke e env) λ v. bind (add_item s v) λ t. ok (next (store env n t))
+    stmt (when c a b) env = bind (test c env) λ t. cond t (block a env) (block b env)
+    stmt (while c b) env = while_loop fuel (test c) (block b) env
+    stmt (for_range n a b s body) env =
+        bind (expr invoke a env) λ x. bind (expr invoke b env) λ y. bind (expr invoke s env) λ z.
+          bind (range_of x y z) λ vs. for_loop vs n (block body) env
+    stmt (for_each n e body) env =
+        bind (expr invoke e env) λ v. bind (items v) λ vs. for_loop vs n (block body) env
+    stmt (return e) env = bind (expr invoke e env) λ v. ok (returned v)
+    stmt (raise k) env = err k
+    stmt break env = ok (broke env)
+    stmt continue env = ok (continued env)
+    stmt pass env = ok (next env)
+
+    pub block : Block → Env → Res Out
+    block stop env = ok (next env)
+    block (then s b) env =
+        bind (stmt s env) λ o. elim o [
+          next e ↦ block b e | continued e ↦ ok (continued e) | broke e ↦ ok (broke e) | returned v ↦ ok (returned v) ]
+
+abbrev pub blanks : ℕ → Env
+blanks zero = []
+blanks (suc n) = unset ∷ blanks n
+
+abbrev pub finish : Res Out → Res Val
+finish r = bind r λ o. elim o [ returned v ↦ ok v | _ ↦ stuck ]
+
+-- run module depth fuel f args: calls nest at most `depth` deep, and each while loop turns at most `fuel` times
+abbrev pub run : List Fun → ℕ → ℕ → ℕ → List Val → Res Val
+run m zero fuel f args = no_fuel
+run m (suc depth) fuel f args =
+    elim (get_elem? m f) [
+      none ↦ stuck
+    | some g ↦ elim g [ fun extra body ↦
+        finish (block (run m depth fuel) fuel body (args ++ blanks extra)) ] ]

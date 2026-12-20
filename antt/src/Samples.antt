@@ -1,0 +1,202 @@
+-- Written by make_samples.py: the core ASTs of samples/*.py, and runs whose answers CPython gave.
+from RattleIntegers.Integer use negsuc, pos
+from pyport.Core use
+    int, bool, bytes, ints, zero_division, index_error, value_error, ok, err, add, sub, mul,
+    floordiv, floormod, shl, ashr, bitand, bitor, bitxor, concat, repeat, eq, ne, lt, le, gt,
+    ge, len, truth, bytes_of_list, abs_of, negate, nott, int_item, bool_item, lit, var,
+    list_of, prim, bin, cmp, and_value, or_value, ite, index, slice, call, end, more, done,
+    link, absent, at, assign, set_index, append, when, while, for_range, for_each, return,
+    raise, break, continue, stop, then, Fun, fun
+from pyport.Eval use run
+from std.Bool use false, true
+from std.List use List, [], ◌∷◌
+from std.Path use refl, ◌≡◌
+
+abbrev pub numbers-gcd : Fun
+numbers-gcd = fun 1 (then (while (prim truth (var 1)) (then (assign 2 (bin floormod (var 0) (var 1))) (then (assign 0 (var 1)) (then (assign 1 (var 2)) stop)))) (then (return (prim abs_of (var 0))) stop))
+
+abbrev pub numbers-isqrt : Fun
+numbers-isqrt = fun 2 (then (when (cmp (var 0) (link lt (lit (int (pos 0))) done)) (then (raise value_error) stop) stop) (then (when (cmp (var 0) (link eq (lit (int (pos 0))) done)) (then (return (lit (int (pos 0)))) stop) stop) (then (assign 1 (var 0)) (then (while (lit (bool true)) (then (assign 2 (bin floordiv (bin add (var 1) (bin floordiv (var 0) (var 1))) (lit (int (pos 2))))) (then (when (cmp (var 2) (link ge (var 1) done)) (then break stop) stop) (then (assign 1 (var 2)) stop)))) (then (return (var 1)) stop)))))
+
+abbrev pub numbers-mod_pow : Fun
+numbers-mod_pow = fun 1 (then (when (cmp (var 1) (link lt (lit (int (pos 0))) done)) (then (raise value_error) stop) stop) (then (assign 3 (bin floormod (lit (int (pos 1))) (var 2))) (then (assign 0 (bin floormod (var 0) (var 2))) (then (while (cmp (var 1) (link gt (lit (int (pos 0))) done)) (then (when (prim truth (bin bitand (var 1) (lit (int (pos 1))))) (then (assign 3 (bin floormod (bin mul (var 3) (var 0)) (var 2))) stop) stop) (then (assign 0 (bin floormod (bin mul (var 0) (var 0)) (var 2))) (then (assign 1 (bin ashr (var 1) (lit (int (pos 1))))) stop)))) (then (return (var 3)) stop)))))
+
+abbrev pub numbers-round_half_even : Fun
+numbers-round_half_even = fun 3 (then (assign 2 (bin floordiv (var 0) (var 1))) (then (assign 3 (bin sub (var 0) (bin mul (var 2) (var 1)))) (then (assign 4 (bin sub (bin mul (lit (int (pos 2))) (prim abs_of (var 3))) (prim abs_of (var 1)))) (then (return (ite (or_value (cmp (var 4) (link gt (lit (int (pos 0))) done)) (more (and_value (cmp (var 4) (link eq (lit (int (pos 0))) done)) (more (cmp (bin floormod (var 2) (lit (int (pos 2)))) (link ne (lit (int (pos 0))) done)) end)) end)) (bin add (var 2) (lit (int (pos 1)))) (var 2))) stop))))
+
+abbrev pub numbers : List Fun
+numbers = [ numbers-gcd, numbers-isqrt, numbers-mod_pow, numbers-round_half_even ]
+
+abbrev pub varint-encode : Fun
+varint-encode = fun 1 (then (when (cmp (var 0) (link lt (lit (int (pos 0))) done)) (then (raise value_error) stop) stop) (then (assign 1 (list_of int_item end)) (then (while (cmp (var 0) (link ge (lit (int (pos 128))) done)) (then (append 1 (bin bitor (bin bitand (var 0) (lit (int (pos 127)))) (lit (int (pos 128))))) (then (assign 0 (bin ashr (var 0) (lit (int (pos 7))))) stop))) (then (append 1 (var 0)) (then (return (prim bytes_of_list (var 1))) stop)))))
+
+abbrev pub varint-size : Fun
+varint-size = fun 1 (then (assign 2 (lit (int (pos 0)))) (then (while (prim truth (bin bitand (index (var 0) (bin add (var 1) (var 2))) (lit (int (pos 128))))) (then (assign 2 (bin add (var 2) (lit (int (pos 1))))) stop)) (then (return (bin add (var 2) (lit (int (pos 1))))) stop)))
+
+abbrev pub varint-decode : Fun
+varint-decode = fun 3 (then (assign 2 (lit (int (pos 0)))) (then (assign 3 (bin add (var 1) (call 1 (more (var 0) (more (var 1) end))))) (then (for_range 4 (var 1) (var 3) (lit (int (pos 1))) (then (assign 2 (bin bitor (var 2) (bin shl (bin bitand (index (var 0) (var 4)) (lit (int (pos 127)))) (bin mul (lit (int (pos 7))) (bin sub (var 4) (var 1)))))) stop)) (then (return (var 2)) stop))))
+
+abbrev pub varint : List Fun
+varint = [ varint-encode, varint-size, varint-decode ]
+
+abbrev pub ean13-check_digit : Fun
+ean13-check_digit = fun 3 (then (when (cmp (prim len (var 0)) (link ne (lit (int (pos 12))) done)) (then (raise value_error) stop) stop) (then (assign 1 (lit (int (pos 0)))) (then (for_range 2 (lit (int (pos 0))) (lit (int (pos 12))) (lit (int (pos 1))) (then (assign 3 (index (var 0) (var 2))) (then (when (prim nott (cmp (lit (int (pos 0))) (link le (var 3) (link le (lit (int (pos 9))) done)))) (then (raise value_error) stop) stop) (then (assign 1 (bin add (var 1) (bin mul (var 3) (ite (prim truth (bin floormod (var 2) (lit (int (pos 2))))) (lit (int (pos 3))) (lit (int (pos 1))))))) stop)))) (then (return (bin floormod (prim negate (var 1)) (lit (int (pos 10))))) stop))))
+
+abbrev pub ean13-valid : Fun
+ean13-valid = fun 0 (then (return (and_value (cmp (prim len (var 0)) (link eq (lit (int (pos 13))) done)) (more (cmp (call 0 (more (slice (var 0) absent (at (lit (int (negsuc 0))))) end)) (link eq (index (var 0) (lit (int (negsuc 0)))) done)) end))) stop)
+
+abbrev pub ean13 : List Fun
+ean13 = [ ean13-check_digit, ean13-valid ]
+
+abbrev pub search-lower_bound : Fun
+search-lower_bound = fun 3 (then (assign 2 (lit (int (pos 0)))) (then (assign 3 (prim len (var 0))) (then (while (cmp (var 2) (link lt (var 3) done)) (then (assign 4 (bin floordiv (bin add (var 2) (var 3)) (lit (int (pos 2))))) (then (when (cmp (index (var 0) (var 4)) (link lt (var 1) done)) (then (assign 2 (bin add (var 4) (lit (int (pos 1))))) stop) (then (assign 3 (var 4)) stop)) stop))) (then (return (var 2)) stop))))
+
+abbrev pub search-find : Fun
+search-find = fun 1 (then (assign 2 (call 0 (more (var 0) (more (var 1) end)))) (then (return (ite (and_value (cmp (var 2) (link lt (prim len (var 0)) done)) (more (cmp (index (var 0) (var 2)) (link eq (var 1) done)) end)) (var 2) (lit (int (negsuc 0))))) stop))
+
+abbrev pub search : List Fun
+search = [ search-lower_bound, search-find ]
+
+abbrev pub rle-pack : Fun
+rle-pack = fun 3 (then (assign 1 (lit (bytes []))) (then (assign 2 (lit (int (pos 0)))) (then (while (cmp (var 2) (link lt (prim len (var 0)) done)) (then (assign 3 (lit (int (pos 1)))) (then (while (and_value (cmp (var 3) (link lt (lit (int (pos 255))) done)) (more (cmp (bin add (var 2) (var 3)) (link lt (prim len (var 0)) done)) (more (cmp (index (var 0) (bin add (var 2) (var 3))) (link eq (index (var 0) (var 2)) done)) end))) (then (assign 3 (bin add (var 3) (lit (int (pos 1))))) stop)) (then (assign 1 (bin concat (var 1) (prim bytes_of_list (list_of int_item (more (var 3) (more (index (var 0) (var 2)) end)))))) (then (assign 2 (bin add (var 2) (var 3))) stop))))) (then (return (var 1)) stop))))
+
+abbrev pub rle-unpack : Fun
+rle-unpack = fun 3 (then (when (cmp (bin floormod (prim len (var 0)) (lit (int (pos 2)))) (link ne (lit (int (pos 0))) done)) (then (raise value_error) stop) stop) (then (assign 1 (lit (bytes []))) (then (for_range 2 (lit (int (pos 0))) (prim len (var 0)) (lit (int (pos 2))) (then (assign 3 (index (var 0) (var 2))) (then (when (cmp (var 3) (link eq (lit (int (pos 0))) done)) (then (raise value_error) stop) stop) (then (assign 1 (bin concat (var 1) (bin repeat (slice (var 0) (at (bin add (var 2) (lit (int (pos 1))))) (at (bin add (var 2) (lit (int (pos 2)))))) (var 3)))) stop)))) (then (return (var 1)) stop))))
+
+abbrev pub rle : List Fun
+rle = [ rle-pack, rle-unpack ]
+
+abbrev pub zigzag-zigzag : Fun
+zigzag-zigzag = fun 0 (then (return (bin bitand (bin bitxor (bin shl (var 0) (lit (int (pos 1)))) (bin ashr (var 0) (bin sub (var 1) (lit (int (pos 1)))))) (bin sub (bin shl (lit (int (pos 1))) (var 1)) (lit (int (pos 1)))))) stop)
+
+abbrev pub zigzag-unzigzag : Fun
+zigzag-unzigzag = fun 0 (then (return (bin bitxor (bin ashr (var 0) (lit (int (pos 1)))) (prim negate (bin bitand (var 0) (lit (int (pos 1))))))) stop)
+
+abbrev pub zigzag : List Fun
+zigzag = [ zigzag-zigzag, zigzag-unzigzag ]
+
+abbrev pub lists-insertion_sort : Fun
+lists-insertion_sort = fun 4 (then (assign 1 (slice (var 0) absent absent)) (then (for_range 2 (lit (int (pos 1))) (prim len (var 1)) (lit (int (pos 1))) (then (assign 3 (index (var 1) (var 2))) (then (assign 4 (bin sub (var 2) (lit (int (pos 1))))) (then (while (and_value (cmp (var 4) (link ge (lit (int (pos 0))) done)) (more (cmp (index (var 1) (var 4)) (link gt (var 3) done)) end)) (then (set_index 1 (bin add (var 4) (lit (int (pos 1)))) (index (var 1) (var 4))) (then (assign 4 (bin sub (var 4) (lit (int (pos 1))))) stop))) (then (set_index 1 (bin add (var 4) (lit (int (pos 1)))) (var 3)) stop))))) (then (return (var 1)) stop)))
+
+abbrev pub lists-sieve : Fun
+lists-sieve = fun 4 (then (assign 1 (bin repeat (list_of bool_item (more (lit (bool true)) end)) (var 0))) (then (assign 2 (list_of int_item end)) (then (for_range 3 (lit (int (pos 2))) (var 0) (lit (int (pos 1))) (then (when (prim nott (index (var 1) (var 3))) (then continue stop) stop) (then (append 2 (var 3)) (then (for_range 4 (bin mul (var 3) (var 3)) (var 0) (var 3) (then (set_index 1 (var 4) (lit (bool false))) stop)) stop)))) (then (return (var 2)) stop))))
+
+abbrev pub lists-histogram : Fun
+lists-histogram = fun 2 (then (assign 2 (bin repeat (list_of int_item (more (lit (int (pos 0))) end)) (var 1))) (then (for_each 3 (var 0) (then (set_index 2 (bin floormod (var 3) (var 1)) (bin add (index (var 2) (bin floormod (var 3) (var 1))) (lit (int (pos 1))))) stop)) (then (return (var 2)) stop)))
+
+abbrev pub lists-median_of_three : Fun
+lists-median_of_three = fun 0 (then (when (or_value (cmp (var 0) (link le (var 1) (link le (var 2) done))) (more (cmp (var 2) (link le (var 1) (link le (var 0) done))) end)) (then (return (var 1)) stop) (then (when (or_value (cmp (var 1) (link le (var 0) (link le (var 2) done))) (more (cmp (var 2) (link le (var 0) (link le (var 1) done))) end)) (then (return (var 0)) stop) (then (return (var 2)) stop)) stop)) stop)
+
+abbrev pub lists-first_nonempty : Fun
+lists-first_nonempty = fun 0 (then (return (or_value (var 0) (more (var 1) (more (lit (bytes [ 0, 110, 111, 110, 101 ])) end)))) stop)
+
+abbrev pub lists : List Fun
+lists = [ lists-insertion_sort, lists-sieve, lists-histogram, lists-median_of_three, lists-first_nonempty ]
+
+abbrev pub crc32-crc32 : Fun
+crc32-crc32 = fun 2 (then (assign 1 (bin bitand (bin bitxor (var 1) (lit (int (pos 4294967295)))) (lit (int (pos 4294967295))))) (then (for_each 2 (var 0) (then (assign 1 (bin bitxor (var 1) (var 2))) (then (for_range 3 (lit (int (pos 0))) (lit (int (pos 8))) (lit (int (pos 1))) (then (when (prim truth (bin bitand (var 1) (lit (int (pos 1))))) (then (assign 1 (bin bitxor (bin ashr (var 1) (lit (int (pos 1)))) (lit (int (pos 3988292384))))) stop) (then (assign 1 (bin ashr (var 1) (lit (int (pos 1))))) stop)) stop)) stop))) (then (return (bin bitxor (var 1) (lit (int (pos 4294967295))))) stop)))
+
+abbrev pub crc32 : List Fun
+crc32 = [ crc32-crc32 ]
+
+abbrev pub sums-total : Fun
+sums-total = fun 2 (then (assign 1 (lit (int (pos 0)))) (then (for_each 2 (var 0) (then (assign 1 (bin add (var 1) (var 2))) stop)) (then (return (var 1)) stop)))
+
+abbrev pub sums : List Fun
+sums = [ sums-total ]
+
+pub gcd-0 : run numbers 3 40 0 [ (int (negsuc 11)), (int (pos 18)) ] ≡ ok (int (pos 6))
+gcd-0 = refl
+
+pub gcd-1 : run numbers 3 40 0 [ (int (pos 0)), (int (pos 0)) ] ≡ ok (int (pos 0))
+gcd-1 = refl
+
+pub gcd-2 : run numbers 3 40 0 [ (int (pos 1180591620717411303424)), (int (negsuc 5)) ] ≡ ok (int (pos 2))
+gcd-2 = refl
+
+pub isqrt-3 : run numbers 3 40 1 [ (int (pos 99)) ] ≡ ok (int (pos 9))
+isqrt-3 = refl
+
+pub isqrt-4 : run numbers 3 40 1 [ (int (negsuc 0)) ] ≡ err value_error
+isqrt-4 = refl
+
+pub mod_pow-5 : run numbers 3 40 2 [ (int (pos 3)), (int (pos 13)), (int (negsuc 6)) ] ≡ ok (int (negsuc 3))
+mod_pow-5 = refl
+
+pub mod_pow-6 : run numbers 3 40 2 [ (int (pos 3)), (int (pos 1)), (int (pos 0)) ] ≡ err zero_division
+mod_pow-6 = refl
+
+pub round_half_even-7 : run numbers 3 40 3 [ (int (negsuc 6)), (int (pos 2)) ] ≡ ok (int (negsuc 3))
+round_half_even-7 = refl
+
+pub round_half_even-8 : run numbers 3 40 3 [ (int (pos 5)), (int (negsuc 1)) ] ≡ ok (int (negsuc 1))
+round_half_even-8 = refl
+
+pub encode-9 : run varint 3 40 0 [ (int (pos 300)) ] ≡ ok (bytes [ 172, 2 ])
+encode-9 = refl
+
+pub encode-10 : run varint 3 40 0 [ (int (pos 0)) ] ≡ ok (bytes [ 0 ])
+encode-10 = refl
+
+pub encode-11 : run varint 3 40 0 [ (int (negsuc 0)) ] ≡ err value_error
+encode-11 = refl
+
+pub decode-12 : run varint 3 40 2 [ (bytes [ 172, 2, 7 ]), (int (pos 0)) ] ≡ ok (int (pos 300))
+decode-12 = refl
+
+pub decode-13 : run varint 3 40 2 [ (bytes [ 172 ]), (int (pos 0)) ] ≡ err index_error
+decode-13 = refl
+
+pub check_digit-14 : run ean13 3 40 0 [ (ints [ pos 4, pos 0, pos 0, pos 6, pos 3, pos 8, pos 1, pos 3, pos 3, pos 3, pos 9, pos 3 ]) ] ≡ ok (int (pos 1))
+check_digit-14 = refl
+
+pub check_digit-15 : run ean13 3 40 0 [ (ints [ pos 1 ]) ] ≡ err value_error
+check_digit-15 = refl
+
+pub valid-16 : run ean13 3 40 1 [ (ints [ pos 4, pos 0, pos 0, pos 6, pos 3, pos 8, pos 1, pos 3, pos 3, pos 3, pos 9, pos 3, pos 1 ]) ] ≡ ok (bool true)
+valid-16 = refl
+
+pub find-17 : run search 3 40 1 [ (ints [ negsuc 4, pos 1, pos 1, pos 4, pos 9 ]), (int (pos 4)) ] ≡ ok (int (pos 3))
+find-17 = refl
+
+pub find-18 : run search 3 40 1 [ (ints []), (int (pos 4)) ] ≡ ok (int (negsuc 0))
+find-18 = refl
+
+pub pack-19 : run rle 3 40 0 [ (bytes [ 97, 97, 97, 98 ]) ] ≡ ok (bytes [ 3, 97, 1, 98 ])
+pack-19 = refl
+
+pub unpack-20 : run rle 3 40 1 [ (bytes [ 3, 97, 1, 98 ]) ] ≡ ok (bytes [ 97, 97, 97, 98 ])
+unpack-20 = refl
+
+pub unpack-21 : run rle 3 40 1 [ (bytes [ 0, 97 ]) ] ≡ err value_error
+unpack-21 = refl
+
+pub zigzag-22 : run zigzag 3 40 0 [ (int (negsuc 2)), (int (pos 64)) ] ≡ ok (int (pos 5))
+zigzag-22 = refl
+
+pub unzigzag-23 : run zigzag 3 40 1 [ (int (pos 5)) ] ≡ ok (int (negsuc 2))
+unzigzag-23 = refl
+
+pub insertion_sort-24 : run lists 3 40 0 [ (ints [ pos 3, negsuc 0, pos 2 ]) ] ≡ ok (ints [ negsuc 0, pos 2, pos 3 ])
+insertion_sort-24 = refl
+
+pub sieve-25 : run lists 3 40 1 [ (int (pos 12)) ] ≡ ok (ints [ pos 2, pos 3, pos 5, pos 7, pos 11 ])
+sieve-25 = refl
+
+pub histogram-26 : run lists 3 40 2 [ (bytes [ 1, 2, 1 ]), (int (negsuc 2)) ] ≡ err index_error
+histogram-26 = refl
+
+pub histogram-27 : run lists 3 40 2 [ (bytes [ 1, 2, 1 ]), (int (pos 2)) ] ≡ ok (ints [ pos 1, pos 2 ])
+histogram-27 = refl
+
+pub median_of_three-28 : run lists 3 40 3 [ (int (pos 3)), (int (pos 1)), (int (pos 2)) ] ≡ ok (int (pos 2))
+median_of_three-28 = refl
+
+pub first_nonempty-29 : run lists 3 40 4 [ (bytes []), (bytes []) ] ≡ ok (bytes [ 0, 110, 111, 110, 101 ])
+first_nonempty-29 = refl
+
+pub crc32-30 : run crc32 3 40 0 [ (bytes [ 97 ]), (int (pos 0)) ] ≡ ok (int (pos 3904355907))
+crc32-30 = refl
+
+pub total-31 : run sums 3 40 0 [ (ints [ pos 5, negsuc 6, pos 18446744073709551616 ]) ] ≡ ok (int (pos 18446744073709551614))
+total-31 = refl
