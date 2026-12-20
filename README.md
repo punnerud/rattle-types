@@ -46,6 +46,20 @@ A matching lock file says that the code is unchanged. It does not say that anyth
 5. Dependencies across files and imports, with Python and Rattle functions in the same tree, and one verdict for a whole
    module or package.
 
+## Growing on demand
+
+Not everything has to be supported from the start. Unsupported code is an explicit unknown, and the report ranks the
+unknowns by how many functions they block. An LLM can then add one piece at a time. What it takes to accept a piece
+depends on whether AnTT can catch a mistake in it:
+
+| Piece | A mistake is caught by | Accepted when |
+|---|---|---|
+| a type for a function, a loop invariant, a lemma | AnTT, which checks the proof | AnTT accepts it; a person still judges whether the type says what was meant |
+| a type for a builtin, a C function or a library | tests only: it is an axiom | it agrees with CPython on generated and edge inputs, and a person approves it |
+| a new language construct (translation and model) | tests only: it defines what Python means | the same, and planted faults in the new rule are caught |
+
+This is a plan. Today new pieces are added by hand.
+
 ## Licence
 
 Apache-2.0, see [LICENSE](LICENSE).
