@@ -49,7 +49,7 @@ ARITH = {"+": "add", "-": "sub", "*": "mul", "/": "truncdiv", "%": "truncmod", "
 COMPARE = {"==": "eq", "!=": "ne", "<": "lt", "<=": "le", ">": "gt", ">=": "ge"}
 WRAPS = {"add", "sub", "mul", "truncdiv", "shl"}          # may leave the width
 NIL_SLICE = "nil: a comparison of a slice, map or function with nil"
-NIL_VALUE = "nil: as a slice, map or function"
+NIL_VALUE = "nil: as a value that is no pointer, error, slice or map"
 PROMOTED = "a field or method of an embedded struct"
 INNER = "a pointer to a field or to an element"
 WRONG_OWNER = {"T": "V", "V": "T"}          # the planted fault "method of another type" (faults.py)
@@ -259,7 +259,12 @@ def in_place(n):
     """Is this node evaluated where it stands, left to right? gc does so for arithmetic, indexing, comparisons, len
     and cap. Everything else (a call, && and ||, a slice expression, min, max, a map read, a literal, a copy) it may
     work out before the rest of the statement."""
-    return isinstance(n, IN_PLACE) or isinstance(n, T.Prim) and n.op in ("len", "cap", "truth")
+    return isinstance(n, IN_PLACE) or isinstance(n, T.Prim) and n.op in ("len", "cap", "truth") or is_copy(n)
+
+
+def is_copy(n):
+    """Is this Record the copy of a struct: every field read from one place? gc reads a struct where it stands."""
+    return isinstance(n, T.Record) and bool(n.items) and all(isinstance(x, T.Field) or is_copy(x) for x in n.items)
 
 
 def own_failure(n):
@@ -416,8 +421,8 @@ class Lowering:
         return self.names[o["id"]]
 
     def zero(self, t, x):
-        """The zero value of a type, as a new value."""
-        at = self.at(x)
+        """The zero value of a type, as a new value. x: the Go node, or a place."""
+        at = x if isinstance(x, tuple) else self.at(x)
         if t[0] == "int":
             return T.Const(0, at=at)
         if t[0] == "bool":
@@ -521,6 +526,8 @@ class Lowering:
         if et is not None and et != t:
             if t[0] == "error" and et[0] != "nil":
                 self.no(IFACE)
+            elif et[0] == "nil" and t[0] in ("slice", "map"):
+                return self.zero(t, e.at)            # the nil slice and the nil map are the zero values
             elif et[0] == "nil" and t[0] not in REFS and t[0] != "blank":
                 self.no(NIL_VALUE)
         if t[0] == "struct" and not isinstance(e, (T.Record, T.Call)) and "struct shared" not in ACTIVE:

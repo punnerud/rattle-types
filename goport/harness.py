@@ -78,6 +78,9 @@ func (v *V) Bump(d int64) { v.A -= d }
 func (n N) Twice() N { return n * 2 }
 func (n *N) Inc() { *n++ }
 func quo(a int64, b int64) int64 { return a / b }
+func mkt(a int64, t T) T { t.A += a; return t }
+func tmk(t T, a int64) T { t.A += a; return t }
+func sumnil(xs []int64, a int64) int64 { for _, x := range xs { a += x }; return a + int64(len(xs)) }
 func setA(p *T, v int64) { p.A = v }
 func swapT(p *T, q *T) { t := *p; *p = *q; *q = t }
 func pick(p *T, q *T, c bool) *T { if c { return p }; return q }
@@ -306,6 +309,10 @@ EDGE = [
     ("retstruct", "p *T", ["T"], "return *p", [(t1(1, 2, True, t1()),), (None,), (loop1(4),)]),
     ("retaddr", "a int64", ["*T", "*int64"], "t := T{A: a}; return &t, &a", [(5,)]),
     ("retnil", "a int64", ["*T", "error"], "return nil, nil", [(5,)]),
+    ("nilslice", "xs []int64, a int64", ["int", "int", "int"], "xs = nil; ys := append(xs, a); return len(xs), len(ys), cap(xs)", [(A3, 1)]),
+    ("nilmap2", "m map[int64]int64, a int64", ["int", "int64"], "m = nil; if a > 0 { m[1] = 2 }; return len(m), m[a]", [({1: 2}, 0), ({1: 2}, 1)]),
+    ("nilret", "a int64", ["[]int64", "map[int64]int64", "*T", "error"], "if a > 0 { return nil, nil, nil, nil }; return []int64{a}, map[int64]int64{a: a}, &T{A: a}, nil", [(1,), (-1,)]),
+    ("nilarg", "a int64", ["int64"], "x := sumnil(nil, a); return x", [(1,)]),
     ("orderp2", "p *T, a int64, b int64", ["int64"], "p.A += a / b; return 0", [(None, 1, 0), (None, 1, 1), (t1(), 1, 0)]),
     ("orderp3", "p *T, q *T", ["int64"], "p.A = q.A; return 0", [(None, t1()), (t1(), None), (None, None)]),
     ("orderp4", "p *T, xs []int64", ["int64"], "return p.A + xs[5]", [(None, A3), (t1(), A3)]),
@@ -315,6 +322,15 @@ EDGE = [
     ("orderp8", "p *T, a int64, b int64", ["int64"], "p.Bump(a / b); return 0", [(None, 1, 0), (None, 1, 1), (t1(), 1, 0)]),
     ("orderp9", "p *T, a int64, b int64", ["int64"], "p.A = quo(a, b); return p.A", [(None, 1, 0), (None, 1, 1), (t1(), 1, 0)]),
     ("orderp19", "p *T, a int64, b int64", ["int64"], "*p = mk(a / b, 1); return p.A", [(None, 1, 0), (None, 1, 1), (t1(), 1, 0)]),
+    ("orderc1", "p *T, a int64, b int64", ["int64", "T"], "return a / b, *p", [(None, 1, 0), (None, 1, 1), (t1(), 1, 0)]),
+    ("orderc2", "p *T, a int64, b int64", ["T", "int64"], "return *p, a / b", [(None, 1, 0), (None, 1, 1), (t1(), 1, 0)]),
+    ("orderc3", "p *T, a int64, b int64", ["int64"], "v := p.Add(a / b); return v", [(None, 1, 0), (None, 1, 1), (t1(), 1, 0)]),
+    ("orderc4", "p *T, xs []int64", ["int64"], "v := mkt(xs[5], *p); return v.A", [(None, A3), (t1(), A3)]),
+    ("orderc5", "p *T, xs []int64", ["int64"], "v := tmk(*p, xs[5]); return v.A", [(None, A3), (t1(), A3)]),
+    ("orderc6", "p *T, u *U, a int64, b int64", ["int64"], "w := U{N: int16(a / b), In: *p}; return w.In.A", [(None, None, 1, 0), (None, None, 1, 1), (t1(), None, 1, 0)]),
+    ("orderc8", "p *T, u *U, xs []int64", ["int64"], "t := u.In; x := xs[5]; return t.A + x", [(None, None, A3), (None, Box([1, [2, 3, False, None], None]), A3)]),
+    ("orderc9", "p *T, q *T, xs []int64", ["int64", "T", "int64"], "return xs[1], *p, q.A", [(None, None, A3), (t1(), None, A3), (None, t1(), A3)]),
+    ("orderc10", "p *T, u *U, xs []int64", ["T", "int64"], "return u.In, xs[5] / p.A", [(None, None, A3), (t1(), None, A3), (None, Box([1, [2, 3, False, None], None]), A3), (t1(0), Box([1, [2, 3, False, None], None]), A3)]),
     ("orderp21", "p *T, a int64, b int64", ["int64"], "p.A = a / b; return 0", [(None, 1, 0), (None, 1, 1), (t1(), 1, 0)]),
     ("orderp22", "p *T, xs []int64, i int", ["int64"], "p.A = xs[i] << p.B; return 0", [(None, A3, 5), (None, A3, 1), (t1(1, -1), A3, 5), (t1(1, -1), A3, 1)]),
     ("orderp23", "p *T, xs []int64, i int", ["int64"], "*p = T{A: xs[i]}; return 0", [(None, A3, 5), (None, A3, 1), (t1(), A3, 5)]),
@@ -378,7 +394,7 @@ func r_arrcopy(q *Q) Q { return *q }
 func r_embed(q *Q) int64 { return q.x }
 func r_ptrslice(ps []*P) int { return len(ps) }
 func r_structslice(ps []P) int { return len(ps) }
-func r_nilslice(xs []int64) int { xs = nil; return len(xs) }
+func r_nilfunc(a int64) int64 { var f func() int64 = nil; _ = f; return a }
 func r_loopaddr(n int) int { s := 0; for i := 0; i < n; i++ { p := &i; s += *p }; return s }
 func r_structcmp(p P, q P) bool { return p == q }
 func r_swptr(p *P) int { switch p { case nil: return 0 }; return 1 }
@@ -388,7 +404,9 @@ func r_methodval(d D) int64 { f := d.Twice; return int64(f()) }
 func r_call4(p *P, a int64) int64 { return p.x + sq2(a) }
 func (p P) Error() string { return "p" }
 func (p P) Val(v int64) int64 { return p.x + v }
-func r_order10(p *P, a int64, b int64) int64 { v := p.Val(a / b); return v }
+func l_order(p *P, a int64, b int64) int64 { v := p.Val(a / b); return v }
+func r_keys(p *P, a int64, b int64) L { return L{next: nil, v: a / b} }
+func r_keys2(p *P, q *L, b int64) L { return L{v: p.x, next: q.next} }
 
 func sq2(x int64) int64 { return x * x }
 func bump2(xs []int64) { xs[0]++ }
@@ -440,10 +458,10 @@ MUST_REFUSE = {"r_order": "more than one way", "r_call": "a call inside a larger
                "r_imethod": "call of a method of an interface", "r_errcmp": "two interface values", "r_errconv": "interface value",
                "r_inner": "a pointer to a field or to an element", "r_arrfield": "an array inside a struct",
                "r_arrcopy": "an array inside a struct", "r_embed": "embedded struct", "r_ptrslice": "a slice of pointers",
-               "r_structslice": "a slice of structs", "r_nilslice": "nil", "r_loopaddr": "the address of a loop variable",
+               "r_structslice": "a slice of structs", "r_nilfunc": "function value", "r_loopaddr": "the address of a loop variable",
                "r_structcmp": "== on values", "r_swptr": "a switch on a pointer", "r_ptrarr": "an index into a value that is no slice",
-               "r_ptrconv": "conversion between types", "r_methodval": "function value"}
-MUST_LOWER = ("sq2", "bump2", "D.Twice", "D.Set", "l_err", "l_ptr", "l_struct", "l_pkg", "l_pkg2", "l_method", "l_method2", "l_field", "l_store", "P.Error", "P.Val")
+               "r_ptrconv": "conversion between types", "r_methodval": "function value", "r_keys2": "not in the order of the fields"}
+MUST_LOWER = ("sq2", "bump2", "D.Twice", "D.Set", "l_err", "l_ptr", "l_struct", "l_pkg", "l_pkg2", "l_method", "l_method2", "l_field", "l_store", "l_order", "r_keys", "P.Error", "P.Val")
 
 
 def check_refusals(work):
