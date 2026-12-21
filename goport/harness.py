@@ -82,6 +82,7 @@ func mkt(a int64, t T) T { t.A += a; return t }
 func tmk(t T, a int64) T { t.A += a; return t }
 func sumnil(xs []int64, a int64) int64 { for _, x := range xs { a += x }; return a + int64(len(xs)) }
 func tail(xs []int64, i int) []int64 { return xs[i:] }
+func at(xs []int64, i int) int64 { return xs[i] }
 func setA(p *T, v int64) { p.A = v }
 func swapT(p *T, q *T) { t := *p; *p = *q; *q = t }
 func pick(p *T, q *T, c bool) *T { if c { return p }; return q }
@@ -334,6 +335,15 @@ EDGE = [
     ("callchain", "p *T", ["int64"], "v := p.Last().Get(); return v", [(t1(),), (None,), (t1(1, 2, True, t1(9)),)]),
     ("callchain2", "p *T, a int64", ["bool"], "ok := p.Last().Last() == p; return ok", [(t1(), 5), (None, 5), (loop1(3), 1)]),
     ("calllen", "xs []int64, i int", ["int"], "return len(tail(xs, i))", [(A3, 1), (A3, 4), ([], 0)]),
+    ("calland", "xs []int64, i int", ["bool"], "return i < len(xs) && sq(xs[i]) > 4", [(A3, 1), (A3, 5), (A3, -1), (A3, 2)]),
+    ("calland2", "p *T, a int64, b int64", ["bool"], "return p != nil && p.Get() > quo(a, b) || isneg(int32(a))", [(None, 1, 0), (None, -1, 0), (t1(), 1, 0), (t1(), 1, 1)]),
+    ("calland3", "p *T, a int64, b int64", ["bool"], "return a / b > 0 && p.Get() > 0", [(None, 1, 0), (None, 1, 1), (None, -1, 1)]),
+    ("calland4", "p *T, a int64, b int64", ["bool"], "return p.Get() > 0 || a / b > 0", [(None, 1, 0), (t1(-1), 1, 0), (t1(), 1, 0)]),
+    ("calltwo", "xs []int64, a int64, b int64, i int", ["int64"], "return quo(a, b) + at(xs, i)", [(A3, 1, 0, 9), (A3, 1, 1, 9), (A3, 1, 0, 1), (A3, 4, 2, 1)]),
+    ("calltwo2", "xs []int64, a int64, b int64, i int", ["bool"], "return at(xs, i) < quo(a, b)-1", [(A3, 1, 0, 9), (A3, 1, 1, 9), (A3, 1, 0, 1), (A3, 4, 2, 1)]),
+    ("callstable", "a int64, b int64", ["int64", "int64", "bool"], "return a + 1, quo(a, b), a*2 > b", [(7, 2), (1, 0)]),
+    ("callstable2", "a int64, b int64", ["int64"], "x := (a - b*2) / quo(a, b); return x", [(7, 2), (1, 0), (4, 8)]),
+    ("callwhile", "p *T", ["int64"], "var n int64; for p != nil && p.Get() < 100 && n < 5 { p.Bump(60); n++ }; return n", [(t1(),), (None,), (t1(200),)]),
     ("orderp2", "p *T, a int64, b int64", ["int64"], "p.A += a / b; return 0", [(None, 1, 0), (None, 1, 1), (t1(), 1, 0)]),
     ("orderp3", "p *T, q *T", ["int64"], "p.A = q.A; return 0", [(None, t1()), (t1(), None), (None, None)]),
     ("orderp4", "p *T, xs []int64", ["int64"], "return p.A + xs[5]", [(None, A3), (t1(), A3)]),
@@ -444,6 +454,7 @@ func r_order5(xs []int64, a int, b int64) int64 { g := [][]int64{xs}; g[a][0] = 
 func r_order6(xs []int64, ys []int64, a int64, b int64) int64 { xs[ys[9]] = a / b; return 0 }
 func r_order7(xs []int64, a int64, b int64) int64 { xs[5], xs[a/b] = 1, 2; return 0 }
 func r_call1(a int64, xs []int64) int64 { return sq2(a) + xs[0] }
+func r_call7(a int64, xs []int64) bool { return xs[0] > 0 == (sq2(a) > 0) }
 func r_call2(a int64, xs []int64) int64 { return two2(sq2(a), sq2(xs[0])) }
 func two2(a int64, b int64) int64 { return a + b }
 func r_call5(a int64, xs []int64) (int64, int64) { return sq2(a), xs[0] }

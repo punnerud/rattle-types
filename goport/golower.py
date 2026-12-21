@@ -314,11 +314,22 @@ def order_open(roots):
                 go(getattr(x, f), above + (first,))
         spans.append((x, first, len(stack), above))
     go(tuple(roots), ())
+    # the operands of && and || run one after the other, by Go's own rule: what stands in another operand of a
+    # Logic above a node is not beside it
+    at = {first: (node, last) for node, first, last, _ in spans}
+    operands = {}
+    for node, first, last, _ in spans:
+        if isinstance(node, T.Logic):
+            operands[first], k = [], first + 1
+            for _ in node.items:
+                operands[first].append((k, at[k][1]))
+                k = at[k][1]
     for node, first, last, above in spans:
         if in_place(node):
             continue
+        apart = [r for a in above if a in operands and a != first for r in operands[a] if not r[0] <= first < r[1]]
         inside = {k for i, k in fails if first <= i < last}
-        beside = {k for i, k in fails if not first <= i < last and i not in above}
+        beside = {k for i, k in fails if not first <= i < last and i not in above and not any(lo <= i < hi for lo, hi in apart)}
         if inside and beside and len(inside | beside) > 1:
             return True
     return False
@@ -1238,8 +1249,23 @@ class Lowering:
         """Parts that run one after the other: at most one holds a call, that one is tame, and the others are
         constants and locals (of any type: what a local holds is the same before and after the call)."""
         calls = [p for p in parts if any(find(p, is_call))]
-        return len(calls) <= 1 and all(self.leaf(p, scalar=False, copied=True) for p in parts if not any(find(p, is_call))) \
+        return len(calls) <= 1 and all(self.stable(p, whole=True) for p in parts if not any(find(p, is_call))) \
             and all(self.tame(p) for p in calls)
+
+    def stable(self, x, whole=False):
+        """An expression that cannot fail and that no call can change: constants and the locals of `leaf` under
+        operators that never panic. whole: it may also be a local of any type, read as it is."""
+        x = unparen(x)
+        if self.leaf(x, scalar=not whole, copied=True):
+            return True
+        if x["k"] == "BinaryExpr" and x["Op"] in ("+", "-", "*", "&", "|", "^", "&^", "==", "!=", "<", "<=", ">", ">="):
+            return self.stable(x["X"]) and self.stable(x["Y"])
+        if x["k"] == "UnaryExpr" and x["Op"] in ("-", "+", "^", "!"):
+            return self.stable(x["X"])
+        if x["k"] == "CallExpr" and unparen(x["Fun"]).get("mode") == "type" and len(x["Args"]) == 1 \
+                and self.types.get(x.get("t"))[0] in ("int", "bool"):
+            return self.stable(x["Args"][0])
+        return False
 
     def tame(self, x):
         """An expression with one call in it, where no order of evaluation shows: whatever stands beside the call is a
@@ -1266,9 +1292,14 @@ class Lowering:
             return self.tame(x["Args"][0])
         if x["k"] == "BinaryExpr":
             a, b = x["X"], x["Y"]
-            if any(find(a, is_call)):
-                return self.leaf(b) and self.tame(a)
-            return self.leaf(a) and self.tame(b)
+            ca, cb = any(find(a, is_call)), any(find(b, is_call))
+            if x["Op"] in ("&&", "||"):          # Go fixes it: the left operand, then the right one if it is needed
+                return (not ca or self.tame(a)) and (not cb or self.tame(b))
+            if ca and cb:                        # two calls run in the order of the text, then the operator
+                return self.tame(a) and self.tame(b)
+            if ca:
+                return self.stable(b) and self.tame(a)
+            return self.stable(a) and self.tame(b)
         if x["k"] == "CallExpr" and unparen(x["Fun"]).get("mode") == "type" and len(x["Args"]) == 1:
             return self.tame(x["Args"][0])
         return False
