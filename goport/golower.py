@@ -372,6 +372,14 @@ class Boxed:
         self.name = name
 
 
+class Fresh:
+    """A new struct variable whose address is taken: it is declared as a record made here, so that a pointer to it
+    is known not to be nil, and to be no record that came from elsewhere."""
+
+    def __init__(self, name):
+        self.name = name
+
+
 class Lowering:
     def __init__(self, types, pkg):
         self.types, self.pkg = types, pkg
@@ -483,6 +491,11 @@ class Lowering:
         """The statements that store the value e (already a value: self.value) in a target of self.target."""
         if isinstance(target, Boxed):
             return [T.Assign((target.name,), self.box(e, tt, at), at=at)]
+        if isinstance(target, Fresh):
+            if isinstance(e, T.Record):
+                return [T.Assign((target.name,), e, at=at)]
+            tmp = T.Name(self.temp(), "local", at=at)
+            return [T.Assign((tmp,), e, at=at), T.Assign((target.name,), self.copied(tmp, tt, at), at=at)]
         if isinstance(target, Whole):
             tmp = T.Name(self.temp(), "local", at=at)
             return [T.Assign((tmp,), e, at=at), *(self.fill(target.place, tmp, tt, at) or [T.Do(copy.deepcopy(target.place), at=at)])]
@@ -493,7 +506,7 @@ class Lowering:
         temporary, after the others: such a value is new (a result of a call), and the stores cannot fail."""
         plain, after = [], []
         for target, tt in targets:
-            if isinstance(target, (Whole, Boxed)):
+            if isinstance(target, (Whole, Boxed, Fresh)):
                 if isinstance(target, Whole) and failures(target.place):
                     self.no(ORDER)
                 tmp = T.Name(self.temp(), "local", at=at)
@@ -577,6 +590,9 @@ class Lowering:
                         claims[n] = (ty_of(t), ())
                         if box:                    # its address is taken: from here on the parameter lives in a box
                             entry.append(T.Assign((here,), self.box(T.Name(n, "local", at=self.at(f)), t, self.at(f)), at=self.at(f)))
+                        elif t[0] == "struct" and ident is not None and ident.get("o") and ident["o"]["id"] in self.boxed:
+                            # the callee's own copy, said once more: a record made here, so a pointer to it is not nil
+                            entry.append(T.Assign((here,), self.copied(T.Name(n, "local", at=self.at(f)), t, self.at(f)), at=self.at(f)))
             return names
         if d["Recv"] is not None:
             recv = self.types.table[sig["recv"]]
@@ -725,10 +741,10 @@ class Lowering:
                     e = self.value(e, t, et)
                 else:
                     e = self.zero(t, spec)
-                if ident["o"]["id"] in self.boxed and t[0] != "struct":
-                    e = self.box(e, t, self.at(spec))
                 target = T.Name(self.temp() if ident["Name"] == "_" else self.local(ident), "local", at=self.at(ident))
-                out += self.flush([T.Assign((target,), e, at=self.at(spec))])
+                if ident["o"]["id"] in self.boxed:
+                    target = (Fresh if t[0] == "struct" else Boxed)(target)
+                out += self.flush(self.put(target, t, e, self.at(spec)))
         return out
 
     def assign(self, s):
@@ -775,8 +791,8 @@ class Lowering:
                 kinds.add("nilmap" if self.types.get(unparen(l)["X"].get("t"))[0] == "map" else "index")
             elif isinstance(target, T.Field):
                 kinds |= failures(target)
-            elif isinstance(target, Whole):
-                self.no("a struct in an assignment of several values")
+            elif isinstance(target, (Whole, Fresh)):
+                self.no("a struct whose address is taken, in an assignment of several values")
                 return []
             targets.append((target, tt))
         for k, ((target, tt), r) in enumerate(zip(targets, rhs)):
@@ -820,7 +836,8 @@ class Lowering:
                     self.why[t[1] if len(t) > 1 else "an expression without a type"] += 1
                     t = BAD
                 name = T.Name(self.temp() if l["Name"] == "_" else self.local(l), "local", at=at)
-                targets.append((Boxed(name) if t is not BAD and l["o"]["id"] in self.boxed and t[0] != "struct" else name, t))
+                boxed = t is not BAD and l["o"]["id"] in self.boxed
+                targets.append(((Fresh if t[0] == "struct" else Boxed)(name) if boxed else name, t))
             else:
                 targets.append(self.target(l, strict=is_call(r)))
         if r["k"] == "IndexExpr" and self.types.get(r["X"].get("t"))[0] == "map":
@@ -865,7 +882,7 @@ class Lowering:
             name = T.Name(self.local(v), "local", at=at)
             if o["id"] in self.boxed:
                 if t[0] == "struct":              # it is shared: a store writes into the record that is there
-                    return (name if o.get("def") else Whole(name)), t
+                    return (Fresh(name) if o.get("def") else Whole(name)), t
                 return (Boxed(name) if o.get("def") else self.cell(name, t, at)), t
             return name, t
         if v["k"] in ("SelectorExpr", "StarExpr") and (v["k"] == "StarExpr" or v.get("sel") == "field"):
