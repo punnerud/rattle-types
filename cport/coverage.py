@@ -5,6 +5,9 @@ why the others are refused. Nothing of a corpus is compiled to code or run: clan
 A function counts once, under the FIRST thing in it that the lowering refuses (it stops there), so a reason that
 often comes second is under-counted. The ranking says what to add first, not how much each addition would gain.
 
+Every lowered function also goes through the shared checker and the planner (the helper's opinion; AnTT is not
+asked): a crash of either is counted, and so are the obligation sites by kind and by what the planner says.
+
 A corpus written for another target is parsed for that target (`-target`), and the widths and the signedness of
 char are then asked of clang for that target too (rules.platform).
 
@@ -17,11 +20,11 @@ import sys
 import time
 from pathlib import Path
 
-from shared import tree as T
+from shared import check as K, prove as P, tree as T
 from .cdump import ParseError, TooBig, Unit
-from .clower import functions
+from .clower import lowered
 from .proposed import Fits, Wrap
-from .rules import SCRATCH, platform
+from .rules import SCRATCH, language, platform
 
 ZIG = Path("/Volumes/StorSSD/rscode-build/zig/lib/libc")
 CRATES = Path("/Volumes/StorSSD/rscode-build/cargo-home/registry/src/index.crates.io-1949cf8c6b5b557f")
@@ -62,7 +65,7 @@ def measure(name, limit=None):
     work = SCRATCH / "coverage"
     work.mkdir(parents=True, exist_ok=True)
     stats, reasons, details, nodes = collections.Counter(), collections.Counter(), collections.defaultdict(collections.Counter), collections.Counter()
-    examples = {}
+    examples, sites, lang = {}, collections.Counter(), language()
     t = time.time()
     for path in files:
         stats["files"] += 1
@@ -75,8 +78,15 @@ def measure(name, limit=None):
         except TooBig:
             stats["files skipped: the AST is too large for the memory budget"] += 1
             continue
-        for fname, d, f, why in functions(unit):
+        for d in unit.functions:
+            fname = d.get("name")
             stats["functions"] += 1
+            try:
+                f, why = lowered(unit, d)
+            except Exception as e:                # never seen; counted, so that a crash cannot hide
+                stats["lowering crashes"] += 1
+                examples.setdefault("lowering crash", f"{path.relative_to(c['root'])}: {fname}: {type(e).__name__}: {e}"[:300])
+                continue
             if f is None:
                 reasons[why[0]] += 1
                 if why[1]:
@@ -84,22 +94,38 @@ def measure(name, limit=None):
                 examples.setdefault(why[0], f"{path.relative_to(c['root'])}: {fname}")
                 continue
             stats["lowered"] += 1
-            sites = 0
+            stats["lowered with structs as records (refused before)" if f.mode == "records" else "lowered the old way"] += 1
+            n_sites = 0
             for n in T.walk(f.body):
                 if isinstance(n, Fits):
                     nodes[f"Fits, {n.kind}"] += 1
-                    sites += 1
+                    n_sites += 1
                 elif isinstance(n, Wrap):
                     nodes["Wrap"] += 1
                 elif isinstance(n, T.Item):
                     nodes["index"] += 1
-                    sites += 1
+                    n_sites += 1
                 elif isinstance(n, T.Op) and n.op in ("truncdiv", "truncmod"):
                     nodes["division"] += 1
-                    sites += 1
+                    n_sites += 1
+                elif isinstance(n, T.NonNil):
+                    nodes["NonNil"] += 1
+                    n_sites += 1
+                elif isinstance(n, (T.Record, T.Field, T.Ref)):
+                    nodes[type(n).__name__] += 1
                 elif isinstance(n, T.Call):
                     nodes["call"] += 1
-            stats["lowered, with an obligation"] += bool(sites)
+            stats["lowered, with an obligation"] += bool(n_sites)
+            try:
+                run = K.check(f, lang)
+                planner = P.Planner(run)
+                stats["checked"] += 1
+                stats["checked: too large for the checker's budget"] += bool(getattr(run, "too_large", False))
+                for (kind, _), site in run.sites.items():
+                    sites[f"{kind}: {planner.plan(site).status}"] += 1
+            except Exception as e:
+                stats["checker crashes"] += 1
+                examples.setdefault("checker crash", f"{path.relative_to(c['root'])}: {fname}: {type(e).__name__}: {e}"[:300])
             arrays = [p for p in f.params if p[1] == "list"]
             stats["array parameters of lowered functions"] += len(arrays)
             stats["of those, with a declared length"] += sum(1 for g in f.given if isinstance(g[1], T.Prim))
@@ -112,7 +138,8 @@ def measure(name, limit=None):
             "stats": dict(stats), "share lowered": round(stats["lowered"] / n, 4) if n else None,
             "refusals, by the first reason met": [(r, k, examples.get(r, "")) for r, k in reasons.most_common()],
             "details": {r: d.most_common(6) for r, d in details.items() if r in dict(reasons.most_common(12))},
-            "nodes in lowered functions": dict(nodes), "first parse error": examples.get("parse error"),
+            "nodes in lowered functions": dict(nodes), "obligation sites, by kind and the planner's opinion": dict(sorted(sites.items())),
+            "first checker crash": examples.get("checker crash"), "first lowering crash": examples.get("lowering crash"), "first parse error": examples.get("parse error"),
             "seconds": round(time.time() - t, 1)}
 
 
