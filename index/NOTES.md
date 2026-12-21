@@ -75,3 +75,72 @@ most read features copied into the hot file, so a typical query needs only the h
   validation) could go into the design text, with the rule that a fingerprint hit never answers whether code is valid.
 - **Proof objects**: the lock keeps proof hashes, not proofs. The validation table's `proof_at` says so. When proofs are
   kept, `proof_at` should point to them, so a reader can have AnTT check them again.
+
+## Lookup across languages (`xlang.py`): decisions, and why
+
+- **The language is part of the key of a validation, and the lookup must ask for it.** The core-tree hash covers the
+  qualified name, the parameters and the body. Nothing in it names the language, and two adapters can write the very
+  same tree: 50 of 406 generated functions do so in Python and Kotlin, and 5 of the adapters' 25 samples, one of them
+  (`xs[i]`) with another meaning for a negative index. DESIGN.md already puts the language into every result key
+  (`hashing.reuse_key`); the index's `validate.lookup` reads by the hash and, unless a context is given, returns the
+  rows of every context. `xlang.validations` and `xlang.checked` read and guard by the language and version as well.
+  The stored index should do the same before it holds a second language.
+- **A second hash beside the first, never in place of it.** `xshape` is over the erased tree and finds candidates;
+  the core-tree hash is over the tree as lowered and is the only thing a row is keyed on. `describe` computes the
+  hash before anything is erased, and a test compares it with `hashing.exact`.
+- **An erasure is allowed only if a pair that differs there is worth showing AND the difference can be said in one
+  line.** Each one in the README's table has both columns. The answer prints the stated rules in which the two
+  languages differ (`Language.ints`, `index`, `division`, `bool_is_int`) and the erasures that fired, so the reader
+  sees "integers: unbounded here, wrap there" beside every candidate from another language.
+- **The two divisions are not erased from the shape; they are merged in one extra kind of fingerprint feature.**
+  `a // b` and `a / b` differ on negative operands, so one shape for both would turn the commonest near miss between
+  Python and the others into an exact match (the planted fault: 722 of 10,970 pairs of a near miss and its base get
+  one shape). But a Python function with a division shares no strict feature with its Go twin above the division
+  node, so it would not be found at all; the loose kind (hashed apart, so it can only meet itself) finds it, and
+  the candidate's line says `DIVISION DIFFERS`. Measured: +2.3 points found first in the plain setting, +1.1 varied.
+- **`compare`, `loop` and `items` go beyond what the adapters' cross-checks erased.** They were added after
+  measuring: with the adapters' erasures alone the shape finds 77.8 % (plain) and 39.6 % (varied); with all, 88.3 %
+  and 69.3 %. `loop` is not only for the generated variation: the Java and Go adapters lower
+  `for (i = 1; i < n + 1; i++)` to a `while` and the Kotlin and Python adapters write a `for` over a range, so the
+  plain printings differed there too. Each of the three changes what is evaluated when (the README says how), which
+  is fine for finding and is why none of them may ever touch the key.
+- **A loop is normalised towards `while`, not towards `for`.** Every `for` over a range can be written as the
+  `while` form by looking at the loop alone; the other direction needs to know that the body does not assign the
+  counter and that the bound does not change.
+- **What is not erased, though it costs hits:** a helper local (`t = xs[i]`: 1,448 varied pairs, none found by
+  shape) and the order of independent leading statements (312, none). Both need a data-flow argument (copy
+  propagation; commuting statements), not a rewrite of one node, and a wrong one would merge functions that differ.
+  They are left to the fingerprint.
+- **The corpus is generated from descriptions, and every printing is run.** A corpus written by hand in five
+  languages would be small; one taken from the network was ruled out. The generator's risk is that it measures
+  itself, so: each language draws its own variation; two algorithms with the same outputs are never both kept;
+  every printing is compiled and run in every language and compared (a wrong Kotlin precedence in the printer was
+  found by comparing trees, not outputs: `s xor x and 7` happened to compute the same as `s xor (x and 7)` there).
+- **The corpus is harder for the fingerprint than real code, and easier for the shape.** Small sibling functions
+  that differ in one operator are the worst case for "rarest 4 features" and the best case for an exact hash. The
+  README says so beside the numbers; they are not numbers for real code.
+- **The in-memory index reuses `query.search`, `features.spread` and the sketch of `store.py` unchanged,** so the
+  fingerprint numbers are those of the stored index's query on the same features.
+- **Test rows are test rows.** The measurement gives every record a row marked `xlang test rows` so that "0
+  validations returned" means something. No row from the planner is called a validation, and AnTT was not run.
+
+## Requests to other parts of the repo, from the cross-language work (not done here)
+
+- **index/store.py, build.py, query.py**: a fourth exact kind (`xshape`), the language-neutral fingerprint
+  (features of the erased tree, and the loose division kind), and a lookup of validations that takes the language
+  and version. `coretree.rules()` hashes only the Python lowering's texts: with other languages in one index, the
+  rules version must cover each adapter's lowering, per language.
+- **query.py**: the budget of 4, then 10 features is too small for functions of about 30 nodes among many siblings:
+  on the varied corpus, reading up to 50 gives 74.7 % found first against 49.2 %. A budget that grows as the
+  function shrinks was not tried.
+- **goport, javaport**: `for (i = lo; i < hi; i++)` is lowered to a `For` over a range when the bound is a name or a
+  length, and to a `While` when it is `n + 1`. One form for both would make the `loop` erasure unnecessary there.
+- **javaport/klower.py**: `xs[i - 1] = t` is lowered through a temporary (`$t1 = i - 1`), which Java's lowering of
+  the same statement does not have; the two then differ in shape.
+- **shared/borrow.py**: a goal is matched as one text. Between Python and the fixed-width languages the index
+  obligation shares its upper bound and not its lower one (`0 <= len + i` against `0 <= i`), so half of the formulas
+  and only a quarter of the goals are the same. A bank that matches formula by formula, or that knows that
+  `0 <= i` gives `0 <= len(xs) + i`, would offer Java's proof to Python (the other direction does not follow).
+- **A bank across languages needs the index.** The donor is "the same algorithm in another language", which the
+  neutral shape finds; `borrow.Bank` today is filled from the same run. The link is not built: `xlang borrow` only
+  counts what such a link would offer.

@@ -6,7 +6,8 @@
     python3 -I index/run.py query   FILE NAME [--index DIR_OR_URL] [--sqlite]
     python3 -I index/run.py serve   DIR [PORT]        # 127.0.0.1 only, with Range requests
     python3 -I index/run.py measure [...]
-    python3 -I index/run.py test
+    python3 -I index/run.py test                                         # tests.py, then xtests.py (xtest: the second alone)
+    python3 -I index/run.py xlang   corpus | measure | borrow | all | query KEY FROM TO    # across languages (xlang.py)
 """
 import os
 import sys
@@ -28,7 +29,14 @@ if __name__ == "__main__":
     elif cmd == "measure":
         from index.measure import main
     elif cmd == "test":
-        from index.tests import main
+        from index import tests, xtests
+
+        def main(args):
+            return tests.main(args) | xtests.main(args)
+    elif cmd == "xtest":
+        from index.xtests import main
+    elif cmd == "xlang":
+        from index.xlang import main
     else:
         sys.exit(__doc__)
     sys.exit(main(args))
