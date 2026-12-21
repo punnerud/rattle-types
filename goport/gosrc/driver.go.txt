@@ -118,6 +118,18 @@ func dec(t reflect.Type, v any, h *heap) reflect.Value {
 		if v != nil {
 			out.Set(reflect.ValueOf(errors.New("an error")))
 		}
+	case reflect.Slice, reflect.Array:
+		extra := 0
+		if m, ok := v.(map[string]any); ok {
+			extra, v = num[int](m["c"]), m["s"]
+		}
+		xs := v.([]any)
+		if t.Kind() == reflect.Slice {
+			out.Set(reflect.MakeSlice(t, len(xs), len(xs)+extra))
+		}
+		for i, x := range xs {
+			out.Index(i).Set(dec(t.Elem(), x, h))
+		}
 	default:
 		panic("driver: an argument of kind " + t.Kind().String())
 	}
@@ -144,6 +156,11 @@ func (e *enc) o(x any) any { return e.out(reflect.ValueOf(x)) }
 
 func (e *enc) out(v reflect.Value) any {
 	switch v.Kind() {
+	case reflect.Interface:
+		if v.IsNil() {
+			return nil
+		}
+		return "error"
 	case reflect.Ptr:
 		if v.IsNil() {
 			return nil

@@ -63,6 +63,7 @@ STRUCTS = {"T": [("A", "int64"), ("B", "int32"), ("Ok", "bool"), ("Next", "*T")]
 TYPES = "\n".join(f"type {n} struct {{ {'; '.join(f'{f} {t}' for f, t in fs)} }}" for n, fs in STRUCTS.items()) + "\ntype N int64\n"
 # the places of an integer type that a value of a type gives: (path, type)
 PATHS = {"*T": [(".A", "int64"), (".B", "int32"), (".Next.A", "int64")], "T": [(".A", "int64"), (".B", "int32")],
+         "[]*T": [("[0].A", "int64"), ("[1].A", "int64"), ("[1].B", "int32"), ("[2].Next.A", "int64")],
          "*U": [(".N", "int16"), (".In.A", "int64"), (".In.B", "int32"), (".P.A", "int64")],
          "U": [(".N", "int16"), (".In.A", "int64"), (".In.B", "int32"), (".P.A", "int64")], "*int64": [("*", "int64")]}
 
@@ -344,6 +345,13 @@ EDGE = [
     ("callstable", "a int64, b int64", ["int64", "int64", "bool"], "return a + 1, quo(a, b), a*2 > b", [(7, 2), (1, 0)]),
     ("callstable2", "a int64, b int64", ["int64"], "x := (a - b*2) / quo(a, b); return x", [(7, 2), (1, 0), (4, 8)]),
     ("callwhile", "p *T", ["int64"], "var n int64; for p != nil && p.Get() < 100 && n < 5 { p.Bump(60); n++ }; return n", [(t1(),), (None,), (t1(200),)]),
+    ("plist", "ps []*T, i int", ["int64"], "return ps[i].A", [([t1(1), None, t1(3)], 0), ([t1(1), None, t1(3)], 1), ([t1(1), None, t1(3)], 3), ([], 0)]),
+    ("plist2", "ps []*T, p *T", ["int64", "bool"], "ps[0] = p; p.A = 9; ps[1].A = 0; return ps[0].A, ps[0] == ps[1]", [([t1(1), t1(2)], t1(5)), twice(t1(7)) and ([t1(1), None], t1(5))] + [(lambda b: ([b, b], b))(t1(4))]),
+    ("plist3", "ps []*T, p *T", ["int", "int64"], "qs := append(ps, p, nil); var s int64; for _, x := range qs { if x != nil { x.A++; s += x.A } }; return len(qs), s", [([t1(1), None], t1(5)), ((lambda b: ([b, b], b))(t1(4)))]),
+    ("plist4", "a int64", ["[]*T", "[2]*T", "int"], "ps := []*T{&T{A: a}, nil, new(T)}; arr := [2]*T{ps[0]}; brr := arr; brr[1] = ps[2]; return ps, arr, len(brr)", [(5,)]),
+    ("plist5", "es []error, e error", ["int", "bool"], "n := 0; for _, x := range es { if x != nil { n++ } }; es[0] = e; return n, es[0] == nil", [([None, "error"], "error"), (["error"], None), ([], None)]),
+    ("plist6", "ps []*T", ["int64"], "ps[0].A = 1; ps[1].A = 0; return 10 / ps[0].A", [([t1(1), t1(2)],), ((lambda b: ([b, b],))(t1(4)))]),
+    ("plist7", "arr [2]*T", ["int64"], "arr[1] = arr[0]; arr[1].A = 44; return arr[0].A", [([t1(1), t1(2)],), ([None, t1(2)],)]),
     ("orderp2", "p *T, a int64, b int64", ["int64"], "p.A += a / b; return 0", [(None, 1, 0), (None, 1, 1), (t1(), 1, 0)]),
     ("orderp3", "p *T, q *T", ["int64"], "p.A = q.A; return 0", [(None, t1()), (t1(), None), (None, None)]),
     ("orderp4", "p *T, xs []int64", ["int64"], "return p.A + xs[5]", [(None, A3), (t1(), A3)]),
@@ -426,7 +434,8 @@ func r_inner2(xs []int64) *int64 { return &xs[0] }
 func r_arrfield(q *Q) int64 { return q.arr[0] }
 func r_arrcopy(q *Q) Q { return *q }
 func r_embed(q *Q) int64 { return q.x }
-func r_ptrslice(ps []*P) int { return len(ps) }
+func l_ptrslice(ps []*P) int { return len(ps) }
+func r_ptrmap(m map[int]*P) int { return len(m) }
 func r_structslice(ps []P) int { return len(ps) }
 func r_nilfunc(a int64) int64 { var f func() int64 = nil; _ = f; return a }
 func r_loopaddr(n int) int { s := 0; for i := 0; i < n; i++ { p := &i; s += *p }; return s }
@@ -496,11 +505,11 @@ MUST_REFUSE = {"r_order": "more than one way", "r_call": "a call inside a larger
                "r_arr2": "array of arrays", "r_mapkey": "map with a key", "r_select": "select", "r_recover": "defer",
                "r_imethod": "call of a method of an interface", "r_errcmp": "two interface values", "r_errconv": "interface value",
                "r_inner": "a pointer to a field or to an element", "r_arrfield": "an array inside a struct",
-               "r_arrcopy": "an array inside a struct", "r_embed": "embedded struct", "r_ptrslice": "a slice of pointers",
+               "r_arrcopy": "an array inside a struct", "r_embed": "embedded struct", "r_ptrmap": "a map of pointers",
                "r_structslice": "a slice of structs", "r_nilfunc": "function value", "r_loopaddr": "the address of a loop variable",
                "r_structcmp": "== on values", "r_swptr": "a switch on a pointer", "r_ptrarr": "an index into a value that is no slice",
                "r_ptrconv": "conversion between types", "r_methodval": "function value", "r_keys2": "not in the order of the fields", "r_arrlive": "a slice of it may be in use"}
-MUST_LOWER = ("sq2", "bump2", "D.Twice", "D.Set", "l_err", "l_ptr", "l_struct", "l_pkg", "l_pkg2", "l_method", "l_method2", "l_field", "l_store", "l_inner", "l_call", "two2", "l_order", "r_keys", "P.Error", "P.Val")
+MUST_LOWER = ("sq2", "bump2", "D.Twice", "D.Set", "l_err", "l_ptr", "l_struct", "l_pkg", "l_pkg2", "l_method", "l_method2", "l_field", "l_store", "l_inner", "l_call", "l_ptrslice", "two2", "l_order", "r_keys", "P.Error", "P.Val")
 
 
 def check_refusals(work):
@@ -548,6 +557,12 @@ def split_type(t):
     return (t,)
 
 
+def int_kind(t):
+    """split_type for the part of the generator that knows numbers, strings and their containers only: a type with a
+    pointer, a struct or an error in it is none of its kinds."""
+    return ("ref",) if refs(t) else split_type(t)
+
+
 def refs(t):
     """Does a value of this type hold a pointer, a struct or an error? Then the driver reads and prints it by
     reflection, with the call's heap."""
@@ -593,7 +608,7 @@ def to_json(v, t, heap=None):
     if t == "error":
         return None if v is None else 1
     if k[0] in ("slice", "array"):
-        items = [to_json(x, k[-1]) for x in v]
+        items = [to_json(x, k[-1], heap) for x in v]
         return {"s": items, "c": v.extra} if isinstance(v, Cap) else items
     if k[0] == "map":
         return None if v is None else [[to_json(a, k[1]), to_json(b, k[2])] for a, b in v.items()]
@@ -621,9 +636,9 @@ def to_model(v, t, memo=None):
     if t == "error":
         return None if v is None else AN_ERROR
     if k[0] in ("slice", "array"):
-        s = new_slice(to_model(x, k[-1]) for x in v)
+        s = new_slice(to_model(x, k[-1], memo) for x in v)
         s.cap += getattr(v, "extra", 0)
-        s.buf.items += [0] * getattr(v, "extra", 0)        # the room beyond the length holds zeros, as make leaves it
+        s.buf.items += [None if refs(k[-1]) else 0] * getattr(v, "extra", 0)        # the room beyond the length holds zeros, as make leaves it
         return s
     if k[0] == "map":
         m = Map() if v is None else Map((to_model(a, k[1]), to_model(b, k[2])) for a, b in v.items())
@@ -655,6 +670,8 @@ def show(v, t, seen):
         return [show(v.f[f"main.{t}.{f}"], ft, seen) for f, ft in STRUCTS[t]]
     if t == "error":
         return None if v is None else "error"
+    if k[0] in ("slice", "array") and refs(k[-1]):
+        return [show(x, k[-1], seen) for x in v.list()]
     return encode(v)
 
 
@@ -712,7 +729,7 @@ class Gen:
     def index(self, n, names, d=1):
         """An index into n: mostly one that a loop gave or a small number, so that most runs go on."""
         r = self.r
-        kind = split_type(names[n])[0]
+        kind = int_kind(names[n])[0]
         loops = [k for k, t in names.items() if t == "int" and k.startswith("i")]
         c = r.random()
         if c < 0.45 and loops:
@@ -741,6 +758,9 @@ class Gen:
         us = [n for n, t in names.items() if t in ("*U", "U")]
         ips = [n for n, t in names.items() if t == "*int64"]
         kinds = ["store", "store", "store", "incr"]
+        lists = [n for n, t in names.items() if t == "[]*T"]
+        if lists and ptrs:
+            kinds += ["list", "list"]
         if ptrs:
             kinds += ["assign", "assign", "next", "guard", "guard", "method", "method", "bool", "copy", "copy"]
         if vals:
@@ -758,6 +778,19 @@ class Gen:
             name = self.fresh(names, prefix)
             names[name] = t
             return [f"{name} := {e}", f"_ = {name}"]
+        if kind == "list":
+            ps, c = r.choice(lists), r.random()
+            i = r.choice(["0", "1", "2", f"len({ps}) - 1", self.small(names)])
+            if c < 0.3:
+                return [f"{ps}[{i}] = {r.choice([p, q, 'nil', '&' + new_t()])}"]
+            if c < 0.55:
+                return [f"{p} = {ps}[{i}]"] if p not in frozen else declare("p", "*T", f"{ps}[{i}]")
+            if c < 0.7 and ps not in frozen:
+                return [f"{ps} = append({ps}, {r.choice([p, q, 'nil'])})"]
+            if c < 0.8 and ps not in frozen:
+                return [f"{ps} = {ps}[{r.choice(['1', '', '0'])}:{r.choice(['', 'len(' + ps + ') - 1', '2'])}]"]
+            x = self.fresh(names, "x")
+            return [f"for _, {x} := range {ps} {{ if {x} != nil {{ {x}.A {r.choice(['+', '-', '^'])}= {self.safe('int64', names)} }} }}"]
         if kind in ("store", "incr"):
             place, t = r.choice(self.places(names))
             if kind == "incr":
@@ -870,23 +903,23 @@ class Gen:
             a, av = self.expr(other, d - 1, names)
             return f"{t}({self.loose(other, names) if av is not None else a})", None
         if c < 0.80:
-            pool = [n for n, nt in names.items() if split_type(nt)[0] in ("slice", "array") and split_type(nt)[-1] == t]
+            pool = [n for n, nt in names.items() if int_kind(nt)[0] in ("slice", "array") and int_kind(nt)[-1] == t]
             pool += [n for n, nt in names.items() if nt == "string" and t == "uint8"]
             if pool:
                 n = r.choice(pool)
                 return f"{n}[{self.index(n, names, d - 1)}]", None
         if c < 0.86 and t == "int":
-            pool = [n for n, nt in names.items() if split_type(nt)[0] in ("slice", "array", "map") or nt == "string"]
+            pool = [n for n, nt in names.items() if int_kind(nt)[0] in ("slice", "array", "map") or nt == "string"]
             if pool:
                 n = r.choice(pool)
-                if split_type(names[n])[0] == "array":
+                if int_kind(names[n])[0] == "array":
                     return f"len({n})", "c"
-                return (f"cap({n})" if split_type(names[n])[0] == "slice" and r.random() < 0.3 else f"len({n})"), None
+                return (f"cap({n})" if int_kind(names[n])[0] == "slice" and r.random() < 0.3 else f"len({n})"), None
         if c < 0.92:
-            pool = [n for n, nt in names.items() if split_type(nt)[0] == "map" and split_type(nt)[2] == t]
+            pool = [n for n, nt in names.items() if int_kind(nt)[0] == "map" and int_kind(nt)[2] == t]
             if pool:
                 n = r.choice(pool)
-                return f"{n}[{self.key(split_type(names[n])[1], names)}]", None
+                return f"{n}[{self.key(int_kind(names[n])[1], names)}]", None
         if c < 0.96:
             return f"{r.choice(['min', 'max'])}({self.expr(t, d - 1, names)[0]}, {self.loose(t, names)})", None
         return self.lit(t)
@@ -912,7 +945,7 @@ class Gen:
         return f"{prefix}{self.count}"
 
     def slices(self, names, frozen=()):
-        return [n for n, nt in names.items() if split_type(nt)[0] == "slice" and n not in frozen]
+        return [n for n, nt in names.items() if int_kind(nt)[0] == "slice" and n not in frozen]
 
     def small(self, names):
         """A small length: mostly 0 .. 5, now and then negative."""
@@ -923,9 +956,9 @@ class Gen:
 
     def slice_expr(self, t, names):
         """An expression of slice type t."""
-        r, elem = self.r, split_type(t)[1]
+        r, elem = self.r, int_kind(t)[1]
         pool = [n for n, nt in names.items() if nt == t]
-        arrays = [n for n, nt in names.items() if split_type(nt)[0] == "array" and split_type(nt)[2] == elem]
+        arrays = [n for n, nt in names.items() if int_kind(nt)[0] == "array" and int_kind(nt)[2] == elem]
         c = r.random()
         if c < 0.12 or not pool:
             return "[]%s{%s}" % (elem, ", ".join(self.expr(elem, 1, names)[0] for _ in range(r.randint(0, 3))))
@@ -986,11 +1019,11 @@ class Gen:
                     b, bv = self.expr(t, 2, names)
                     out.append(f"{name} {op}= {self.loose(t, names) if op in '/%' and bv == 0 else b}")
             elif c < 0.40:
-                pool = [k for k, t in names.items() if split_type(t)[0] in ("slice", "array", "map")]
+                pool = [k for k, t in names.items() if int_kind(t)[0] in ("slice", "array", "map")]
                 if not pool:
                     continue
                 name = r.choice(pool)
-                k = split_type(names[name])
+                k = int_kind(names[name])
                 if k[0] == "map":
                     key = self.key(k[1], names, safe=True)
                     out.append(f"delete({name}, {key})" if r.random() < 0.2 else f"{name}[{key}] {r.choice(['', '+', '*'])}= {self.expr(k[2], 2, names)[0]}")
@@ -1046,7 +1079,7 @@ class Gen:
             elif c < 0.79 and len(ints) >= 2:
                 a = r.choice(ints)
                 same = [k for k in ints if names[k] == names[a] and k != a]
-                sl = [k for k in self.slices(names) if split_type(names[k])[1] == names[a]]
+                sl = [k for k in self.slices(names) if int_kind(names[k])[1] == names[a]]
                 if same and r.random() < 0.5:
                     out.append(f"{a}, {same[0]} = {same[0]}, {self.safe(names[a], names)}")
                 elif sl:
@@ -1054,12 +1087,12 @@ class Gen:
                     i, j = self.index(s, names, 0), self.index(s, names, 0)
                     out.append(f"{a}, {s}[{i}] = {s}[{j}], {a}" if r.random() < 0.5 else f"{s}[{i}], {s}[{j}] = {s}[{j}], {s}[{i}]")
             elif c < 0.83:
-                maps = [k for k, t in names.items() if split_type(t)[0] == "map"]
+                maps = [k for k, t in names.items() if int_kind(t)[0] == "map"]
                 if maps:
                     m = r.choice(maps)
                     v, ok = self.fresh(names), self.fresh(names, "ok")
-                    out += [f"{v}, {ok} := {m}[{self.key(split_type(names[m])[1], names)}]", f"_, _ = {v}, {ok}"]
-                    names[v], names[ok] = split_type(names[m])[2], "bool"
+                    out += [f"{v}, {ok} := {m}[{self.key(int_kind(names[m])[1], names)}]", f"_, _ = {v}, {ok}"]
+                    names[v], names[ok] = int_kind(names[m])[2], "bool"
             elif c < 0.87 and "s" in names:
                 name = self.fresh(names, "t")
                 c2 = r.random()
@@ -1074,13 +1107,13 @@ class Gen:
                     out += [f"{name} := {e}", f"_ = {name}"]
                     names[name] = "string"
             elif c < 0.90:
-                arrays = [k for k, t in names.items() if split_type(t)[0] == "array"]
+                arrays = [k for k, t in names.items() if int_kind(t)[0] == "array"]
                 if arrays:
                     a, name = r.choice(arrays), self.fresh(names, "arr")
                     out += [f"{name} := {a}", f"_ = {name}"]
                     names[name] = names[a]
                     b = self.fresh(names, "b")
-                    out += [f"{a}[{r.randint(0, 3)}] = {self.expr(split_type(names[a])[2], 1, names)[0]}", f"{b} := {a} == {name}", f"_ = {b}"]
+                    out += [f"{a}[{r.randint(0, 3)}] = {self.expr(int_kind(names[a])[2], 1, names)[0]}", f"{b} := {a} == {name}", f"_ = {b}"]
                     names[b] = "bool"
             elif c < 0.93 and self.callees and not loop:
                 name, params, res = r.choice(self.callees)
@@ -1131,14 +1164,14 @@ class Gen:
         if t == "T":
             pool = [n for n, nt in names.items() if nt == "*T"]
             return f"*{self.r.choice(pool)}" if pool and not self.named else "T{}"
-        if t.startswith("*") or t == "error":
+        if t.startswith("*") or t == "error" or t == "[]*T":
             return "nil"
         return {"string": '"none"'}.get(t) or f"{t}{{}}"
 
     def loop(self, names, d, frozen, results):
         r, out = self.r, []
         inner = dict(names)
-        sl = [k for k, t in names.items() if split_type(t)[0] in ("slice", "array")]
+        sl = [k for k, t in names.items() if int_kind(t)[0] in ("slice", "array")]
         c = r.random()
         i = self.fresh(names, "i")
         if c < 0.30 and sl:
@@ -1150,7 +1183,7 @@ class Gen:
                 inner[i] = "int"
                 out.append(f"_ = {i}")
             if form != "key":
-                inner[v] = split_type(names[s])[-1]
+                inner[v] = int_kind(names[s])[-1]
                 out.append(f"_ = {v}")
             hold = frozen | {i, v}
         elif c < 0.50 and sl:
@@ -1191,13 +1224,13 @@ class Gen:
         self.structs = r.random() < 0.6
         if self.structs:
             params += [("p", "*T"), ("q", "*T")]
-            params += [(n, t) for n, t, chance in (("t", "T", 0.5), ("u", "*U", 0.4), ("w", "U", 0.15), ("e", "error", 0.3), ("ip", "*int64", 0.35), ("jp", "*int64", 0.2))
+            params += [(n, t) for n, t, chance in (("t", "T", 0.5), ("u", "*U", 0.4), ("w", "U", 0.15), ("e", "error", 0.3), ("ip", "*int64", 0.35), ("jp", "*int64", 0.2), ("ps", "[]*T", 0.3))
                        if r.random() < chance]
         results = [r.choice(list(INTS)) for _ in range(r.randint(1, 3))]
         if r.random() < 0.3:
             results.append(r.choice(["bool", "[]" + elem, "string"]))
         if self.structs and r.random() < 0.4:
-            results.append(r.choice(["*T", "T", "error", "*int64"]))
+            results.append(r.choice(["*T", "T", "error", "*int64", "[]*T"]))
         names = dict(params)
         named = self.named = r.random() < 0.2
         if named:
@@ -1488,7 +1521,7 @@ def check(programs, sigs, inputs, tag="harness", timeout=600, checker=True):
                 bad.append((name, describe(args), model, None))
             continue
         seen = {}
-        post = [encode(to_model(a, t)) if split_type(t)[0] == "array" else show(m, t, seen) for a, t, m in zip(args, types, model_args)]
+        post = [show(to_model(a, t, memo), t, seen) if split_type(t)[0] == "array" else show(m, t, seen) for a, t, m in zip(args, types, model_args)]
         try:
             res = results_of(model, all_sigs[name], seen) if model[0] == "ok" else None
         except (KeyError, AttributeError, TypeError, ValueError) as e:

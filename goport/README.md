@@ -168,6 +168,9 @@ evaluation open":
   a call may stand inside another call, among the results of a `return`, or among the fields of a struct literal, if
   it is the only call there and the parts beside it are constants and locals (`return f(x), nil`, `g(a, f(x))`,
   `f(x).M()`, `&T{a: f(x), b: b}`): Go runs calls in the order of the text, and nothing else there can fail or change;
+  "constants and locals" includes arithmetic on them that cannot panic (`a + 1`, `a*2 > b`); two calls on the two
+  sides of an operator run in the order of the text; and the operands of `&&` and `||` run one after the other by
+  Go's own rule, so a call in one of them is beside nothing in the others;
 - an assignment through an index, a parallel assignment, and a return with named results only if everything in it
   that can fail fails in one and the same way;
 - any other statement only if no part other than plain arithmetic, indexing, comparisons, `len` and `cap` can fail

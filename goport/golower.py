@@ -136,14 +136,14 @@ class Types:
             return ("bad", "an unnamed struct type")
         if k == "slice":
             e = self.get(t["e"])
-            if e[0] in ("struct", "ptr", "error"):
+            if e[0] == "struct":
                 return ("bad", f"a slice of {HELD[e[0]]}")
             return e if e[0] == "bad" else ("slice", e)
         if k == "array":
             e = self.get(t["e"])
             if e[0] == "array":
                 return ("bad", "array of arrays")
-            if e[0] in ("struct", "ptr", "error"):
+            if e[0] == "struct":
                 return ("bad", f"an array of {HELD[e[0]]}")
             return e if e[0] == "bad" else ("array", t["len"], e)
         if k == "map":
@@ -1605,7 +1605,7 @@ class Lowering:
                 if not self.calls_ok:
                     return self.no(CALL_ORDER)
                 st = got[0][1]
-                items = [self.value(e, st[1]) for e, _ in got[1:]]
+                items = [self.value(e, st[1], et) for e, et in got[1:]]
                 if x.get("Ellipsis"):
                     items[-1] = T.Star(got[-1][0], at=at)
                 return T.Prim("append", (got[0][0], *items), at=at), t
@@ -1727,7 +1727,7 @@ class Lowering:
             v, vt = self.ex(e)
             if vt is BAD:
                 return T.Const(None), BAD
-            items.append(self.value(v, t[-1]))
+            items.append(self.value(v, t[-1], vt))
         if t[0] == "array":
             items += [self.zero(t[2], x) for _ in range(t[1] - len(items))]
         return T.Make("list", tuple(items), at=at), t
