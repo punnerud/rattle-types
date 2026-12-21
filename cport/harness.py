@@ -766,12 +766,27 @@ class Gen:
             "18446744073709551615UL", "1U", "1L", "1UL", "'a'", "(-1)", "(-2)", "LIMIT", "MID", "(1L << 40)"]
     BIN = ["+"] * 5 + ["-"] * 4 + ["*"] * 3 + ["/"] * 2 + ["%"] * 2 + ["&", "|", "^", "<<", ">>", "<", ">", "<=", ">=", "==", "!=", "&&", "||"]
 
+    # the fields of the prelude's structs that hold a number, as the text after `s.` or `p->`
+    FIELDS = {"S": [("x", "int"), ("y", "unsigned char"), ("z", "long")],
+              "N": [("v", "int"), ("tag", "unsigned char"), ("w", "long"), ("on", "_Bool")],
+              "P": [("a", "short"), ("in.x", "int"), ("in.y", "unsigned char"), ("in.z", "long"), ("u", "unsigned int")]}
+
     def __init__(self, r):
         self.r, self.callable, self.nomem = r, [], False
+
+    def reset(self):
+        """A new file: a call reaches only functions of its own file."""
+        self.callable = []
 
     def program(self, k):
         r = self.r
         self.vars, self.ro, self.arrays, self.structs, self.n, self.calls, self.bounds = {}, {}, {}, [], 0, False, {}
+        # records: ptrs: pointer variable -> struct; clean: those that never hold the address of a local; live: those
+        # that the program takes as not NULL (their fields are in mems); recs: struct variable -> struct; mems: the
+        # fields that can be read and written, as C text -> type; addr: struct variables whose address may be taken
+        self.rec = r.random() < 0.55
+        self.ptrs, self.clean, self.live, self.recs, self.mems, self.addr = {}, set(), set(), {}, {}, set()
+        self.level, self.keeps = 0, False
         params = []
         for i in range(r.randint(1, 3)):
             t = r.choice(self.SCALARS)
@@ -787,31 +802,241 @@ class Gen:
                 c = r.randint(1, 5)
                 params.append(f"{item} a{i}[static {c}]")
                 self.arrays[f"a{i}"] = (item, str(c), c, True)
-        if r.random() < 0.15:
+        ret, body = r.choice(self.SCALARS), []
+        if self.rec:
+            for i in range(r.choice([1, 2, 2, 2, 3])):
+                sn = "N" if r.random() < 0.8 else "P"
+                params.append(f"struct {sn} *r{i}")
+                self.pointer(f"r{i}", sn, r.random() < 0.85, True)
+            if r.random() < 0.3:
+                sn = r.choice(["N", "N", "P", "S"])
+                params.append(f"struct {sn} v0")
+                self.record("v0", sn)
+                self.addr.add("v0")
+            x = r.random()
+            ret = "struct N" if x < 0.1 else "struct S" if x < 0.15 else "struct N *" if x < 0.28 else ret
+        elif r.random() < 0.15:
             params.append("struct S q")
             self.struct("q")
-        ret = r.choice(self.SCALARS)
-        body = self.block(3, r.randint(2, 6), False, False) + [f"return {self.expr(3)};"]
+        self.ret = ret
+        for p in [p for p in sorted(self.live) if r.random() < 0.35]:
+            live, mems = set(self.live), dict(self.mems)            # inside the guard p is NULL: nothing reads through it
+            self.live.discard(p)
+            self.mems = {m: t for m, t in mems.items() if not m.startswith(p + "->")}
+            body += [f"if ({p} == NULL) {{"] + self.result() + ["}"]
+            self.live, self.mems = live, mems
+        if self.rec and r.random() < 0.5:                           # early, before another statement ends the run
+            self.level = 1
+            body += self.record_stmt("probe", 0, False, False) or []
+            self.level = 0
+        body += self.block(3, r.randint(2, 6), False, False) + self.result()
         case = Case(f"f{k}", ret, ", ".join(params), "\n".join("    " + x for x in body), [])
-        if not self.calls and not any(p[0] == "struct" for p in case.params):
+        case.keeps = self.keeps
+        if not self.calls and (self.rec or not any(p[0] == "struct" for p in case.params)):
             self.callable.append(case)
         return case
 
     def struct(self, name):
+        if self.rec:
+            return self.record(name, "S")
         self.structs.append(name)
         for f, t in STRUCT_S:
             self.vars[f"{name}.{f}"] = t
+
+    # ---- records
+    def pointer(self, name, sn, live, clean):
+        self.ptrs[name] = sn
+        if clean:
+            self.clean.add(name)
+        if live:
+            self.open(name)
+
+    def open(self, name):
+        self.live.add(name)
+        for f, t in self.FIELDS[self.ptrs[name]]:
+            self.mems[f"{name}->{f}"] = t
+
+    def record(self, name, sn):
+        self.recs[name] = sn
+        for f, t in self.FIELDS[sn]:
+            self.mems[f"{name}.{f}"] = t
+        if self.level <= 1:                          # a local of the outermost block lives for the whole call
+            self.addr.add(name)
+
+    def psrc(self, sn, clean, plain=False):
+        """A pointer to a struct sn. clean: never the address of a local. plain: a name, NULL or an address only."""
+        r, opts = self.r, ["NULL"]
+        opts += [p for p, t in self.ptrs.items() if t == sn and (not clean or p in self.clean)] * 3
+        if sn == "N" and not plain:
+            opts += [f"{p}->{'next' if self.ptrs[p] == 'N' else 'link'}" for p in sorted(self.live)] * 2
+            opts += [f"{s}.{'next' if t == 'N' else 'link'}" for s, t in self.recs.items() if t != "S"]
+        if not clean:
+            opts += [f"&{s}" for s in sorted(self.addr) if self.recs.get(s) == sn] * 3
+        return r.choice(opts)
+
+    def is_live(self, src):
+        return src.startswith("&") or src in self.live
+
+    def places(self, sn):
+        """C texts of the structs of type sn that can be read: `s`, `*p`, and the S inside a P."""
+        out = [s for s, t in self.recs.items() if t == sn] + [f"*{p}" for p in sorted(self.live) if self.ptrs[p] == sn]
+        if sn == "S":
+            out += [f"{s}.in" for s, t in self.recs.items() if t == "P"] + [f"{p}->in" for p in sorted(self.live) if self.ptrs[p] == "P"]
+        return out
+
+    def braces(self, sn):
+        """An initialiser list for a struct sn."""
+        e = lambda: self.expr(1)
+        if sn == "S":
+            return f"{{{e()}, {e()}, {e()}}}"
+        ptr = self.psrc("N", True)
+        self.keeps = self.keeps or ptr in self.ptrs
+        if sn == "N":
+            return f"{{{e()}, {e()}, {e()}, {e()}, {ptr}}}"
+        inner = self.r.choice(self.places("S")) if self.places("S") and self.r.random() < 0.4 else self.braces("S")
+        return f"{{{e()}, {inner}, {ptr}, {e()}}}"
+
+    def makers(self, ret):
+        return [c for c in self.callable if c.ret == ret]
+
+    def svalue(self, sn):
+        """A struct value of type sn, or None: a variable, `*p`, or a call."""
+        opts = self.places(sn) * 2 + [c for c in self.makers(f"struct {sn}")]
+        got = self.r.choice(opts) if opts else None
+        if isinstance(got, Case):
+            got = self.call(got)
+            self.calls = self.calls or got is not None
+        return got
+
+    def result(self):
+        """The statements that return a value of the function's type."""
+        if pointee(self.ret):
+            src = self.psrc(pointee(self.ret), True)
+            self.keeps = self.keeps or src in self.ptrs
+            return [f"return {src};"]
+        if self.ret.startswith("struct "):
+            src = self.r.choice(self.places(self.ret[7:]) or [None])
+            if src is None:
+                z = self.fresh("z")
+                return [f"struct {self.ret[7:]} {z} = {self.braces(self.ret[7:])};", f"return {z};"]
+            return [f"return {src};"]
+        return [f"return {self.expr(3)};"]
+
+    def record_stmt(self, k, depth, can_break, can_continue):
+        """A statement about structs and pointers, or None if this program has nothing for it."""
+        r = self.r
+        if k == "pdecl" or k == "passign":
+            old = [p for p in self.ptrs] if k == "passign" else []
+            if old:
+                t = r.choice(old)
+                sn, clean = self.ptrs[t], t in self.clean
+            else:
+                t, sn, clean = self.fresh("t"), r.choice(["N"] * 4 + ["P"] * ("P" in self.ptrs.values())), r.random() < 0.6
+            picks = self.makers(f"struct {sn} *")
+            if t in self.live:                       # it stays a pointer that is not NULL
+                srcs = [p for p in self.live if self.ptrs[p] == sn and (not clean or p in self.clean) and p != t]
+                srcs += [] if clean else [f"&{s}" for s in sorted(self.addr) if self.recs.get(s) == sn]
+                if not srcs:
+                    return None
+                src = r.choice(srcs)
+            elif picks and r.random() < 0.3:
+                src = self.call(r.choice(picks))
+                self.calls = self.calls or src is not None
+                src = src or "NULL"
+            else:
+                src = self.psrc(sn, clean)
+            if old:
+                return [f"{t} = {src};"]
+            self.pointer(t, sn, self.is_live(src), clean)
+            return [f"struct {sn} *{t} = {src};"]
+        if k == "ifptr" and depth > 0:
+            maybe = [p for p in self.ptrs if p not in self.live]
+            if not maybe:
+                return None
+            t = r.choice(maybe)
+            return [f"if ({t}{r.choice([' != NULL', '', ' != 0'])}) {{"] + self.block(depth - 1, r.randint(1, 3), can_break, can_continue, t) + ["}"]
+        if k == "walk" and depth > 0:
+            maybe = [p for p in self.ptrs if p not in self.live and self.ptrs[p] == "N"]
+            if not maybe:
+                return None
+            t, w = r.choice(maybe), self.fresh("w")
+            saved = dict(self.ro)
+            self.ro[w] = "int"
+            out = [f"int {w} = 0;", f"while ({w} < 3 && {t} != NULL) {{", f"{w}++;"] + self.block(depth - 1, r.randint(1, 2), True, True, t) \
+                + [f"{t} = {t}->next;", "}"]
+            self.ro = saved
+            self.ro[w] = "int"
+            return out
+        if k == "pstore":
+            to = [f"{p}->{'next' if self.ptrs[p] == 'N' else 'link'}" for p in sorted(self.live)] \
+                + [f"{s}.{'next' if t == 'N' else 'link'}" for s, t in self.recs.items() if t != "S"]
+            if not to:
+                return None
+            src = self.psrc("N", True)
+            self.keeps = self.keeps or src in self.ptrs
+            return [f"{r.choice(to)} = {src};"]
+        if k == "sdecl":
+            sn, s = r.choice(["N"] * 4 + ["S"] * 2 + ["P"] * 2), self.fresh("s")
+            x = r.random()
+            if x < 0.35:
+                out = [f"struct {sn} {s} = {self.braces(sn)};"]
+            elif x < 0.5:
+                out = [f"struct {sn} {s};"] + [f"{s}.{f} = {self.expr(1)};" for f, _ in self.FIELDS[sn]]
+                if sn != "S":
+                    ptr = self.psrc("N", True)
+                    self.keeps = self.keeps or ptr in self.ptrs
+                    out.append(f"{s}.{'next' if sn == 'N' else 'link'} = {ptr};")
+                tail = out[1:]
+                r.shuffle(tail)
+                out = out[:1] + tail
+            else:
+                src = self.svalue(sn)
+                out = [f"struct {sn} {s} = {src};"] if src else [f"struct {sn} {s} = {self.braces(sn)};"]
+            self.record(s, sn)
+            return out
+        if k == "sassign":
+            sn = r.choice(["N"] * 4 + ["S"] * 2 + ["P"] * 2)
+            if not self.places(sn):
+                return None
+            dst = r.choice(self.places(sn))
+            src = self.svalue(sn)
+            return [f"{dst} = {src};"] if src else None
+        if k == "probe":
+            sn = r.choice(["N"] * 5 + ["P", "S"])
+            at = [f"{s}." for s, t in self.recs.items() if t == sn] + [f"{p}->" for p in sorted(self.live) if self.ptrs[p] == sn]
+            ints = [v for v, t in self.vars.items() if t != "_Bool"]
+            if len(at) < 2 or not ints:
+                return None
+            a, b = r.sample(at, 2)
+            t = r.choice(ints)
+            if sn == "N" and a.endswith("->") and r.random() < 0.25:      # a fact about a pointer, and a store that may undo it
+                return [f"if ({a}next != NULL) {{", f"{b}next = NULL;", f"{t} = {a}next->v;", "}"]
+            fa = r.choice(self.FIELDS[sn])[0]
+            fb = fa if r.random() < 0.7 else r.choice(self.FIELDS[sn])[0]
+            mid = [f"{b}{fb} = 0;"]
+            if self.arrays and r.random() < 0.15:
+                arr = r.choice(list(self.arrays))
+                mid = [f"{arr}[{self.index(arr)}] = 0;"]
+            return [f"{a}{fa} = {r.choice(['1', '2', '7'])};"] + mid + [f"{t} = {r.choice(['10', '100', '(-7)'])} / {a}{fa};"]
+        return None
 
     def fresh(self, prefix):
         self.n += 1
         return f"{prefix}{self.n}"
 
-    def block(self, depth, count, can_break, can_continue):
+    def block(self, depth, count, can_break, can_continue, opened=None):
+        """opened: a pointer that is not NULL inside this block."""
         saved = dict(self.vars), dict(self.ro), dict(self.arrays), list(self.structs)
+        mine = dict(self.ptrs), set(self.live), dict(self.recs), dict(self.mems)
+        self.level += 1
+        if opened:
+            self.open(opened)
         out = []
         for _ in range(count):
             out += self.stmt(depth, can_break, can_continue)
         self.vars, self.ro, self.arrays, self.structs = saved
+        self.ptrs, self.live, self.recs, self.mems = mine
+        self.level -= 1
         return out
 
     def stmt(self, depth, can_break, can_continue):
@@ -827,9 +1052,22 @@ class Gen:
             kinds += ["break"]
         if can_continue:
             kinds += ["continue"]
+        if self.rec:
+            kinds += ["pdecl"] * 2 + ["passign"] * 2 + ["ifptr"] * 3 + ["pstore"] * 3 + ["sdecl"] * 3 + ["sassign"] * 3 + ["probe"] * 5 + ["walk"]
         k = r.choice(kinds)
-        targets = [v for v, t in self.vars.items()]
-        numeric = [v for v, t in self.vars.items() if t != "_Bool"]
+        if k == "struct" and self.rec:
+            k = "sdecl"
+        if k in ("pdecl", "passign", "ifptr", "pstore", "sdecl", "sassign", "probe", "walk"):
+            got = self.record_stmt(k, depth, can_break, can_continue)
+            if got is not None:
+                return got
+        targets = [v for v, t in self.vars.items()] + list(self.mems)
+        numeric = [v for v, t in self.vars.items() if t != "_Bool"] + [v for v, t in self.mems.items() if t != "_Bool"]
+        if not targets:                              # nothing to assign to yet
+            t, v = r.choice(self.SCALARS), self.fresh("v")
+            line = f"{t} {v} = {self.expr(2)};"
+            self.vars[v] = t
+            return [line]
         if k == "decl":
             t, v = r.choice(self.SCALARS), self.fresh("v")
             line = f"{t} {v} = {self.expr(2)};"
@@ -930,24 +1168,37 @@ class Gen:
             self.struct(s)
             return [line]
         if k == "return":
-            return [f"if ({self.cond()}) {{ return {self.expr(2)}; }}"]
+            return [f"if ({self.cond()}) {{"] + self.result() + ["}"]
         if k == "break":
             return [f"if ({self.cond()}) {{ break; }}"]
         if k == "continue":
             return [f"if ({self.cond()}) {{ continue; }}"]
         if k == "call":
-            got = self.call()
+            scalar = [c for c in self.callable if not c.ret.startswith("struct ") and (self.rec or not any(p[0] in ("struct", "sptr") for p in c.params))]
+            got = self.call(r.choice(scalar), True) if scalar else None
             if got:
                 self.calls = True
-                return [f"{r.choice(targets)} = {got};"]
+                # the target is found after the call: nothing in it may be read from memory (clower.order)
+                return [f"{r.choice([t for t in targets if t.count('.') + t.count('->') < 2])} = {got};"]
         return [f"{r.choice(targets)} = {self.expr(2)};"]
 
-    def call(self):
+    def call(self, c, wrap=False):
         """A call of an earlier function with arguments that keep its claims true, or None."""
         r = self.r
-        c = r.choice(self.callable)
         args = {}
+        star = False
         for kind, ty, name, *rest in c.params:
+            if kind == "sptr":                      # the address of a local only where the callee keeps no pointer
+                args[name] = self.psrc(ty, c.keeps, plain=True)
+                self.keeps = self.keeps or c.keeps and args[name] in self.ptrs
+            elif kind == "struct":
+                fit = self.places(ty)
+                if star:                             # only one struct argument is read through a pointer (clower.call)
+                    fit = [x for x in fit if x in self.recs]
+                if not fit:
+                    return None
+                args[name] = r.choice(fit)
+                star = star or args[name] not in self.recs
             if kind != "array":
                 continue
             fit = [a for a, (item, n, const, param) in self.arrays.items()
@@ -959,13 +1210,18 @@ class Gen:
             if isinstance(rest[0], str):
                 args[rest[0]] = self.arrays[a][1]
         self.nomem = True                           # beside a call, no memory read: C leaves their order open
-        text = f"{c.name}({', '.join(args.get(p[2]) or self.expr(1) for p in c.params)})"
-        text = text if r.random() < 0.6 else f"({text} {r.choice(['+', '-', '^', '<'])} {self.expr(1)})"
+        plain = [v for v in list(self.vars) + list(self.ro)] + ["3"]    # after `*p` as an argument, nothing that can fail
+        text = f"{c.name}({', '.join(args.get(p[2]) or (r.choice(plain) if star else self.expr(1)) for p in c.params)})"
+        text = text if not wrap or r.random() < 0.6 else f"({text} {r.choice(['+', '-', '^', '<'])} {self.expr(1)})"
         self.nomem = False
         return text
 
     def cond(self):
         r = self.r
+        if self.ptrs and r.random() < 0.2:
+            p = r.choice(list(self.ptrs))
+            q = r.choice([x for x, t in self.ptrs.items() if t == self.ptrs[p]])
+            return r.choice([f"{p} != NULL", f"{p} == NULL", f"!{p}", p, f"{p} == {q}", f"{p} != {q}"])
         if r.random() < 0.6:
             return f"{self.expr(1)} {r.choice(['<', '>', '<=', '>=', '==', '!='])} {self.expr(1)}"
         return self.expr(2)
@@ -1010,6 +1266,8 @@ class Gen:
         if depth <= 0 or r.random() < 0.25:
             x = r.random()
             names = list(self.vars) + list(self.ro)
+            if mem and self.mems and r.random() < 0.3:
+                return r.choice(list(self.mems))
             if names and x < 0.55:
                 return r.choice(names)
             if mem and self.arrays and x < 0.7:
@@ -1045,14 +1303,39 @@ class Gen:
             if kind == "array" and isinstance(rest[0], str):
                 x = r.random()
                 lengths[rest[0]] = r.randint(1, 5) if x < 0.93 else 0 if x < 0.97 else -1
+        pool, given = [], {}
+        if any(kind in ("sptr", "struct") and ty != "S" for kind, ty, *_ in case.params):
+            ns = range(r.randint(1, 4))
+            pool = [("N", (value("int"), value("unsigned char"), value("long"), r.randint(0, 1), r.choice(ns) if r.random() < 0.55 else None)) for _ in ns]
+            if any(ty == "P" for kind, ty, *_ in case.params if kind in ("sptr", "struct")):
+                pool += [("P", self.value("P", value, pool)) for _ in range(r.randint(1, 2))]
         for kind, ty, name, *rest in case.params:
             if kind == "scalar":
                 out.append(lengths[name] if name in lengths else value(ty))
             elif kind == "struct":
-                out.append(tuple(value(t) for _, t in STRUCT_S))
+                out.append(self.value(ty, value, pool))
+            elif kind == "sptr":                     # NULL now and then; often the struct that another parameter has
+                if r.random() < 0.08:
+                    out.append(None)
+                elif ty in given and r.random() < 0.5:
+                    out.append(given[ty])
+                else:
+                    out.append(r.choice([j for j, (sn, _) in enumerate(pool) if sn == ty]))
+                    given[ty] = out[-1]
             else:
                 n = rest[0] if isinstance(rest[0], int) else max(lengths[rest[0]], 0)
                 out.append([value(ty) for _ in range(n)])
+        return W(pool, *out)
+
+    def value(self, sn, value, pool):
+        """A value of a struct of the prelude; a pointer in it is NULL or a struct of the pool."""
+        out = []
+        for f, t in RECORDS[sn]:
+            if pointee(t):
+                fit = [j for j, (other, _) in enumerate(pool) if other == pointee(t)]
+                out.append(self.r.choice(fit) if fit and self.r.random() < 0.7 else None)
+            else:
+                out.append(self.value(t[7:], value, pool) if t.startswith("struct ") else value(t))
         return tuple(out)
 
 
@@ -1093,7 +1376,7 @@ def run(n_programs, runs, seed, batch=100, edges=True, work=None):
         if len(programs) == batch or k == n_programs - 1:
             batches.append(programs)
             programs = []
-            g.callable = []                       # a call reaches only functions of its own file
+            g.reset()
     for i, cases in enumerate(batches):
         got = check(work / f"b{i}", cases)
         total.update(got["stats"])
