@@ -18,6 +18,7 @@ What is checked:
                is never "not found"; the cache is used, and not with --no-cache
   statuses     nothing is `proved` without a kernel; exit statuses 0, 1, 2 and 3
   platforms    the self-test passes and prints the pinned sample hash; so do other Python versions found here
+  agents       the commands for several agents on one code base: cli/tests_multi.py lists what is checked
 
 The sources are the working tree's. If the working tree does not give the pinned hashes (somebody's change to
 shared/ is in flight), that is reported as a failure, and the other checks then run on the last commit's
@@ -41,6 +42,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 import build as B                                              # noqa: E402
+import tests_multi as TM                                       # noqa: E402
 from app import info                                           # noqa: E402
 
 GOLDEN = os.path.join(HERE, "golden")
@@ -150,6 +152,7 @@ def always_cached():                     # --no-cache ignored
 FAULTS[fault]()
 sys.exit(main.main(argv))
 """
+DRIVER = DRIVER.replace("\nFAULTS[fault]()\n", TM.FAULTS + "\nFAULTS[fault]()\n")       # the faults of the multi-agent commands
 
 
 # ---------------------------------------------------------------- running the tool
@@ -804,6 +807,8 @@ def main():
                 ("exit status 3 with a JSON error object when the tool fails", lambda t: check_crash(t, fx), []),
                 ("self-test passes and prints the pinned sample hash", lambda t: check_selftest(t, fx), ["other_hashing"]),
                 ("--jobs 2 (spawn) gives the same document", lambda t: check_jobs(t, fx), [])]
+        mfx = TM.make(WORK)
+        plan += [(name, lambda t, fn=fn: fn(t, mfx), faults) for name, fn, faults in TM.PLAN]
         if not UPDATE:
             record("build: two builds are the same bytes; nothing of this machine is in the archive", check_build())
             caught("build: two builds are the same bytes", "the moment of the build in the record", check_build("clock"))

@@ -107,24 +107,26 @@ def assumption(cls, text):
     return {"class": cls, "grade": A.grade([cls]), "text": text, "means": A.TEXT.get(cls, "an assumption of a class that this tool does not know: counted as guessed")}
 
 
-def plan(d):
-    """(run, planner, {site key: Result}) of one function: what the local helper plans. No kernel is asked."""
-    run = K.check(d["tree"], PYTHON, None)
+def plan(d, context=None, tree=None):
+    """(run, planner, {site key: Result}) of one function: what the local helper plans. No kernel is asked.
+    context, tree: the project around it (shared/project.py's Context and the tree with its calls resolved), or
+    None: the function alone in its module."""
+    run = K.check(d["tree"] if tree is None else tree, PYTHON, context)
     planner = P.Planner(run)
     return run, planner, {key: planner.plan(site) for key, site in run.sites.items()}
 
 
-def findings(module, d, antt=None, detail=False):
+def findings(module, d, antt=None, detail=False, context=None, tree=None):
     """The obligation sites of one function with the local words for each. antt: anttrun.Local or None. With a
     kernel, a plan that it accepts is `proved (local)`, and one that it refuses is `unknown`.
     detail: also the proof plan's size and hash (for `explain`)."""
     if not d["unit"]:
         return None
     if antt is None:
-        run, planner, plans = plan(d)
+        run, planner, plans = plan(d, context, tree)
         judged = False
     else:
-        plans, run, planner, _ = demand.results(d["tree"], PYTHON, antt, antt.module_name(d), None, unit=d["qualname"])
+        plans, run, planner, _ = demand.results(d["tree"] if tree is None else tree, PYTHON, antt, antt.module_name(d), context, unit=d["qualname"])
         judged = True
     _, lines = module.text()
     out = []

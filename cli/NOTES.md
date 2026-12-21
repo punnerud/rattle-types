@@ -130,3 +130,128 @@ user agent is the tool's name and version.
 
 See `cli/README.md`, "Limits". In short: Windows and Linux have not run; no AnTT binary for them was tried; no
 project context; Python only.
+
+## 7. Several agents on one code base (version 0.2.0, schema 2)
+
+`cli/app/context.py` (the records), `gitio.py` (versions read through git), `collide.py` (comparisons and claims),
+`multi.py` (the commands). `cli/README.md` has the user's view; these are the decisions.
+
+- **Two notions of "the same function".** The core-tree hash (the index's key) covers the module constants that a
+  function names, so a constant changed by A and a body changed by B would both look like "written". `own` is the
+  same tree without the constants: that is what a write conflict compares. And because the lowering turns what the
+  checker does not read into `Unknown`, two different bodies can have one tree; `code` (a hash of Python's own
+  syntax tree of the def, without places and docstring) is compared as well. `code` may differ between Python
+  versions, so it is compared only inside one run and the cache is per Python version; a claim's staleness uses
+  `own` alone.
+- **Interfaces are items.** An item is a module-level name or a class member. Its hash is syntactic (signature
+  with defaults, decorators and annotations as text; class head; the binding statements of a value; an import's
+  target), because that is what another agent's code can break on, whatever the checker reads from it. A unit of
+  the project also has the checker's own interface hash (`shared/project.py`, `Interface.digest`). Both count.
+  A class's hash leaves its member list out: members are items of their own, so that adding a method does not
+  flag every user of the class.
+- **A module that becomes open as a whole** (a star import, `globals()` at module level) does not change the hash
+  of every name in it: on attrs 25.4.0 that made every def of `_next_gen.py` an "interface change" with dozens of
+  false dependency conflicts. It is a change of the module (`names that may be rebound`), and readers of the
+  module get `cannot tell`. A single name that another module assigns to does change that name's hash.
+- **Reads have three strengths**, and only the first makes a conflict: resolved (the text leaves one reading;
+  `pyport/project.py`'s bindings with imports followed, plus decorated defs, classes, values, `self.x` through the
+  bases that the project shows, and imports made inside a def), member (`.name` on something unresolved), dynamic
+  (getattr with a computed name, `globals()`, `eval`, `exec`, `__import__`, `import_module`, `__dict__`). The last
+  two are `cannot tell`. A member read matches every changed item whose last name is that name: coarse on purpose.
+- **Gateways.** The checker's gateway (`P.gateway`: exports, top-level code, open names) is computed and shown by
+  `deps`. For conflicts the tool uses a narrower hash of the module's top-level code that binds no name
+  (`effects`), because names are tracked one by one: `info.top` holds every decorator and default of the module,
+  and would flag every reader of a module when one decorated function is added. A changed `effects` is
+  `cannot tell` for code that reads names of that module.
+- **The key of a result** is `digest(project tree, {callee: checked interface}, which callees are in its own cycle,
+  language)`. The project tree has the constants trimmed to those the body names (as `index/coretree.py` does)
+  and holds the receiver's facts, so a change of a class's attribute sets invalidates the methods of the family.
+  The recheck set of a merge is the functions whose key in the merge result is none of base's, A's, B's.
+- **Checked interfaces are worked out for every unit**, not only for those that something calls: the other side
+  may add the first caller. Each is cached under the hash of what it was worked out from (the trees of its cycle
+  of calls and the interfaces below it), together with its step count, which `Project.below` needs for its budget.
+- **Semantic conflicts compare the merge result with the side the text came from**, not with the base: what one
+  side did alone is that side's `impact`. A function whose merged text is neither side's is compared with the base
+  and says so.
+- **Moved preconditions at call sites** are checked in `cli/` (context.py `call_sites`, `holds`): the checker's
+  words (`b != 0`, `1 <= the length of xs`) are parsed and evaluated when the arguments at the call are literals:
+  `met`, `violated`, else `not shown`. This is weaker than a real obligation at the call (patch 2 below).
+- **Claims are files in the repository** (`.rtcheck/claims/<id>.json`, sorted keys, LF, forward slashes). A random
+  id per file means two branches never write the same file, so they merge without conflicts. A release marks the
+  file instead of deleting it, because a deletion on one branch loses against the open copy on another when the
+  tool reads all branches; `--delete` exists for when every branch has the release. The tool reads claims from
+  the working tree and from every local and remote-tracking branch with `git ls-tree`; it never fetches.
+  **Two agents can claim the same function at the same moment in two clones**: nothing but a server could
+  prevent that. `claims` shows such a pair as a collision as soon as both files are visible in one clone.
+- **Exit status 1** also means "refused" (`claim`) and "blocked" (`guard`): the condition that these commands
+  exist for holds. 2 and 3 are as before.
+- **The hook is a Python file** whose first line names the interpreter. Git for Windows runs hooks through its own
+  `sh`, which reads that line; `python3` often does not exist there, so the default name is `python` on Windows
+  and `--python` overrides it. The hook file gets mode 0755 where files have modes. **Not run on Windows.**
+- **`check --project` uses no cache** and, with `--typeshed`, `pyport/declared.py`. The multi-agent commands
+  never use declarations beyond the kinds that parameter annotations name: with declarations a result can depend
+  on a class or stub that is not in the function's key (`claims.member` is asked lazily), so keys would no longer
+  be exact.
+- **Paths** in these commands are git's: relative to the top of the repository, forward slashes. Links are
+  resolved before a path is compared with the top (`source.below`).
+
+### Known gaps (also in the README's limits)
+
+- `locals_of` takes a name for local if it is bound anywhere inside the def, also in a nested def: a read of a
+  module-level name that a nested function shadows is missed.
+- A function inside an `if` or `try` at module level, a second definition of a name, and methods of nested
+  classes are no units of the project (`Info.defs`): they are checked alone, and no call to them is resolved.
+- Renames are not followed: a moved function is `removed` + `added`.
+- Site matching between two versions of a function is by kind, text and order among equals. A new site with the
+  same text before an old one shifts the order (seen on urllib3: one `worse` and one `better` for the same text).
+- `guard` does not consult the index: "validated before, not now" is not a reason yet; only local plans are.
+- A state's record is about 2 KB per function (urllib3: 3.3 MB for 1,677 functions); the cache keeps the newest 40.
+
+### Proposed patches outside `cli/` (not applied)
+
+1. **`shared/hashing.py`, `text`: a tree with declarations has no stable hash.** `tree.Function.claims` is an
+   object (`pyport.declared.Unit`); `text` writes it as `Unit:<... object at 0x...>`, so `exact(f)` of the same
+   function differs between two runs (checked: two builds of one module with `declared=` give two hashes).
+   Skip the field as `at` is skipped, and let the adapter give a canonical form of what the claims say
+   (`sorted((name, repr(ty)) ...)`), as `context.py` does around it today.
+2. **`shared/check.py` and `shared/project.py`: a callee's moved precondition as an obligation at the call.**
+   `Interface` gets `requires` (the preconditions over the parameters, in the digest); at a `tree.Call` the checker
+   states one obligation per precondition with the arguments substituted, and `prove.py` plans it like any other.
+   Then a call with a variable argument can be proved or moved on, and `cli/`'s constant-only evaluation goes away.
+3. **`shared/project.py`, `Project.interface`: a hook for a store** (`get(key)`, `put(key, face, steps)`), in place
+   of `cli/` writing into `faces`, `own` and `groups` from outside.
+4. **`pyport/project.py`: expose the binding of a name** (`Modules.binding(mod, name)` giving def, class, value or
+   import target also for decorated defs), and take defs inside a module-level `if`/`try` as units. `cli/`
+   repeats part of `resolve` for this (`context.Reads.follow`).
+5. **`shared/project.py`, `gateway`**: split `top` into "binds a name" and "only does something", so that a new
+   decorated function does not change what importers see of the module.
+
+## 8. A "type check" mode: what it would have to add (proposal; not built)
+
+Today the tool is **not** a type checker. A parameter annotation gives the checker a kind (`int`, `list`, ...) as a
+claim of the grade `declared`; a return annotation is read only by `pyport/declared.py` (`check --project --typeshed`),
+as a claim about a call's result, and is never compared with what the function returns; nothing compares what a
+caller passes with what the callee declares. `impact` notices that an annotation *changed* (as text) and nothing more.
+
+A type-check mode would add, in this order:
+
+1. **Arguments against declared parameters at resolved calls** (static). For every `tree.Call` the checker already
+   has the kinds of the argument values (`V.kind`, with `tuple` shapes) and `pyport/declared.py` gives the callee's
+   declared `Ty` per parameter. New: bind arguments to parameters (positional, keyword, defaults, `*args`), compare
+   kind and shape, and report `matches`, `clashes` (both known and different) or `not known` per argument. A new
+   obligation kind `argument` in `shared/check.py`, a `Result` for it in `prove.py` (no kernel: a comparison of
+   kinds), and the site list of `pyadapter.py`. About 300 lines and their tests; 3 to 4 days.
+2. **Returns against the declared return type** (static). At every `return`, `project.summary` already computes
+   the kind; compare it with `declared.ty(node.returns)`. An obligation `result` per return. 1 to 2 days.
+3. **The boundary check of DESIGN.md 9 ("designed, not built")**: where a value enters from code that is not
+   checked (a stub, a library under the `boundary` policy, an unresolved call), insert or list the run-time test
+   that the claim needs (`type(v) is tuple and len(v) == 2`), so that the result rests on `boundary` and not on
+   `stub`. Needs the insertion pass in the adapter that milestone B left out; listing only (no insertion) is 2
+   days, insertion with a reversible edit of the source about 2 weeks.
+4. **What stays out even then**: unions of different kinds, protocols, generics beyond the item type, `TypeVar`,
+   overload resolution beyond what `declared.pick` does. `declared.py` maps all of these to `any`, so this mode
+   would say `not known` for them where mypy gives an answer. It would be a check of the kinds this checker has,
+   not a replacement for mypy or pyright.
+
+Estimate for 1 and 2 with tests and planted faults: one to one and a half weeks; with the listing form of 3, two
+weeks. The honest name for the result is "kind check at call boundaries".

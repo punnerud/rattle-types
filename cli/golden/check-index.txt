@@ -1,5 +1,6 @@
 <tool line>
 NOTHING WAS JUDGED LOCALLY: `planned` is a plan that no kernel has judged
+context: each function alone in its module (--project checks with the project around it)
 edited.py: 14 function(s)
   half  L7-8  hash 9c2dd11c7c05112c  index: not found
     division L8     planned under declared or stated assumptions only   `n // 3`

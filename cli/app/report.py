@@ -102,6 +102,11 @@ def header_lines(doc):
     if ix:
         out.append(f"index: {ix['state']}" + (f" ({ix['where']})" if ix.get("where") else "") + (f": {ix['detail']}" if ix.get("detail") else "")
                    + ("; built with OTHER lowering rules than this tool's" if ix.get("rules_match") is False else ""))
+    c = h.get("context") or {}
+    if c.get("mode") == "project":
+        out.append(f"context: project {c['root']} ({c['root_from']}): {c['functions']} functions in {c['modules']} modules; typeshed: {c['typeshed'] or 'none'}")
+    elif "context" in h:
+        out.append("context: each function alone in its module (--project checks with the project around it)")
     if h.get("diff"):
         d = h["diff"]
         out.append(f"diff: {d['mode']}" + (f" against {d['rev']}" if d.get("rev") else "") + ": only functions whose core-tree hash changed")
@@ -137,6 +142,11 @@ def function_lines(f, every=False):
     if not every and not sites and blk.get("status") in (None, "not found", "no index configured", "recorded"):
         return []
     head = f"  {f['name']}  L{f['line']}-{f['end_line']}  hash {f['hash'][:16]}  {index_words(blk)}"
+    ctx = f.get("context") or {}
+    if ctx.get("mode") == "project":
+        head += f"  [project context: {len(ctx.get('interfaces_used', ()))} interface(s) used]"
+    elif ctx.get("why"):
+        head += f"  [alone in its module: {ctx['why']}]"
     if f.get("diff"):
         head += f"  [{f['diff']['change']}" + ("" if f["diff"]["text_changed"] else ", its own text did not change") + "]"
     out = [head] + [site_line(s) for s in sites]
@@ -203,4 +213,7 @@ def human(doc):
         out += [f"  {s['marker']}: {s['name']}  {s['path']}:{s['line']}-{s['end_line']}  score {s['score']:.2f}  {s['relation']}" for s in doc["index"].get("similar", ())]
         if doc["index"].get("detail"):
             out.append(f"  {doc['index']['detail']}")
+    elif cmd in ("deps", "impact", "merge-check", "claim", "release", "claims", "guard", "hook"):
+        from . import multi
+        out = [tool_line(doc)] + multi.human(doc)
     return "\n".join(out) + "\n"

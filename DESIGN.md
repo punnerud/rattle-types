@@ -1065,6 +1065,309 @@ unknown. The suite finds all of them (54 faults with A's and B's, 0 missed) and 
 - a persistent bank: it is a file that a run is given, not part of the index of milestone 0;
 - templates and maps that nothing changes are built and tested, and moved nothing on either sample.
 
+### 11.6 Milestone D: what a function asks of its callers (built; measured below)
+
+Up to C a declared parameter type was a claim that nothing looked at, and a condition on the arguments was "moved to
+the caller" as a sentence in the callee's result that no caller ever saw. D makes both a matter between the function
+and each call of it that the project resolves (the second half of `shared/project.py`, "the border", switched on by
+the adapter; it is in that file and not one of its own because the command-line tool is built from a fixed list of
+modules, `cli/app/info.py`, which this milestone was not to change; `pyport/project.py`
+says how a call's arguments meet the parameters and who calls a unit).
+
+**Two new kinds of obligation, both at a place in the caller.** Neither is in `tree.OBLIGATIONS`: no error of the
+language marks where one fails (the failure comes later, in the callee or after the return), so no adapter needs an
+entry for them, and a function that is checked alone has none.
+
+| Kind | Where | What must hold |
+|---|---|---|
+| `type` | at a resolved call, one for each parameter of the callee with a declared type | the argument has that type |
+| `type` | at each `return` of a function with a declared result, and at the end of its body if that can be reached | the value has the declared result type |
+| `requires` | at a resolved call, one for each requirement in the callee's interface | the requirement, with the call's arguments in place of the parameters, in the state of the call |
+
+**Has a value a declared type?** (`project.fits`.) The answer comes from what `check.py` holds of the value on that
+path, and it is one of three:
+
+- **yes**, under the value's own tags: its kind is the declared kind (a bool where an int is declared; an int or bool
+  where a float is, which is safe because nothing is proved from the kind float); none where the declaration allows
+  none; a tuple whose items each fit; an instance whose own declared class is the declared class; a value that
+  itself carries a declaration which is within the declared type (then under that declaration's tags). A length that
+  is part of the type (a tuple of unknown shape where `tuple[Any, Any]` is declared) is a goal `length = 2`. A key
+  that a `TypedDict` requires must be a key that the checker holds of the map;
+- **no**, a mismatch that is certain on that path: none where the declaration does not allow it, a value that is
+  declared `X | None` where `X` is declared, another kind, a tuple of another length;
+- **not known**: the value's type is not known (the commonest case: an argument that is an unannotated parameter of
+  the caller), the items of a list are declared and nothing declares the value's items, the class is not known.
+
+Only "yes" gives the site goals. "No" and "not known" make it stuck, so the result is `unknown` with the reason, the
+first marked "a mismatch". **Nothing is accepted because it could not be decided.** An argument behind `*` or `**`, a
+parameter that the call leaves to a default which is no constant, and a receiver are "not seen here", and stuck.
+
+**What is trusted for a type obligation.** A "yes" is turned into goals for AnTT exactly as a key of a map has been
+since milestone B: the kind that `check.py` holds of the value is a hypothesis of the path, the goal is that same
+proposition, and AnTT admits `P -> P` (lengths are arithmetic goals from the path's hypotheses). So AnTT is the judge
+of the step from hypotheses to goal, and **the content is `check.py`'s kind facts**, which section 12 already lists as
+trusted and unproved ("that each hypothesis really holds on its path"). `project.fits` and `project.within` (is one
+declared type inside another) are new trusted code of the same standing: a mistake there is a wrong hypothesis. They
+are in the table of section 12, and the random programs watch every argument and returned value in CPython against
+its annotation.
+
+**Requirements.** Since milestone A an obligation whose goal speaks of nothing but the arguments as they are at entry
+(`xs[i]`: `-len(xs) <= i < len(xs)`; a divisor: `!= 0`) is `moved`, with the condition and an example. D makes the
+condition a `Req` in the callee's **interface**: `Project.requirements(fn)` is the set of conditions of fn's moved
+sites, over the parameters by position (the number that parameter i is, its length at entry), worked out by the same
+check and the same plan as fn's own results. The hash that a caller's key holds of a callee (`Project.contract`: the
+interface, the requirements, the declared parameter types) covers it, so a changed requirement makes the callers'
+results stale, though the callee's result is the same. A moved result whose condition is not in the unit's interface
+is taken back to `unknown`: a caller would never hear of it.
+
+A requirement is about **entry**. `i += 1` before `xs[i]` gives `i + 1 < len(xs)`; `xs.pop()` first gives
+`i < len(xs) - 1`; a call of unknown code first gives a new length that is no entry value, and nothing is moved.
+
+**Keys of maps.** `d[k]` where `d` is a parameter needs `k in d`. This was the largest group of unknowns in C ("a map
+may lack the key", "an item by a text: the container's type is not known"). The requirement `("key", d, k)` is stated
+if (1) `d` is the object that the parameter held at entry, (2) nothing that may remove a key has run since: the
+pseudo-key `ENTRY` of the map is set at entry and is dropped by exactly the code that drops a key fact (a deletion, a
+method that removes, unknown code that can reach the map, a loop that does one of these, a deletion under a name
+that may be the same map), and (3) the key is a constant, or the value that another parameter had at entry. For
+a container of unknown type it rests on the guess that the container is a map, as a read of a known key always did.
+At the call the requirement is met by a key fact of the argument: a key of a literal display, a preceding `k in d`
+on the path, a store `d[k] = v` with no call in between that can reach the map, a required key of a `TypedDict`. If
+the argument is itself a parameter of the caller that still has its entry keys, the requirement is moved on.
+
+A module-level map that nothing changes (`mapkeys.py`) does NOT help at a call: a map that is passed to a function
+is, by that rule, no longer one that nothing changes. A requirement over a key that is neither constant nor a
+parameter (`d[k.lower()]`), over an attribute (`self.d[k]`), or after an `is None` test of an Optional parameter
+(the narrowed value is a new one) is not moved.
+
+**Chains and cycles.** A caller that cannot prove a requirement from its own path may move it on, if the goal then
+speaks of the caller's own arguments at entry. Each move adds one to the requirement's depth, and past
+`project.CHAIN = 3` moves it is not moved again: the site is `unknown` ("moved through 3 callers already"). The
+requirements of a cycle of calls are worked out together: every call inside the cycle is charged like any other,
+each round with the requirements of the round before, until a round changes nothing (at most `CHAIN + 2` rounds;
+a cycle that has not settled by then moves nothing). **A requirement is never a
+hypothesis**, not at entry and not inside the cycle, so no circle can prove it: `g` moving a condition to `h` and
+`h` moving it back leaves two sites that are `moved`, and none that is `proved`. Whether a moved site is safe is a
+statement about every call: `project.Ledger.met` says yes only if every call that the project shows was `proved`
+to meet the requirement, there is at least one, and the unit is not open (below). "Moved on" is not "met".
+
+**Entry points.** A requirement of a function that no resolved call in the project reaches is reported apart, as
+*required of callers outside*: it is a precondition in the interface, for whoever calls from outside.
+
+**When a declared type is more than a claim: `checked`.** A result lists `declared` for a parameter's annotation that
+its proof used. `Ledger.upgrade` replaces that by an assumption of the class `checked` if (1) the type obligation for
+that parameter was proved at **every** call of the unit that the project resolves, (2) there is at least one, (3) the
+unit is not **open**, and (4) the type is one that a check at entry settles (not the items of a list, set or map, or
+the keys of a map: other holders can change those after the call). The same for a result's declaration that a
+caller's proof used: every return of the callee was proved to give the declared type. The new assumption carries what
+those proofs rest on, and the stated assumption (`closed`) that the project shows every call. Which declaration a
+proof rests on is tracked by where the declaration stands (the tag of a parameter's or a call result's claim is
+marked with its origin), never by its text: two declarations can read the same, and if a proof also rests on an
+unmarked claim with the same text, nothing is upgraded.
+
+A unit is **open** if any place in the project's text that has its name (a name, an attribute, a text constant that
+is the name) is something else than a call that is resolved to it: the function passed as a value, stored, called as
+a method of a receiver that is not known, named in top-level code or a decorator; also a decorated function, a method
+of a class with a base, a special method, a module with `globals()`, `eval` or a star import, and a name that more
+than 40 units use (they are not all read). A call by a computed name is not seen; that is the `closed` assumption.
+
+**The grades.** `checked` is a fourth standing, inside the grade `declared`, and deliberately not in `none`: code
+outside the project can still call the function with anything, and "the project shows every call" is an assumption.
+`assume.grade` is unchanged in its three values (`checked` counts as `declared`); `assume.standing` tells
+`checked` (no bare `declared` or `stub` left, at least one `checked`) from `declared`. Nothing is upgraded in
+silence: the text of the assumption says how many calls or returns proved it. The index and the CLI check single
+functions with no project and never produce it.
+
+**What stays as it was.** A function checked alone (the CLI, the index, the Java, Go and C adapters, whose projects
+do not say how arguments are bound) has no new sites, no marked tags, and the same results. No node of the tree and
+no hash of a tree changed (`shared/tree.py`, `shared/hashing.py`, `pyport/loose.py` and `pyport/lang.py` are
+untouched). The harnesses of the Java, Go and C adapters print, with the seeds of their milestones, what they
+printed on the commit before this milestone, number for number but for the seconds. One change does reach them: the
+fault that is described below (a value bound to a name that a nested function reads) is fixed in `check.py`, for
+every language. In a Python project a function that is refuted by an input of its declared types keeps `refuted`; its
+condition is still in the interface and still charged at the calls.
+
+**A fault in the checker as it was, found by the extended random programs.** A nested function sees the *name*
+that it reads, so a value that is bound to that name after the function was made is as reachable from it as the
+value that was there then:
+
+```python
+def f():
+    xs = [0]
+    def g(): xs.clear()
+    keep(g)              # g is given away
+    xs = [1, 2]          # a new list, under the name that g reads
+    unknown()            # may call g
+    return xs[1]         # was `proved`; it can fail
+```
+
+Milestones A to C let only the value that the name held when `g` was made escape. Now every local name that a nested
+function made so far reads is remembered (`Run.seen_by`), and a value stored under such a name escapes, as a value
+stored under a module-level name does. Two planted cases in `tests/looser.py` hold it; the base code proves both.
+The generator of C could make this shape; its 300 programs did not happen to, and D's changes to the generator gave
+other programs. (Those also gave a `while` loop whose `continue` skipped the count of turns and so never ended: the
+watched program now counts a turn at a `continue` too.)
+
+**Measured.** The full tables are in [survey/SAMPLE-D.txt](survey/SAMPLE-D.txt): one run each on the frozen library
+sample and on the test half of the typed sample, neither redrawn, with the code frozen after the tests had passed.
+Tuning used the development halves only. The obligations of C are counted as before; the obligations at the border
+are counted apart, because they are sites in the callers and at the returns and not among the sites of the samples.
+
+| The frozen library sample (300 functions, 868 sites) | C | D |
+|---|---|---|
+| sites without an obligation | 134 | 134 |
+| obligations | 734 | 734 |
+| every proved obligation | 298 | 299 |
+| - with no assumption | 47 | 47 |
+| - only declared or stated assumptions | 39 | 39 |
+| - with a guessed assumption | 212 | 213 |
+| the obligations that are not trivial or repeated | 608 | 608 |
+| - proved | 172 (28.3%) | 173 (28.5%) |
+| - proved with no guessed assumption | 24 (3.9%) | 24 (3.9%) |
+| - moved to the caller | 21 | 36 |
+| - refuted | 0 | 0 |
+| - unknown | 412 | 396 |
+| - not tried | 3 | 3 |
+| type obligations for arguments, at calls | | 73: 45 proved, 28 unknown |
+| type obligations for returned values | | 21: 16 proved, 5 unknown |
+| obligations for what a callee asks, at calls in the sampled functions | | 6: 2 proved, 3 moved on, 1 unknown |
+| requirements that the sampled functions state | | 38, of 26 functions (index 19, key of a map 16, shift 2, divisor 1) |
+| - required of callers outside (no call in the project) | | 29 |
+| - callers not followed (more than 40 units use the name) | | 3 |
+| - with calls in the project | | 6, at 26 calls: 0 proved, 5 moved on, 21 unknown |
+| - met at every call, with every call shown | | 0 |
+| declared parameter types of the sampled functions | | 172: 92 with no call in the project, 64 not followed, 16 with calls |
+| - proved at every call, every call shown (checked) | | 7 |
+| results that list a `checked` declaration | | 3 sites; none on checked declarations only |
+| seconds for the 300 functions (wall, with reading the library) | 250 | 609, on a busy machine: not comparable |
+| - of them for the callers' checks | | 120 |
+| the slowest function, seconds | 11.4 | 18.4 |
+
+| The typed sample, test half (150 functions, 432 sites) | C | D |
+|---|---|---|
+| sites without an obligation | 63 | 64 |
+| obligations | 369 | 368 |
+| every proved obligation | 108 | 108 |
+| - with no assumption | 13 | 13 |
+| - only declared or stated assumptions | 29 | 29 |
+| - with a guessed assumption | 66 | 66 |
+| the obligations that are not trivial or repeated | 330 | 329 |
+| - proved | 69 (20.9%) | 69 (21.0%) |
+| - proved with no guessed assumption | 28 (8.5%) | 28 (8.5%) |
+| - moved to the caller | 7 | 9 |
+| - unknown | 238 | 235 |
+| - not tried | 16 | 16 |
+| type obligations for arguments, at calls | | 126: 79 proved, 47 unknown |
+| type obligations for returned values | | 143: 102 proved, 41 unknown |
+| obligations for what a callee asks, at calls in the sampled functions | | 4: 1 proved, 3 unknown |
+| requirements that the sampled functions state | | 8, of 7 functions (index 6, key of a map 2) |
+| - required of callers outside | | 5 |
+| - callers not followed | | 1 |
+| - with calls in the project | | 2, at 4 calls: 0 proved, 1 moved on, 3 unknown |
+| declared parameter types of the sampled functions | | 201: 123 with no call in the project, 38 not followed, 40 with calls |
+| - proved at every call, every call shown (checked) | | 9 |
+| results that list a `checked` declaration | | 2 sites; none on checked declarations only |
+| seconds for the 150 functions (wall) | 167 | 551, on a busy machine: not comparable |
+| - of them for the callers' checks | | 214 |
+
+**What this says, plainly.**
+
+- *The key reads from parameters.* C left 37 reads `d['key']` of a parameter's map unknown on the library sample.
+  15 are now `moved`, 1 is `proved` (the same key read twice on one path), and 21 are still unknown: 14 in one
+  function that hands the map to unknown code before it reads it, 5 where the name is bound to a call's result
+  first, 2 after calls of unknown code. 11 of the 15 are in one function. **They moved to nobody that the project
+  shows:** no function with a key requirement on this sample has a call that the project resolves. Each is now a
+  stated precondition, `'fill' in match`, for callers outside. None was discharged at a call.
+- *Requirements in general.* Of the 38 on the library sample, 29 are required of callers outside. The 6 with calls
+  have 26 calls, and **none of the 26 was proved to meet the requirement**: 5 moved it on, 21 are unknown (the
+  argument is an item of a container, the result of a call, a length that a loop changes). So no moved obligation of
+  the samples became safe through its callers. What D gives on real code today is the statement, the charge at each
+  call and the honest count, not more proved obligations: 1 more on the library sample, 0 on the typed one.
+- *Declared types.* About two in three type obligations are proved (61/94 on the library sample, 181/269 on the
+  typed half); the unknown ones are mostly arguments whose type nothing declares. Most declared parameters of the
+  sampled functions (156 of 172, 161 of 201) have no call that is followed, so they stay claims; 7 and 9 count as
+  checked. No result ends on checked declarations alone, because a caller's proof that an argument has the type
+  rests on the caller's own declarations, which are listed with it: the claim moves outward to the project's entry
+  points, where it is a claim about callers outside. That is the correct reading of an annotated library, and it
+  means the grade `declared` of C's results does not improve on these samples.
+- *What got worse.* No site of either sample went from proved or moved to anything weaker. The time: the wall
+  seconds more than doubled, on a machine that was busier with other work during D's runs than during C's, and with
+  each function checked up to three times and its callers checked besides. The two causes were not separated;
+  back to back on 12 random programs the project check took 0.8 s of CPU against C's 0.6 s.
+- *Wrong reasons.* 4 type obligations are reported as "a mismatch". 1 is an Optional value passed where its payload
+  is declared. 3 are `logger_warning(.., __name__)`: the Python adapter reads `__name__` as a builtin name, whose kind
+  is "other", so the reason is the checker's mistake. The result is `unknown` either way. `pyport/loose.py` was not
+  to be changed in this milestone (the hashes of trees depend on it).
+- *One guess that reads oddly.* `self[uri]` in a method is `moved` under the listed guess "self: a map", as C already
+  moved `self[0]` under the guess that the receiver is a sequence. The receiver is an instance of its class; the
+  guess is listed, and the result is of the guessed grade.
+
+**Tests** (`tests/dtests.py`, `tests/ctests.py`). "Requirements and types at calls" is 96 cases: 51 planted programs, each first shown to
+fail in CPython, in which the last obligation of the named units must not be settled and no named unit may count a
+declaration as `checked` (a callee that changes its parameter before the read; a key that a call may delete; a key
+deleted under another name; an Optional argument; an argument of unknown type; keyword arguments, defaults and
+`*`; a call in another module; a pair of functions that hand a requirement round; a function that is also passed
+as a value, stored, reached through `globals()` or by its name as a text, called by top-level code, or a method
+called on an unknown receiver; a body whose end is reached; a list whose items change after the call), 19 programs
+that must be
+proved or checked, and checks of what is moved and to whom, of the grades, and of the hashes: a changed requirement
+or a changed declared type of a callee changes the caller's key, and the exact hash of no tree changes.
+
+The random programs with declarations (`ctests.typed_programs`, the "declared" run) now define 13 annotated helpers
+that ask something of their callers, call them from the generated function, plan every one of them as a unit of the
+project, and watch each call and each return in CPython. In 2,400 runs of 300 programs: 2,191 obligations of the
+generated functions, 1,291 proved, none wrong; 325 requirement obligations at calls (227 proved, 33 moved on), 611
+type obligations for arguments (426 proved), 4,500 for returns (3,600 proved); 704 runs made a charged call and 1,023
+crossed a typed border; 364 runs failed inside a callee at a site that is moved, and in 231 of them the call that was
+to blame had itself moved the requirement on (in the others the call's own site was unknown); 258 runs gave an
+argument or a result that is not of its declared type, each at a site that is not proved; 2,971 results counted a
+declaration as checked, none in a run that gave the parameter something else. The guarantee is the old one, across
+calls: no settled site fails in a run in which its assumptions hold.
+
+15 faults are planted for the new rules (`tests/loosefaults.py`), and the suite finds each: 
+
+| Planted fault | Caught by |
+|---|---|
+| a key is asked of the callers though the callee may have removed it | facts across functions, declared types, requirements and types at calls |
+| the keys that a parameter's map had at entry survive unknown code | facts across functions, requirements and types at calls |
+| an Optional value is accepted where its value is declared | requirements and types at calls |
+| an argument of unknown type is accepted | random programs (declared), requirements and types at calls |
+| only the calls in the callee's own module are counted | requirements and types at calls |
+| a call inside a cycle of calls is not charged | requirements and types at calls |
+| a requirement that a caller moves on counts as met | requirements and types at calls |
+| a unit counts as closed though a use of it is no resolved call | requirements and types at calls |
+| one proved call is enough for a declaration to count as checked | requirements and types at calls |
+| arguments by keyword are bound by position | requirements and types at calls |
+| the end of a body is no return | requirements and types at calls |
+| a caller's key leaves out what the callee asks | requirements and types at calls |
+| a declaration counts as checked though another that reads the same is used | requirements and types at calls |
+| the items of a list count as checked for good at the call | requirements and types at calls |
+| a value bound to a name after a nested function was made stays the function's own (the fault above) | forget |
+
+Most of them are caught by the planted cases only. In a run with a fault the random programs are 40, not 300, and at
+that size they caught one of the fifteen: they are a second line, and not a strong one at this size.
+
+**The whole of it on the final code:** `./run_tests.sh` (8,432 cases), `--faults` (18 faults, 0 missed), `--loose`
+(30,466 cases, 0 failed, 757 s on the busy machine; C's took about 8 minutes on a quiet one), `--loose --faults` in
+three parts (69 faults with A's, B's and C's, 23 in each part, 0 missed; 2,467 s, 2,207 s and 1,542 s on the busy
+machine, where C's parts took about 18 minutes each on a quiet one), `antt/check.sh --no-cache` (419 declarations admitted, 0 not), `index/run.py test`,
+`cli/build.py` (the pinned sample hash holds), the hash check of the stored index (16,876 records, all the same), and
+the harnesses of the Java, Go and C adapters with the seeds of their milestones (0 disagreements each).
+
+**Not built:**
+
+- `checked` in the lock file. The lock records the new obligations of each function and its contract, but a
+  function's stored result never depends on its callers' results, so it lists `declared`;
+- run-time checks at the border where a call is not proved (the insertion pass that B and C also left unbuilt);
+- requirements over attributes (`self.d[k]`), over keys that are computed, and after a test of an Optional parameter;
+- a module-level map that nothing changes as an argument (see above), and keys of maps in attributes;
+- items of lists at a call: a list display's items are not tracked, so `f([1, 2])` where `list[int]` is declared is
+  unknown unless the value is itself declared `list[int]`;
+- subclasses at a call (an instance of a subclass where the base is declared is "not known"), protocols, generics;
+- the other adapters: Java, Go and C declare every type and their compilers check the calls, so only `requires`
+  would be new there; their projects do not bind arguments yet;
+- an upgrade through more than one level of callers' callers in `survey/measure.py` (the ledger does it when it is
+  given every unit, as the tests do).
+
 ### 11.2 Proofs on demand (the steps are built in milestone C, 11.5; entry points and graph search are not)
 
 - Prove only what the requested entry points reach.
@@ -1107,6 +1410,9 @@ literal default), properties, and objects other than the receiver (`b.x` where `
 | `shared/check.py`, records and references (13.1): that a fact about a field is dropped by every store that may write it | **not proved.** The rule is `State.written`, in one place. Stands against it: random Go and C programs with two pointers to one struct, run in the real language with every obligation watched; the planted fault "alias facts kept" (the rule removed) must show as a proved obligation that failed |
 | A reference that comes from outside a function (Go, C) | it is nil, or it points to a live record of its type: a C pointer that dangles, points into another object or was cast from another type is outside the claim, and so is Go's `unsafe`. A callee keeps no pointer to a caller's local beyond the call (C; Go's are collected). Lifetimes on the heap are not modelled |
 | `goport/gosrc/dump.go`: that go/types' resolution of a method call and of a call into another package is the unit that runs | go/types is Go's own checker; an interface method call is never resolved, it is refused by name |
+| `shared/project.py`, the border: that a value which `fits` says has a declared type has it (`fits`, `within`), that a requirement states the callee's condition over the right parameters and is put to the call with the right arguments, and that the entry keys of a parameter's map are dropped wherever a key can be lost | **not proved.** New trusted code of the same standing as `check.py`'s hypotheses: a "yes" of `fits` becomes a hypothesis that AnTT only passes on (`P -> P`). An answer of "not known" is never a yes. Stands against a mistake: 51 planted cases run in CPython, random programs in which every argument and returned value is compared with its annotation and every call of a function with a requirement is followed, 15 planted faults |
+| `pyport/project.py`: that the arguments of a call are matched to the parameters as Python binds them (`bind`), and that a unit which is not **open** is called nowhere in the project but at the calls that are listed (`callers`) | **not proved.** By syntax: every place that names the unit must be a call resolved to it. A call by a computed name is not seen, and that is listed as `closed` wherever a declaration counts as `checked`. Tested with keywords, defaults, stars, callbacks, stored functions, `globals()`, other modules, unknown receivers, subclasses |
+| `shared/project.py`, `Ledger`: that `checked` is given only where every call, or every return, was proved | **not proved.** It reads results that AnTT accepted and adds none; planted faults (one proved call is enough; a moved requirement counts as met; another module's calls are not counted; an open unit counts as closed) stand against it |
 | Assumptions about the program | no monkeypatching that the project does not show, no other threads, arguments of exactly the annotated type. Milestone B adds stated ones that each result lists: a receiver is an instance of its class (`self`), the project shows every place that sets an attribute or replaces a method (`closed`), another library runs as its source reads (`library`) |
 
 Nothing here is a proof about Python code as CPython runs it, and no Rattle code has been written in this part.

@@ -52,6 +52,18 @@ def shown(path, base=None):
     return rel.replace(os.sep, "/") if os.sep != "/" else rel
 
 
+def below(path, root):
+    """A path relative to a folder, with forward slashes, or None if it is not below it. Links are resolved on both
+    sides first: git names a repository by its real path, and the current folder may be reached through a link."""
+    try:
+        rel = os.path.relpath(os.path.realpath(path), os.path.realpath(root))      # ValueError on Windows: another drive
+    except ValueError:
+        return None
+    if rel == os.pardir or rel.startswith(os.pardir + os.sep):
+        return None
+    return "" if rel == os.curdir else rel.replace(os.sep, "/")
+
+
 def same_file_key(path):
     """Two spellings of one file are one file: also on a file system that ignores case (the file's own number is
     asked for; where the system gives none, the path with its case folded)."""

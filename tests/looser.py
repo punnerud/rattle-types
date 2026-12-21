@@ -57,6 +57,8 @@ CASES = [  # (what is changed, the body of f, its arguments, may it be proved un
     ("a list stored in an attribute", "xs = [1, 2]\n p.xs = xs\n clear(p.xs)\n return xs[0]", "Box()", ""),
     ("a list held by a map", "xs = [1, 2]\n d = {1: xs}\n clear_values(d)\n return xs[0]", "", ""),
     ("a list that a nested function holds", "xs = [1, 2]\n def g(): xs.clear()\n call(g)\n return xs[0]", "", ""),
+    ("a list bound to a name that a nested function reads, after the function was made", "xs = [0]\n def g(): xs.clear()\n xs = [1, 2]\n call(g)\n return xs[0]", "", ""),
+    ("the same, with the function given away before", "xs = [0]\n def g(): xs.clear()\n keep(g)\n xs = [1, 2]\n boom2()\n for h in kept: h() if callable(h) else 0\n return xs[0]", "", ""),
     ("a name that a nested function rebinds", "n = 3\n def g():\n  nonlocal n\n  n = 0\n call(g)\n return 7 // n", "", ""),
     ("another name of the same list, by a call", "xs = [1, 2]\n ys = xs\n clear(ys)\n return xs[0]", "", ""),
     ("another name of the same list, by a method", "xs = [1]\n ys = xs\n ys.pop()\n return xs[0]", "", ""),

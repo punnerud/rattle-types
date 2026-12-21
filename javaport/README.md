@@ -195,6 +195,74 @@ On 300 java.base methods that have a site: 291 sites proved, 43 moved and 553 un
 95th percentile 1.7 s per method). The top reasons for unknown: a value that a loop changes (149), nothing known about
 an argument or its length (138), the result of a call (106).
 
+**AnTT as the judge** (`anttcheck.py`, `anttjudge.py`; 21 December 2026, kernel build `src-3634ee2a….bid-89b52ef3…`).
+Every function goes through `shared/demand.py` as a Python function does in `survey/measure.py`: each planned proof
+becomes theorem text, and a site is proved or moved only if AnTT's kernel admitted every theorem it rests on. The
+helper's opinion is its first plan. Random programs are the harness's 300 with 12 inputs (seed 1), its edge cases
+and 8 probes aimed at the new nodes; each run is made in the evaluator and on the real JVM, and counts only if the
+two agree. The real code is a seeded sample of 300 java.base methods and 300 Kotlin stdlib functions that have a
+site; it is never run. `shared/` was at 7fcf212 (`check.py` 24a101d9…, `prove.py` 044ab78d…), `jlower.py` 512b8322….
+
+| | functions | sites | proved by AnTT | moved | unknown | not tried | helper: proved / moved / unknown | disagreements |
+|---|---|---|---|---|---|---|---|---|
+| Java, random programs | 349 | 3,375 | 854 | 762 | 1,759 | 0 | 855 / 762 / 1,758 | 1 |
+| Kotlin, random programs | 349 | 3,375 | 1,156 | 696 | 1,523 | 0 | 1,156 / 696 / 1,523 | 1 |
+| Java, java.base | 300 | 893 | 291 | 43 | 553 | 6 | 291 / 43 / 553 | 0 |
+| Kotlin, stdlib | 300 | 468 | 53 | 58 | 357 | 0 | 53 / 58 / 357 | 0 |
+
+Of the proved sites of the random programs 452 are trivial in each language (no unknown in the goal). The 6 not tried
+are the sites of 3 java.base methods over the checker's budget. Of the sampled real functions 86 (Java, 147 sites:
+28 proved, 30 moved, 89 unknown) and 64 (Kotlin, 69 sites: 3 / 36 / 30) are lowered with no Unknown node; a sample of
+only such functions (`--whole`, run on the earlier `jlower.py` a2fd5236…) gave 300 Java methods with 676 sites (113 /
+172 / 391) and 104 Kotlin functions with 204 sites (36 / 38 / 130), with no disagreement. In Kotlin one site counts
+both ways: the helper's first plan had no proof and the template step found one that AnTT admitted.
+
+- **The safety net.** Java: 3,786 runs, all agree with the JVM; 211 sites that AnTT admitted were reached, 1,510
+  times; none failed. Kotlin: 3,786 runs, all agree; 214 sites, 1,517 times; none failed. 2,353 obligations failed in
+  the runs of each language, all at sites that were moved or unknown.
+- **The one disagreement** is the same site in both languages (`p232`, a divisor), with two refused theorems. It is a
+  fault of the theorem text in `shared/prove.py`, not of a new node, and Python has it too. Reduced:
+  `if ((a & 0) != 0) return c / Math.floorMod(b, a);` (Python: `if a & 0: return c // (b % a)`). The path cannot be
+  taken, so the helper plans a proof. The text names `remainder-positive (b) (a) (omega floors)`, whose inner proof
+  must show `0 < a`; the helper found that with the bounds of `a & 0`, which the inner `omega` is not given. AnTT
+  admits the theorem once the inner proof has `and-mask`, and also with no `remainder-positive` at all.
+- **A fault of the planner, found on the way** (AnTT is never asked, so it is no disagreement): after a `Wrap` the two
+  paths "does not fit" are kept even where the guards rule them out, and the goal there is about a fresh number that
+  shares nothing with the hypotheses that contradict each other, so the helper finds no proof.
+  `if (a >= 0 && a < 100) { int[] t = new int[200]; return t[a + 1]; }` is unknown. Sites that are unknown only on
+  such paths, by the helper's own count: 456 of 1,759 (Java) and 470 of 1,523 (Kotlin) in the random programs, 1 and
+  3 in the real code.
+- **Planted faults** (`anttcheck faults`: 40 programs with 6 inputs, seed 2, the edge cases and the probes; nothing
+  planted: 0 disagreements, 0 failures). 4 of 4 caught in each language. A fault in what the checker says of a node
+  gives true theorems about a wrong model: AnTT admits them, and only the runs catch it.
+
+  | Fault | Where | Caught by |
+  |---|---|---|
+  | Wrap: a value one above the range is taken to fit | `check.Run.wrap` | a run on the JVM (`q_wrapfit`, 2^31) |
+  | index from the start: `0 <= i` left out of the goal | `check.Run.index` | a run on the JVM (`q_indexlow`, -1; 12 failures) |
+  | truncating `/` and `%` given the terms of floor division | `check.Run.arith` | a run on the JVM (`q_truncrem`, -1 % 4; 4 failures) |
+  | Wrap: the text says `z <= hi + 1` where the planner knows `z <= hi` | `prove.theorem` | AnTT refused (2 theorems, `q_wraptop`, `q_chartop`) |
+
+- **Cost.** Batching is used: the theorems of all functions are gathered and sent 300 to a run; a theorem refused
+  among others is asked again alone (4 times, never with another verdict). Java: 4 runs of AnTT, 3.2 s for 515
+  theorems, 0.009 s a function. Kotlin: 5 runs, 5.5 s for 809 theorems, 0.016 s a function. With a run for each
+  function (`--batch 0`): 155 runs and 64.2 s (Java), 185 runs and 73.4 s (Kotlin), a median of 0.4 s for a function
+  that needs a run; the results of all 3,375 sites are the same in both ways. The checker is the cost, not AnTT: 198 s
+  (Java) and 275 s (Kotlin) for lowering and three passes of the checker over the 349 functions. These times are
+  from the first pass; a later pass under a fan limit took about three times as long and gave the same counts.
+- **`scratch/anttjvm/shared-fix.patch`** (not applied; tested in a copy of `shared/`) holds a fix for each of the two
+  faults. With both in, AnTT refuses nothing and no admitted site fails in a run; proved sites go from 854 to 852
+  (Java) and 1,156 to 1,170 (Kotlin) in the random programs, and from 291 to 256 (Java) and 53 to 56 (Kotlin) in the
+  real code. The loss in java.base is 35 sites in four large methods of `MethodHandleImpl`, so the `Wrap` hunk should
+  not be taken as it is; the patch file says what is known.
+
+```sh
+taskpolicy -b python3 -m javaport.anttcheck programs --lang java,kotlin --programs 300 --runs 12 --seed 1   # --batch 0: no batching
+taskpolicy -b python3 -m javaport.anttcheck corpus --lang java,kotlin --corpus 300                         # --whole --files 1500
+taskpolicy -b python3 -m javaport.anttcheck faults --lang java,kotlin
+taskpolicy -b python3 -I scratch/anttjvm/run_fixed.py javaport.anttcheck programs --tag fixed-programs-LANG  # the patched copy
+```
+
 ## What is trusted, and what is not
 
 Trusted, because it was measured against javac or the JVM: the round trips, the lowering of integer arithmetic, shifts,
