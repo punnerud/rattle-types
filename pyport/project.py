@@ -10,7 +10,7 @@ assumption, as in milestone A.
 Nothing is imported or run: modules are read as text.
 """
 import ast
-from shared import project as P
+from shared import project as P, tree as T
 from . import loose
 from .lang import PYTHON
 
@@ -181,6 +181,7 @@ class Modules:
         self._classes = None
         self.declared = declared(self) if declared else None
         self.frozen = {}                                     # module -> its maps that nothing changes: mapkeys.py
+        self._calls, self._callers, self._mentions = {}, {}, None
 
     @property
     def classes(self):
@@ -291,6 +292,134 @@ class Modules:
 
     def module(self, fn):
         return fn.partition(":")[0]
+
+    # ---- what shared/boundary.py asks: how a call's arguments meet the parameters, and who calls a unit
+    def binding(self, unit, call):
+        """{parameter of the callee: the index among the call's reads of the argument that it gets, or
+        ("const", value) for a default that is a constant}, as Python binds them, for a Call node of the unit's tree.
+        A parameter that is left out gets something that is not seen here (a default that is computed, the receiver).
+        None: the arguments cannot be matched (`*` or `**` at the call, or the call would not bind at all)."""
+        if unit not in self._calls:
+            info, n = self.node(unit)
+            found = {}
+            for x in ast.walk(n) if n is not None else ():
+                if isinstance(x, ast.Call):
+                    at = tuple(getattr(x, f, 0) for f in ("lineno", "col_offset", "end_lineno", "end_col_offset"))
+                    found[at] = x if at not in found else None
+            self._calls[unit] = found
+        x = self._calls[unit].get(tuple(call.at))
+        _, d = self.node(call.fn)
+        if x is None or d is None:
+            return None
+        return bind(x, d, len(call.reads), "." in call.fn.partition(":")[2])
+
+    def mentions(self):
+        """name -> the units that name it (as a name, an attribute or a text), with how often; and the names that code
+        outside every unit names: top-level code, a class body, a decorator, a default."""
+        if self._mentions is None:
+            inside, outside = {}, set()
+            for mod, info in self.infos.items():
+                units = {id(n): f"{mod}:{q}" for q, n in info.defs.items() if n is not None}
+
+                def walk(x, unit):
+                    if isinstance(x, DEFS) and id(x) in units and unit is None:
+                        for y in x.decorator_list + x.args.defaults + [k for k in x.args.kw_defaults if k is not None]:
+                            walk(y, None)
+                        for y in x.body:
+                            walk(y, units[id(x)])
+                        return
+                    name = x.id if isinstance(x, ast.Name) else x.attr if isinstance(x, ast.Attribute) else \
+                        x.value if isinstance(x, ast.Constant) and isinstance(x.value, str) and x.value.isidentifier() else None
+                    if name is not None and unit is None:
+                        outside.add(name)
+                    elif name is not None:
+                        inside.setdefault(name, {}).setdefault(unit, 0)
+                        inside[name][unit] += 1
+                    for y in ast.iter_child_nodes(x):
+                        walk(y, unit)
+                for x in info.tree.body:
+                    if isinstance(x, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "__all__" for t in x.targets):
+                        continue                              # the names that `import *` takes: a use only where one is used
+                    walk(x, None)
+            self._mentions = inside, outside
+        return self._mentions
+
+    def callers(self, unit):
+        """([(caller, place of the call)], open): every call of the unit that the project resolves; and whether it
+        may be called where the project does not resolve the call. It is open unless every place in the project's
+        text that has its name (as a name, an attribute, or a text that is the name) is a call that is resolved to
+        it; a method also if its class has a base, or the method a special name. A call by a computed name
+        (getattr with a text that is put together) is not seen: an assumption, listed where this is used."""
+        if unit in self._callers:
+            return self._callers[unit]
+        mod, _, qual = unit.partition(":")
+        info, n = self.node(unit)
+        short = qual.rpartition(".")[2]
+        inside, outside = self.mentions()
+        users = inside.get(short, {})
+        open_ = n is None or bool(n.decorator_list) or info.dynamic or info.star or short in outside or short.startswith("__") \
+            or short in self.open.get(mod, ()) or "*" in self.open.get(mod, ()) or len(users) > CALLERS
+        if "." in qual and not open_:
+            c = next((x for x in info.tree.body if isinstance(x, ast.ClassDef) and x.name == qual.partition(".")[0]), None)
+            open_ = c is None or bool(c.bases or c.keywords or c.decorator_list) or sum(isinstance(x, ast.ClassDef) and x.name == c.name for x in info.tree.body) != 1
+        calls = []
+        for user in sorted(users) if len(users) <= CALLERS else ():
+            try:
+                f = self.project.tree(user)
+            except (T.Unsupported, RecursionError):
+                f = None
+            mine = [x for x in T.walk(f.body) if isinstance(x, T.Call) and x.fn == unit] if f is not None else []
+            calls += [(user, tuple(x.at)) for x in mine]
+            if len(mine) != users[user] or len({x.at for x in mine}) != len(mine):
+                open_ = True                                  # a use that is no resolved call: a value, a callback, another receiver
+        self._callers[unit] = calls, open_
+        return self._callers[unit]
+
+
+CALLERS = 40      # a name that more units than this use is not followed: the unit counts as open
+
+
+def bind(call, d, reads, method):
+    """Python's binding of the arguments of the ast.Call to the parameters of the def `d` (Modules.binding). reads:
+    how many reads the tree's Call has; a module expression that is no plain name comes first among them."""
+    if any(isinstance(x, ast.Starred) for x in call.args) or any(k.arg is None for k in call.keywords):
+        return None
+    first = reads - len(call.args) - len(call.keywords)
+    if first not in (0, 1):
+        return None
+    a = d.args
+    pos = [p.arg for p in a.posonlyargs + a.args]
+    names = pos[len(a.posonlyargs):] + [p.arg for p in a.kwonlyargs]
+    defaults = dict(zip(pos[::-1], a.defaults[::-1])) | {p.arg: v for p, v in zip(a.kwonlyargs, a.kw_defaults) if v is not None}
+    out, given = {}, set()
+    if method:                                                # self.m(..): the receiver is not among the reads
+        if not pos:
+            return None
+        given.add(pos[0])
+        pos = pos[1:]
+    for i, _ in enumerate(call.args):
+        if i < len(pos):
+            out[pos[i]] = first + i
+            given.add(pos[i])
+        elif a.vararg is None:
+            return None
+    for j, k in enumerate(call.keywords):
+        if k.arg in given:
+            return None
+        if k.arg in names:
+            out[k.arg] = first + len(call.args) + j
+            given.add(k.arg)
+        elif a.kwarg is None:
+            return None
+    for p in [x.arg for x in a.posonlyargs + a.args + a.kwonlyargs]:
+        if p in given:
+            continue
+        v = defaults.get(p)
+        if v is None:
+            return None                                       # no argument and no default: the call does not bind
+        if isinstance(v, ast.Constant) and (v.value is None or isinstance(v.value, (bool, int, float, str, bytes))):
+            out[p] = ("const", v.value)
+    return out
 
 
 def translate(mods, info, n, name):
