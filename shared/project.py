@@ -213,7 +213,7 @@ class Project:
         return Context(self, self.groups.get(fn, frozenset({fn}) if fn else frozenset()), mine)      # (a nested one) is checked as before
 
     # ---- what a unit asks of its callers (boundary.py)
-    def requirements(self, fn):
+    def requirements(self, fn, run=None):
         """{key: Req}: the conditions on its arguments that fn moves to its callers, each the precondition of a site
         of fn that is `moved` in fn's own check. None: not settled, and then fn moves nothing.
 
@@ -222,7 +222,9 @@ class Project:
         first. In a cycle of calls the calls inside the cycle are charged too: the requirements of the cycle's units
         are worked out again, each round with those of the round before at the calls inside, until a round changes
         nothing. Every hop through a caller counts, and past boundary.CHAIN hops a requirement is not moved on, so
-        the rounds end; if they do not settle within CHAIN + 2, the cycle moves nothing."""
+        the rounds end; if they do not settle within CHAIN + 2, the cycle moves nothing.
+        run: a check of fn that was made already, with nothing extra, for a unit outside every cycle: it is the
+        check that would be made here, so it is not made again."""
         if fn in self.reqs:
             return self.reqs[fn]
         if not self.charges or self.tree(fn) is None or self.interface(fn).status == "not tried":
@@ -233,7 +235,7 @@ class Project:
             self.reqs[g] = {}
         try:
             if not any(c in group for g in group for c in self.edges(g)):
-                self.reqs[fn] = self.asks(fn, group)
+                self.reqs[fn] = self.asks(fn, group, run if run is not None and not run.extra and run.f is self.tree(fn) else None)
             else:
                 for _ in range(B.CHAIN + 2):
                     new = {g: self.asks(g, group) for g in sorted(group)}
@@ -253,7 +255,7 @@ class Project:
         for g in group:
             self.reqs[g] = None
 
-    def asks(self, fn, group):
+    def asks(self, fn, group, run=None):
         """One round: the requirements of fn's moved sites, with what self.reqs holds for the units that it calls."""
         from . import prove as P
         f, out = self.tree(fn), {}
@@ -261,15 +263,35 @@ class Project:
             return out
         old, Meter.left = Meter.left, 10 ** 9          # as a check of its own would find it
         try:
-            run = K.check(f, self.lang, Context(self, group, fn, True))
+            face = self.runs.get(fn)                   # the run for its interface: the same check where there is no loop, but
+            if run is None and face is not None and not face.loops and not getattr(face, "too_large", False) \
+                    and not any(site.stuck for site in face.sites.values()) and not self.movable(face) \
+                    and all(self.demands(c) is None for c in sorted(self.edges(fn))):      # for a key of a parameter's map, which is stuck there
+                return out                             # nothing to move, and nothing that it calls asks anything
+            if run is None:
+                run = K.check(f, self.lang, Context(self, group, fn, True))
             planner = P.Planner(run)
-            for key in sorted(run.sites, key=repr):
+            planner.allowed = None                     # what is moved here IS what the interface states
+            for key in self.movable(run, planner):
                 r = planner.plan(run.sites[key])
                 for q in r.requires if r.status == "moved" else ():
                     if q.key() not in out or q.depth < out[q.key()].depth:
                         out[q.key()] = q
         finally:
             Meter.left = old
+        return out
+
+    def movable(self, run, planner=None):
+        """The sites of a run that can come out as moved: one of their goals speaks of nothing but the arguments, or
+        holds only under a requirement. The others are proved or unknown whatever a proof search finds, and are not
+        searched for here."""
+        from . import prove as P
+        planner = planner or P.Planner(run)
+        out = []
+        for key in sorted(run.sites, key=repr):
+            site = run.sites[key]
+            if not site.stuck and any(g.needs or g.hop <= B.CHAIN and planner.move(g) is not None for g in site.goals):
+                out.append(key)
         return out
 
     def demands(self, fn):
@@ -312,9 +334,9 @@ class Context:
         this unit's tree, or None where the adapter cannot tell."""
         return self.project.adapter.binding(self.unit, call)
 
-    def allowed(self):
-        """The requirements that the unit's own interface states: only these may be moved."""
-        return set(self.project.requirements(self.unit) or ()) if self.unit else set()
+    def allowed(self, run=None):
+        """The requirements that the unit's own interface states: only these may be moved. run: the check that asks."""
+        return set(self.project.requirements(self.unit, run) or ()) if self.unit else set()
 
     def result(self, fn):
         if fn in self.group:

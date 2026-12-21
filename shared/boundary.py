@@ -420,10 +420,11 @@ class Ledger:
     def count(self, unit, what, name):
         """Of the calls of `unit` that the project shows: how its argument type (what = "argument", name = the
         parameter) or its requirement (what = "requirement", name = its key) fared.
-        {calls, proved, moved, unknown, not tried, unchecked: the caller's results are not in, open, assumes}."""
+        {calls, proved, moved, unknown, not tried, unchecked: the caller's results are not in, open, assumes, followed}."""
         calls, open_ = self.callers(unit)
         got = self.sites.get((unit, what, name), {})
-        out = {"calls": len(calls), "proved": 0, "moved": 0, "unknown": 0, "not tried": 0, "unchecked": 0, "open": open_, "assumes": set()}
+        out = {"calls": len(calls), "proved": 0, "moved": 0, "unknown": 0, "not tried": 0, "unchecked": 0, "open": open_, "assumes": set(),
+               "followed": unit not in getattr(self.adapter, "crowded", ())}      # False: too many units use the name, and none was read
         for caller, at in calls:
             r = got.get((caller, tuple(at)[:4]))
             if caller not in self.done:

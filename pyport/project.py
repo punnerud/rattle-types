@@ -182,6 +182,7 @@ class Modules:
         self.declared = declared(self) if declared else None
         self.frozen = {}                                     # module -> its maps that nothing changes: mapkeys.py
         self._calls, self._callers, self._mentions = {}, {}, None
+        self.crowded = set()                                 # units whose name more than CALLERS units use: their calls are not followed
 
     @property
     def classes(self):
@@ -363,6 +364,8 @@ class Modules:
             c = next((x for x in info.tree.body if isinstance(x, ast.ClassDef) and x.name == qual.partition(".")[0]), None)
             open_ = c is None or bool(c.bases or c.keywords or c.decorator_list) or sum(isinstance(x, ast.ClassDef) and x.name == c.name for x in info.tree.body) != 1
         calls = []
+        if len(users) > CALLERS:
+            self.crowded.add(unit)
         for user in sorted(users) if len(users) <= CALLERS else ():
             try:
                 f = self.project.tree(user)

@@ -202,13 +202,16 @@ def proof(run, goal):
     return used, tags, {h[2] for h in used if isinstance(h[2], tuple)}
 
 
+LATER = object()
+
+
 class Planner:
     """Turns the sites of one function into theorems, and the theorems' verdicts into results."""
 
     def __init__(self, run):
         self.run, self.texts, self.facts = run, {}, {}
-        ctx = run.context                        # in a project that charges its call sites, a condition is moved only if
-        self.allowed = ctx.allowed() if boundary.charges(run) and not ctx.computing else None      # the interface states it
+        self.allowed = LATER                     # in a project that charges its call sites, a condition is moved only if
+                                                 # the interface states it: asked for when the first one is moved
         self.made, self.seen = {}, set()         # theorem -> (the goal's formulas, the hypotheses used); loop facts met
 
     def put(self, named_text):
@@ -260,8 +263,11 @@ class Planner:
             return None                                       # proved only because the assumptions cannot hold here
         return *whole, got[0]
 
-    def move(self, goal, kind="index"):
+    moving = "index"         # the kind of the obligation that plan() is moving: the requirement names it
+
+    def move(self, goal):
         """(theorems, tags, precondition, example, requirement) if the goal speaks of nothing but the arguments."""
+        kind = self.moving
         run, env, tags = self.run, {}, set(goal.tags)
         if goal.formulas[0][0] == "prop":
             return None
@@ -344,7 +350,8 @@ class Planner:
                 repeat &= bool(rest) and met.issuperset(rest)
                 continue
             trivial = repeat = False
-            got = self.move(g, site.about[4] if site.kind == "requires" else site.kind) if g.hop <= boundary.CHAIN else None
+            self.moving = site.about[4] if site.kind == "requires" else site.kind
+            got = self.move(g) if g.hop <= boundary.CHAIN else None
             if got is None:
                 res.reason = self.why(g) if g.hop <= boundary.CHAIN else f"a requirement that has been moved through {boundary.CHAIN} callers already"
                 if res.reason.startswith(NOT_TRIED):
@@ -363,6 +370,9 @@ class Planner:
         res.example, res.trivial, res.repeat = example, trivial, repeat and not trivial
         res.facts = tuple(sorted(self.seen))
         res.rests = boundary.rests(tags)
+        if pre and self.allowed is LATER:
+            ctx = self.run.context
+            self.allowed = ctx.allowed(self.run) if boundary.charges(self.run) and not ctx.computing else None
         if pre and self.allowed is not None and not all(q is not None and q.key() in self.allowed for q in reqs):
             # the callers are charged with what the interface states, and with nothing else: so this is not moved
             res.status, res.reason = "unknown", "a condition on the arguments that the interface of the unit does not state"
