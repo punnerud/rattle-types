@@ -1,0 +1,145 @@
+{
+ "schema": 1,
+ "tool": {
+  "name": "rtcheck",
+  "version": "0.1.0",
+  "tool_hash": "<blanked>",
+  "rules_hash": "<blanked>",
+  "commit": "<blanked>",
+  "dirty": "<blanked>",
+  "dirty_files": "<blanked>",
+  "source": "<blanked>",
+  "built": true,
+  "pinned": "<blanked>",
+  "python": "<blanked>",
+  "platform": "<blanked>"
+ },
+ "command": "explain",
+ "header": {
+  "judged_locally": false,
+  "judgement": "nothing was judged locally: AnTT, the proof checker, is not part of this tool and no --antt was given. `planned` is a proof plan that no kernel has judged; only `validated` (the index, for exactly this code) rests on a checker's yes",
+  "antt": null,
+  "scope": "each function is read alone in its module, as the index hashes it: no project around it, no stubs, no interfaces of the functions it calls",
+  "index": {
+   "configured": true,
+   "where": "<blanked>",
+   "state": "ok",
+   "requests": "<blanked>",
+   "from_cache": "<blanked>"
+  }
+ },
+ "file": {
+  "path": "sample.py",
+  "language": "python",
+  "status": "ok",
+  "blob": "f8a93c8ca3bed8d4dd244f5f93e753ebdce4a816",
+  "eol": "lf",
+  "bom": false,
+  "encoding": "utf-8"
+ },
+ "function": {
+  "name": "ratio",
+  "line": 11,
+  "end_line": 12,
+  "unit": true,
+  "anchor": "eac201bc2a4b2d8591367a4cdfb01aa12c21ba277e05bb5139ecc8544096a126",
+  "hash": "9c351b91037b0006b5832d704d554a62dcec6af3cbeb8537f04350441b493abd",
+  "shape": "6310590fe9a7b12dba99d1fc184bb2f75b00dc4f3b8c267685ed28d52c72bc36",
+  "nodes": 5,
+  "index": {
+   "status": "partly validated",
+   "grade": "declared",
+   "guessed": false,
+   "validations": [
+    {
+     "result": "not proved",
+     "grade": "declared",
+     "guessed": false,
+     "counts": {
+      "moved": 1
+     },
+     "settled_by_grade": {
+      "declared": 1,
+      "guessed": 0,
+      "none": 0
+     },
+     "says": "not proved: 1 moved; of the proved or moved: 1 under declared or stated assumptions only",
+     "checker": "TEST-ONLY",
+     "checker_version": "0",
+     "context": "c592045bbdbcf064c6e061ecb18eb2a61b7a82f647f77c51c02a51410f7ba144",
+     "context_about": {
+      "language": "python",
+      "language version": "any"
+     },
+     "context_checked": false,
+     "note": "TEST ROW of cli/tests.py, not a validation",
+     "obligations": [
+      {
+       "n": 0,
+       "kind": "divisor",
+       "line": 1,
+       "result": "moved",
+       "grade": "declared",
+       "classes": [
+        "declared"
+       ]
+      }
+     ],
+     "sites_matched": true
+    }
+   ]
+  },
+  "sites": [
+   {
+    "n": 0,
+    "kind": "division",
+    "line": 12,
+    "col": 11,
+    "text": "a // b",
+    "status": "validated",
+    "grade": "declared",
+    "guessed": false,
+    "moved_to_caller": true,
+    "local": {
+     "status": "planned",
+     "grade": "declared",
+     "assumptions": [
+      {
+       "class": "declared",
+       "grade": "declared",
+       "text": "a: int, as declared",
+       "means": "a declared type is true"
+      },
+      {
+       "class": "declared",
+       "grade": "declared",
+       "text": "b: int, as declared",
+       "means": "a declared type is true"
+      }
+     ],
+     "moved_to_caller": true,
+     "preconditions": [
+      "b != 0"
+     ],
+     "satisfiable_by": "b = 1",
+     "plan": {
+      "theorems": 2,
+      "sha256": "9e9d6e70a2dd45e600c3a2a8bcff399c2311d102aca26e7debdb67a4bc448bc0"
+     }
+    },
+    "index": {
+     "result": "moved",
+     "grade": "declared",
+     "guessed": false,
+     "classes": [
+      "declared"
+     ],
+     "checker": "TEST-ONLY",
+     "context": "c592045bbdbcf064c6e061ecb18eb2a61b7a82f647f77c51c02a51410f7ba144",
+     "moved_to_caller": true
+    },
+    "words": "the index holds a checker's result for exactly this code: moved to the caller, under declared or stated assumptions only (classes: declared), in a context that was not compared with yours. Locally: the helper has a proof plan of 2 theorem(s) that moves the condition to the caller: it holds if every caller gives b != 0 (it can be met: for example b = 1); the plan rests on 2 assumption(s), the worst of them declared; no kernel has judged it"
+   }
+  ]
+ }
+}

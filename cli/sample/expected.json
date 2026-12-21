@@ -1,0 +1,201 @@
+{
+ "about": "The pinned result of cli/sample/sample.py: every platform and every build must compute it. Written by cli/build.py --repin.",
+ "functions": {
+  "Ring.__init__": {
+   "anchor": "00133a6b9bc8350ce3955211db7585e81ad358764acb6796903428a195fbde6e",
+   "hash": "a2afdfe51a78782e75dfdf04982c8fa4fd98f262a12cc958345f6c62c3aba6cd",
+   "shape": "fd86dc999c499d79d32d2e3ca723dcf0b9f2c5594c3daac8bfe275d33785a759",
+   "sites": [],
+   "unit": true
+  },
+  "Ring.at": {
+   "anchor": "eb5e9a604a3a772bacc7944dbb6de50b7732134bd5a2154a5f4fe61f66f88f2a",
+   "hash": "cd664fe4dd73a491334883bbf4040052ac9c3d12c753eb21da4b3fb81632ad8e",
+   "shape": "6bac573451604dfe80fcbc71b5ff36b29759fe512c3d81ac0ef919cca4a0f918",
+   "sites": [
+    [
+     "index",
+     51,
+     "unknown",
+     null,
+     "self.items[i % self.size]"
+    ],
+    [
+     "division",
+     51,
+     "unknown",
+     null,
+     "i % self.size"
+    ]
+   ],
+   "unit": true
+  },
+  "first": {
+   "anchor": "6a811ebd71025d405ce6737c058ba0f8741418f583e06555cafc00379944e5f6",
+   "hash": "0bda9ca9fe4d1f4ecf3997ee539f5c74e1b262b6b1cc9c464e2a556521b6d005",
+   "shape": "de0d4a5bddcbc0e1278af89748201f28ce9684dc101b089ddb8468c11eb250bb",
+   "sites": [
+    [
+     "index",
+     16,
+     "planned",
+     "declared",
+     "xs[0]"
+    ]
+   ],
+   "unit": true
+  },
+  "guarded": {
+   "anchor": "4a7aefa984eb85c1d5739872aa056d38d236778a5c9428d80065e182645de449",
+   "hash": "8a4c3ab9faeadba0e5a95391cb4fc3f4ab68a70839eb7209fc9c7d9902d669c8",
+   "shape": "ddecf9f6417fc2ef0f81661ca1acc58ab9b65ec1023e81de7215eeca1a4805b2",
+   "sites": [
+    [
+     "index",
+     29,
+     "planned",
+     "declared",
+     "xs[i]"
+    ]
+   ],
+   "unit": true
+  },
+  "half": {
+   "anchor": "2de2875287e556241aa79abf746036ab9b93b5090a3404c6a4a1d6be52904dfe",
+   "hash": "e782714fb4c2683b123f86bf4235765621479a81cd26bc14ad7e35f3fbddfb67",
+   "shape": "f31f2b41d0b26267a459c5443ea6f922f892541e12d0aa1a79f9d0e64b5e1d0d",
+   "sites": [
+    [
+     "division",
+     8,
+     "planned",
+     "declared",
+     "n // 2"
+    ]
+   ],
+   "unit": true
+  },
+  "label": {
+   "anchor": "891448515863220b6fc29cf8595d30d0b55babac2847d76de5e1408c4fe79ca3",
+   "hash": "1c134d8044a0db99da423e09663545ea53ceddcc2302809475d96bc8b20be6a6",
+   "shape": "aa4633bd17d9b38138eff592c41905201c8d67b2783c9bd90a8be1da436150d7",
+   "sites": [],
+   "unit": true
+  },
+  "lookup": {
+   "anchor": "a3ccc62a0f66455442a371f2b252a4460ddb193ad4482b7d3336732872aef4dc",
+   "hash": "52c13bd357f8c2f3aec71d6cf3295a0c66e969e6b7ba97ed06f8fbfbf3635c37",
+   "shape": "36652e29746dfbc4774f9f787ae35216bff41b0a2413d1c1ab2d11be3ddd2dc2",
+   "sites": [
+    [
+     "index",
+     38,
+     "planned",
+     "guessed",
+     "table[key]"
+    ]
+   ],
+   "unit": true
+  },
+  "mean": {
+   "anchor": "13e046f5fd378552636ca050ebb7ac18d762f0b00d6a22b5f54a753736463208",
+   "hash": "8faa946e60c1ef2b19b7822dfe144264084efd83c80ffd7c46929e5bbce11549",
+   "shape": "71ffe21d3195317440e1917572b8ad982eb815d6fa38b7a2cd384dd3af878dd9",
+   "sites": [
+    [
+     "division",
+     34,
+     "planned",
+     "guessed",
+     "sum(xs) / len(xs)"
+    ]
+   ],
+   "unit": true
+  },
+  "outer": {
+   "anchor": "0abf0284db23ca84862c51c2584e01e7ae042691df32cb1e819ea09e0f17c723",
+   "hash": "b4f9298de033874d59eeba8699a1582ee01960b498bff1404b6feafd745c1bc1",
+   "shape": "079e95c77d86f8a50e3f76b98c5be5ca8f40ca77ee6ed45e511daeef33990213",
+   "sites": [
+    [
+     "index",
+     56,
+     "unknown",
+     null,
+     "xs[i]"
+    ]
+   ],
+   "unit": true
+  },
+  "outer.<locals>.inner": {
+   "anchor": "80c9e95ab7b68690de4f9b1b4946df2d2d1869ef24f48391ca7e9d2a4cbcb7a8",
+   "hash": "d9ac0cd2808cf758693f5349bb962c0a8bdca96cb8f11d7272d39f8924826112",
+   "shape": "b83530424aeec82f670dd7952db4bcc6cff5d1cc6d5807f36613bd9173f0a24d",
+   "sites": [],
+   "unit": false
+  },
+  "ratio": {
+   "anchor": "eac201bc2a4b2d8591367a4cdfb01aa12c21ba277e05bb5139ecc8544096a126",
+   "hash": "9c351b91037b0006b5832d704d554a62dcec6af3cbeb8537f04350441b493abd",
+   "shape": "6310590fe9a7b12dba99d1fc184bb2f75b00dc4f3b8c267685ed28d52c72bc36",
+   "sites": [
+    [
+     "division",
+     12,
+     "planned",
+     "declared",
+     "a // b"
+    ]
+   ],
+   "unit": true
+  },
+  "scale": {
+   "anchor": "111bd6128e7cfd109ba9b8d64e7a731ee9be99cdec736c6c13154ef8d3a779e3",
+   "hash": "8482482097eebbc2a6724b2d1b1eb279998a9c1e44d8c7b005eccdec43165454",
+   "shape": "b4271271babe54b1cb941c79772e83e028a565062b9cb40531f20abc391c4b9c",
+   "sites": [
+    [
+     "division",
+     20,
+     "planned",
+     "declared",
+     "x // WIDTH"
+    ]
+   ],
+   "unit": true
+  },
+  "shift": {
+   "anchor": "7d978ead1c19f0cc44c898e24ccda811c5798f3c91777c4d5a4ec80b06548d3e",
+   "hash": "f8c94721eeccb888f990c6361e6189b26b6903f59afb310ac5b78f9ed3c1aa53",
+   "shape": "4c3f51b0333c3561c90a7f2256f7f8822b41ae5aa09e04f077e12165cbcfa866",
+   "sites": [
+    [
+     "shift",
+     24,
+     "planned",
+     "declared",
+     "n << k"
+    ]
+   ],
+   "unit": true
+  },
+  "total": {
+   "anchor": "13cfe5c0034290cb6eee0b03ab4a8fca82266b3689ed38227f3b5b6a1cc60893",
+   "hash": "c3489e01322af7601cdfbe363027c1771dc348af9bc83367ca40a683785b867c",
+   "shape": "219800746d992929c23447a36b66f4193144dc3af1020d190ed69a91a0f808c7",
+   "sites": [
+    [
+     "index",
+     63,
+     "planned",
+     "guessed",
+     "xs[i]"
+    ]
+   ],
+   "unit": true
+  }
+ },
+ "sample_sha256": "356e56f971b28a3da02c50bcfa0a979b279698006b98c8efdebf9520d5d9ad0a",
+ "source": "HEAD at commit 4a0df5715704411dbb95bf0b0b67a91b6342597a, with uncommitted changes in 12 bundled file(s)",
+ "tree_format": "trees-1"
+}

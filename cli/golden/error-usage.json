@@ -1,0 +1,22 @@
+{
+ "schema": 1,
+ "tool": {
+  "name": "rtcheck",
+  "version": "0.1.0",
+  "tool_hash": "<blanked>",
+  "rules_hash": "<blanked>",
+  "commit": "<blanked>",
+  "dirty": "<blanked>",
+  "dirty_files": "<blanked>",
+  "source": "<blanked>",
+  "built": true,
+  "pinned": "<blanked>",
+  "python": "<blanked>",
+  "platform": "<blanked>"
+ },
+ "command": "error",
+ "error": {
+  "kind": "usage",
+  "message": "sample.py has no function named 'nope'; it has: half, ratio, first, scale, shift, guarded, mean, lookup, label, Ring.__init__, Ring.at, outer, outer.<locals>.inner, total"
+ }
+}

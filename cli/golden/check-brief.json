@@ -1,0 +1,1367 @@
+{
+ "schema": 1,
+ "tool": {
+  "name": "rtcheck",
+  "version": "0.1.0",
+  "tool_hash": "<blanked>",
+  "rules_hash": "<blanked>",
+  "commit": "<blanked>",
+  "dirty": "<blanked>",
+  "dirty_files": "<blanked>",
+  "source": "<blanked>",
+  "built": true,
+  "pinned": "<blanked>",
+  "python": "<blanked>",
+  "platform": "<blanked>"
+ },
+ "command": "check",
+ "header": {
+  "judged_locally": false,
+  "judgement": "nothing was judged locally: AnTT, the proof checker, is not part of this tool and no --antt was given. `planned` is a proof plan that no kernel has judged; only `validated` (the index, for exactly this code) rests on a checker's yes",
+  "antt": null,
+  "scope": "each function is read alone in its module, as the index hashes it: no project around it, no stubs, no interfaces of the functions it calls",
+  "index": {
+   "configured": true,
+   "where": "<blanked>",
+   "state": "ok",
+   "requests": "<blanked>",
+   "from_cache": "<blanked>"
+  },
+  "diff": null,
+  "jobs": 1
+ },
+ "files": [
+  {
+   "path": "Other.java",
+   "language": "java",
+   "status": "language not supported in this build",
+   "functions": []
+  },
+  {
+   "path": "edited.py",
+   "language": "python",
+   "status": "ok",
+   "blob": "40a7d72554458f7ed09679ceb788be4c8bb0bf33",
+   "eol": "lf",
+   "bom": false,
+   "encoding": "utf-8",
+   "functions": [
+    {
+     "name": "half",
+     "line": 7,
+     "end_line": 8,
+     "unit": true,
+     "anchor": "af5a14a516527f096ee34538db202c65a38b2cff887ca906a5b67997b9dcd058",
+     "hash": "9c2dd11c7c05112c56f356ec3ed3df549ac4ce895fff9f3b5749f9e0f2e09bbf",
+     "shape": "770a2a93927f820d6705be3f19502a32e136dd441dafbbd6be095b1f23a13d8b",
+     "nodes": 5,
+     "index": {
+      "status": "not found",
+      "validations": []
+     },
+     "sites": [
+      {
+       "n": 0,
+       "kind": "division",
+       "line": 8,
+       "col": 11,
+       "text": "n // 3",
+       "status": "planned",
+       "grade": "declared",
+       "guessed": false,
+       "moved_to_caller": false,
+       "local": {
+        "status": "planned",
+        "grade": "declared",
+        "trivial": true
+       }
+      }
+     ]
+    },
+    {
+     "name": "ratio",
+     "line": 11,
+     "end_line": 12,
+     "unit": true,
+     "anchor": "eac201bc2a4b2d8591367a4cdfb01aa12c21ba277e05bb5139ecc8544096a126",
+     "hash": "9c351b91037b0006b5832d704d554a62dcec6af3cbeb8537f04350441b493abd",
+     "shape": "6310590fe9a7b12dba99d1fc184bb2f75b00dc4f3b8c267685ed28d52c72bc36",
+     "nodes": 5,
+     "index": {
+      "status": "partly validated",
+      "grade": "declared",
+      "guessed": false,
+      "validations": [
+       {
+        "result": "not proved",
+        "grade": "declared",
+        "guessed": false,
+        "counts": {
+         "moved": 1
+        },
+        "settled_by_grade": {
+         "declared": 1,
+         "guessed": 0,
+         "none": 0
+        },
+        "says": "not proved: 1 moved; of the proved or moved: 1 under declared or stated assumptions only",
+        "checker": "TEST-ONLY",
+        "checker_version": "0",
+        "context": "c592045bbdbcf064c6e061ecb18eb2a61b7a82f647f77c51c02a51410f7ba144",
+        "context_about": {
+         "language": "python",
+         "language version": "any"
+        },
+        "context_checked": false,
+        "note": "TEST ROW of cli/tests.py, not a validation",
+        "obligations": [
+         {
+          "n": 0,
+          "kind": "divisor",
+          "line": 1,
+          "result": "moved",
+          "grade": "declared",
+          "classes": [
+           "declared"
+          ]
+         }
+        ],
+        "sites_matched": true
+       }
+      ]
+     },
+     "sites": [
+      {
+       "n": 0,
+       "kind": "division",
+       "line": 12,
+       "col": 11,
+       "text": "a // b",
+       "status": "validated",
+       "grade": "declared",
+       "guessed": false,
+       "moved_to_caller": true,
+       "local": {
+        "status": "planned",
+        "grade": "declared",
+        "moved_to_caller": true,
+        "preconditions": [
+         "b != 0"
+        ],
+        "satisfiable_by": "b = 1"
+       },
+       "index": {
+        "result": "moved",
+        "grade": "declared",
+        "guessed": false,
+        "classes": [
+         "declared"
+        ],
+        "checker": "TEST-ONLY",
+        "context": "c592045bbdbcf064c6e061ecb18eb2a61b7a82f647f77c51c02a51410f7ba144",
+        "moved_to_caller": true
+       }
+      }
+     ]
+    },
+    {
+     "name": "first",
+     "line": 15,
+     "end_line": 16,
+     "unit": true,
+     "anchor": "6a811ebd71025d405ce6737c058ba0f8741418f583e06555cafc00379944e5f6",
+     "hash": "0bda9ca9fe4d1f4ecf3997ee539f5c74e1b262b6b1cc9c464e2a556521b6d005",
+     "shape": "de0d4a5bddcbc0e1278af89748201f28ce9684dc101b089ddb8468c11eb250bb",
+     "nodes": 5,
+     "index": {
+      "status": "validated",
+      "grade": "none",
+      "guessed": false,
+      "validations": [
+       {
+        "result": "proved",
+        "grade": "none",
+        "guessed": false,
+        "counts": {
+         "proved": 1
+        },
+        "settled_by_grade": {
+         "declared": 0,
+         "guessed": 0,
+         "none": 1
+        },
+        "says": "proved: 1 proved; of the proved or moved: 1 with no assumption",
+        "checker": "TEST-ONLY",
+        "checker_version": "0",
+        "context": "c592045bbdbcf064c6e061ecb18eb2a61b7a82f647f77c51c02a51410f7ba144",
+        "context_about": {
+         "language": "python",
+         "language version": "any"
+        },
+        "context_checked": false,
+        "note": "TEST ROW of cli/tests.py, not a validation",
+        "obligations": [
+         {
+          "n": 0,
+          "kind": "index",
+          "line": 7,
+          "result": "proved",
+          "grade": "none",
+          "classes": []
+         }
+        ],
+        "sites_matched": false
+       }
+      ]
+     },
+     "sites": [
+      {
+       "n": 0,
+       "kind": "index",
+       "line": 16,
+       "col": 11,
+       "text": "xs[0]",
+       "status": "planned",
+       "grade": "declared",
+       "guessed": false,
+       "moved_to_caller": true,
+       "local": {
+        "status": "planned",
+        "grade": "declared",
+        "moved_to_caller": true,
+        "preconditions": [
+         "1 <= the length of xs"
+        ],
+        "satisfiable_by": "the length of xs = 1"
+       }
+      }
+     ]
+    },
+    {
+     "name": "scale",
+     "line": 19,
+     "end_line": 20,
+     "unit": true,
+     "anchor": "111bd6128e7cfd109ba9b8d64e7a731ee9be99cdec736c6c13154ef8d3a779e3",
+     "hash": "8482482097eebbc2a6724b2d1b1eb279998a9c1e44d8c7b005eccdec43165454",
+     "shape": "b4271271babe54b1cb941c79772e83e028a565062b9cb40531f20abc391c4b9c",
+     "nodes": 5,
+     "index": {
+      "status": "not found",
+      "validations": []
+     },
+     "sites": [
+      {
+       "n": 0,
+       "kind": "division",
+       "line": 20,
+       "col": 11,
+       "text": "x // WIDTH",
+       "status": "planned",
+       "grade": "declared",
+       "guessed": false,
+       "moved_to_caller": false,
+       "local": {
+        "status": "planned",
+        "grade": "declared"
+       }
+      }
+     ]
+    },
+    {
+     "name": "shift",
+     "line": 23,
+     "end_line": 24,
+     "unit": true,
+     "anchor": "7d978ead1c19f0cc44c898e24ccda811c5798f3c91777c4d5a4ec80b06548d3e",
+     "hash": "f8c94721eeccb888f990c6361e6189b26b6903f59afb310ac5b78f9ed3c1aa53",
+     "shape": "4c3f51b0333c3561c90a7f2256f7f8822b41ae5aa09e04f077e12165cbcfa866",
+     "nodes": 5,
+     "index": {
+      "status": "not found",
+      "validations": []
+     },
+     "sites": [
+      {
+       "n": 0,
+       "kind": "shift",
+       "line": 24,
+       "col": 11,
+       "text": "n << k",
+       "status": "planned",
+       "grade": "declared",
+       "guessed": false,
+       "moved_to_caller": true,
+       "local": {
+        "status": "planned",
+        "grade": "declared",
+        "moved_to_caller": true,
+        "preconditions": [
+         "0 <= k"
+        ],
+        "satisfiable_by": "k = 1"
+       }
+      }
+     ]
+    },
+    {
+     "name": "guarded",
+     "line": 27,
+     "end_line": 30,
+     "unit": true,
+     "anchor": "4a7aefa984eb85c1d5739872aa056d38d236778a5c9428d80065e182645de449",
+     "hash": "8a4c3ab9faeadba0e5a95391cb4fc3f4ab68a70839eb7209fc9c7d9902d669c8",
+     "shape": "ddecf9f6417fc2ef0f81661ca1acc58ab9b65ec1023e81de7215eeca1a4805b2",
+     "nodes": 13,
+     "index": {
+      "status": "not found",
+      "validations": []
+     },
+     "sites": [
+      {
+       "n": 0,
+       "kind": "index",
+       "line": 29,
+       "col": 15,
+       "text": "xs[i]",
+       "status": "planned",
+       "grade": "declared",
+       "guessed": false,
+       "moved_to_caller": false,
+       "local": {
+        "status": "planned",
+        "grade": "declared"
+       }
+      }
+     ]
+    },
+    {
+     "name": "mean",
+     "line": 33,
+     "end_line": 34,
+     "unit": true,
+     "anchor": "13e046f5fd378552636ca050ebb7ac18d762f0b00d6a22b5f54a753736463208",
+     "hash": "8faa946e60c1ef2b19b7822dfe144264084efd83c80ffd7c46929e5bbce11549",
+     "shape": "71ffe21d3195317440e1917572b8ad982eb815d6fa38b7a2cd384dd3af878dd9",
+     "nodes": 7,
+     "index": {
+      "status": "validated",
+      "grade": "guessed",
+      "guessed": true,
+      "validations": [
+       {
+        "result": "proved",
+        "grade": "guessed",
+        "guessed": true,
+        "counts": {
+         "proved": 1
+        },
+        "settled_by_grade": {
+         "declared": 0,
+         "guessed": 1,
+         "none": 0
+        },
+        "says": "proved: 1 proved; of the proved or moved: 1 under GUESSED assumptions. GUESSED ASSUMPTIONS (guess): nobody wrote them, so these results are not unconditional",
+        "checker": "TEST-ONLY",
+        "checker_version": "0",
+        "context": "c592045bbdbcf064c6e061ecb18eb2a61b7a82f647f77c51c02a51410f7ba144",
+        "context_about": {
+         "language": "python",
+         "language version": "any"
+        },
+        "context_checked": false,
+        "note": "TEST ROW of cli/tests.py, not a validation",
+        "obligations": [
+         {
+          "n": 0,
+          "kind": "divisor",
+          "line": 1,
+          "result": "proved",
+          "grade": "guessed",
+          "classes": [
+           "guess"
+          ]
+         }
+        ],
+        "sites_matched": true
+       }
+      ]
+     },
+     "sites": [
+      {
+       "n": 0,
+       "kind": "division",
+       "line": 34,
+       "col": 11,
+       "text": "sum(xs) / len(xs)",
+       "status": "validated",
+       "grade": "guessed",
+       "guessed": true,
+       "moved_to_caller": false,
+       "local": {
+        "status": "planned",
+        "grade": "guessed",
+        "moved_to_caller": true,
+        "preconditions": [
+         "the length of xs != 0"
+        ],
+        "satisfiable_by": "the length of xs = 1"
+       },
+       "index": {
+        "result": "proved",
+        "grade": "guessed",
+        "guessed": true,
+        "classes": [
+         "guess"
+        ],
+        "checker": "TEST-ONLY",
+        "context": "c592045bbdbcf064c6e061ecb18eb2a61b7a82f647f77c51c02a51410f7ba144"
+       }
+      }
+     ]
+    },
+    {
+     "name": "lookup",
+     "line": 37,
+     "end_line": 38,
+     "unit": true,
+     "anchor": "a3ccc62a0f66455442a371f2b252a4460ddb193ad4482b7d3336732872aef4dc",
+     "hash": "52c13bd357f8c2f3aec71d6cf3295a0c66e969e6b7ba97ed06f8fbfbf3635c37",
+     "shape": "36652e29746dfbc4774f9f787ae35216bff41b0a2413d1c1ab2d11be3ddd2dc2",
+     "nodes": 5,
+     "index": {
+      "status": "not found",
+      "validations": []
+     },
+     "sites": [
+      {
+       "n": 0,
+       "kind": "index",
+       "line": 38,
+       "col": 11,
+       "text": "table[key]",
+       "status": "planned",
+       "grade": "guessed",
+       "guessed": true,
+       "moved_to_caller": true,
+       "local": {
+        "status": "planned",
+        "grade": "guessed",
+        "moved_to_caller": true,
+        "preconditions": [
+         "0 <= the length of table + key and key + 1 <= the length of table"
+        ],
+        "satisfiable_by": "the length of table = 1, key = 0"
+       }
+      }
+     ]
+    },
+    {
+     "name": "Ring.at",
+     "line": 50,
+     "end_line": 51,
+     "unit": true,
+     "anchor": "eb5e9a604a3a772bacc7944dbb6de50b7732134bd5a2154a5f4fe61f66f88f2a",
+     "hash": "cd664fe4dd73a491334883bbf4040052ac9c3d12c753eb21da4b3fb81632ad8e",
+     "shape": "6bac573451604dfe80fcbc71b5ff36b29759fe512c3d81ac0ef919cca4a0f918",
+     "nodes": 9,
+     "index": {
+      "status": "recorded",
+      "validations": [
+       {
+        "result": "not proved",
+        "grade": "none",
+        "guessed": false,
+        "counts": {
+         "unknown": 2
+        },
+        "settled_by_grade": {
+         "declared": 0,
+         "guessed": 0,
+         "none": 0
+        },
+        "says": "not proved: 2 unknown",
+        "checker": "TEST-ONLY",
+        "checker_version": "0",
+        "context": "c592045bbdbcf064c6e061ecb18eb2a61b7a82f647f77c51c02a51410f7ba144",
+        "context_about": {
+         "language": "python",
+         "language version": "any"
+        },
+        "context_checked": false,
+        "note": "TEST ROW of cli/tests.py, not a validation",
+        "obligations": [
+         {
+          "n": 0,
+          "kind": "index",
+          "line": 1,
+          "result": "unknown",
+          "grade": "none",
+          "classes": []
+         },
+         {
+          "n": 1,
+          "kind": "divisor",
+          "line": 1,
+          "result": "unknown",
+          "grade": "none",
+          "classes": []
+         }
+        ],
+        "sites_matched": true
+       }
+      ]
+     },
+     "sites": [
+      {
+       "n": 0,
+       "kind": "index",
+       "line": 51,
+       "col": 15,
+       "text": "self.items[i % self.size]",
+       "status": "unknown",
+       "grade": null,
+       "guessed": false,
+       "moved_to_caller": false,
+       "local": {
+        "status": "unknown",
+        "grade": null,
+        "reason": "an attribute or its length"
+       }
+      },
+      {
+       "n": 1,
+       "kind": "division",
+       "line": 51,
+       "col": 26,
+       "text": "i % self.size",
+       "status": "unknown",
+       "grade": null,
+       "guessed": false,
+       "moved_to_caller": false,
+       "local": {
+        "status": "unknown",
+        "grade": null,
+        "reason": "an attribute or its length"
+       }
+      }
+     ]
+    },
+    {
+     "name": "outer",
+     "line": 54,
+     "end_line": 57,
+     "unit": true,
+     "anchor": "0abf0284db23ca84862c51c2584e01e7ae042691df32cb1e819ea09e0f17c723",
+     "hash": "b4f9298de033874d59eeba8699a1582ee01960b498bff1404b6feafd745c1bc1",
+     "shape": "079e95c77d86f8a50e3f76b98c5be5ca8f40ca77ee6ed45e511daeef33990213",
+     "nodes": 11,
+     "index": {
+      "status": "not found",
+      "validations": []
+     },
+     "sites": [
+      {
+       "n": 0,
+       "kind": "index",
+       "line": 56,
+       "col": 15,
+       "text": "xs[i]",
+       "status": "unknown",
+       "grade": null,
+       "guessed": false,
+       "moved_to_caller": false,
+       "local": {
+        "status": "unknown",
+        "grade": null,
+        "reason": "nothing is known of an argument or its length, and the condition could not be moved"
+       }
+      }
+     ]
+    },
+    {
+     "name": "total",
+     "line": 60,
+     "end_line": 64,
+     "unit": true,
+     "anchor": "5031e950f4e9f01f2a2b41afd4626ecacf1e3f9fc41b53c7cd52cc1abc383b75",
+     "hash": "3c333c1d52956cfb3345a1e3e4cd741643bb042f24690073bc0d1033b6e89f17",
+     "shape": "219800746d992929c23447a36b66f4193144dc3af1020d190ed69a91a0f808c7",
+     "nodes": 16,
+     "index": {
+      "status": "not found",
+      "validations": []
+     },
+     "sites": [
+      {
+       "n": 0,
+       "kind": "index",
+       "line": 63,
+       "col": 15,
+       "text": "xs[i]",
+       "status": "planned",
+       "grade": "guessed",
+       "guessed": true,
+       "moved_to_caller": false,
+       "local": {
+        "status": "planned",
+        "grade": "guessed"
+       }
+      }
+     ]
+    }
+   ],
+   "left_out": 3
+  },
+  {
+   "path": "sample.py",
+   "language": "python",
+   "status": "ok",
+   "blob": "f8a93c8ca3bed8d4dd244f5f93e753ebdce4a816",
+   "eol": "lf",
+   "bom": false,
+   "encoding": "utf-8",
+   "functions": [
+    {
+     "name": "half",
+     "line": 7,
+     "end_line": 8,
+     "unit": true,
+     "anchor": "2de2875287e556241aa79abf746036ab9b93b5090a3404c6a4a1d6be52904dfe",
+     "hash": "e782714fb4c2683b123f86bf4235765621479a81cd26bc14ad7e35f3fbddfb67",
+     "shape": "f31f2b41d0b26267a459c5443ea6f922f892541e12d0aa1a79f9d0e64b5e1d0d",
+     "nodes": 5,
+     "index": {
+      "status": "validated",
+      "grade": "declared",
+      "guessed": false,
+      "validations": [
+       {
+        "result": "proved",
+        "grade": "declared",
+        "guessed": false,
+        "counts": {
+         "proved": 1
+        },
+        "settled_by_grade": {
+         "declared": 1,
+         "guessed": 0,
+         "none": 0
+        },
+        "says": "proved: 1 proved; of the proved or moved: 1 under declared or stated assumptions only",
+        "checker": "TEST-ONLY",
+        "checker_version": "0",
+        "context": "c592045bbdbcf064c6e061ecb18eb2a61b7a82f647f77c51c02a51410f7ba144",
+        "context_about": {
+         "language": "python",
+         "language version": "any"
+        },
+        "context_checked": false,
+        "note": "TEST ROW of cli/tests.py, not a validation",
+        "obligations": [
+         {
+          "n": 0,
+          "kind": "divisor",
+          "line": 1,
+          "result": "proved",
+          "grade": "declared",
+          "classes": [
+           "declared"
+          ]
+         }
+        ],
+        "sites_matched": true
+       }
+      ]
+     },
+     "sites": [
+      {
+       "n": 0,
+       "kind": "division",
+       "line": 8,
+       "col": 11,
+       "text": "n // 2",
+       "status": "validated",
+       "grade": "declared",
+       "guessed": false,
+       "moved_to_caller": false,
+       "local": {
+        "status": "planned",
+        "grade": "declared",
+        "trivial": true
+       },
+       "index": {
+        "result": "proved",
+        "grade": "declared",
+        "guessed": false,
+        "classes": [
+         "declared"
+        ],
+        "checker": "TEST-ONLY",
+        "context": "c592045bbdbcf064c6e061ecb18eb2a61b7a82f647f77c51c02a51410f7ba144"
+       }
+      }
+     ]
+    },
+    {
+     "name": "ratio",
+     "line": 11,
+     "end_line": 12,
+     "unit": true,
+     "anchor": "eac201bc2a4b2d8591367a4cdfb01aa12c21ba277e05bb5139ecc8544096a126",
+     "hash": "9c351b91037b0006b5832d704d554a62dcec6af3cbeb8537f04350441b493abd",
+     "shape": "6310590fe9a7b12dba99d1fc184bb2f75b00dc4f3b8c267685ed28d52c72bc36",
+     "nodes": 5,
+     "index": {
+      "status": "partly validated",
+      "grade": "declared",
+      "guessed": false,
+      "validations": [
+       {
+        "result": "not proved",
+        "grade": "declared",
+        "guessed": false,
+        "counts": {
+         "moved": 1
+        },
+        "settled_by_grade": {
+         "declared": 1,
+         "guessed": 0,
+         "none": 0
+        },
+        "says": "not proved: 1 moved; of the proved or moved: 1 under declared or stated assumptions only",
+        "checker": "TEST-ONLY",
+        "checker_version": "0",
+        "context": "c592045bbdbcf064c6e061ecb18eb2a61b7a82f647f77c51c02a51410f7ba144",
+        "context_about": {
+         "language": "python",
+         "language version": "any"
+        },
+        "context_checked": false,
+        "note": "TEST ROW of cli/tests.py, not a validation",
+        "obligations": [
+         {
+          "n": 0,
+          "kind": "divisor",
+          "line": 1,
+          "result": "moved",
+          "grade": "declared",
+          "classes": [
+           "declared"
+          ]
+         }
+        ],
+        "sites_matched": true
+       }
+      ]
+     },
+     "sites": [
+      {
+       "n": 0,
+       "kind": "division",
+       "line": 12,
+       "col": 11,
+       "text": "a // b",
+       "status": "validated",
+       "grade": "declared",
+       "guessed": false,
+       "moved_to_caller": true,
+       "local": {
+        "status": "planned",
+        "grade": "declared",
+        "moved_to_caller": true,
+        "preconditions": [
+         "b != 0"
+        ],
+        "satisfiable_by": "b = 1"
+       },
+       "index": {
+        "result": "moved",
+        "grade": "declared",
+        "guessed": false,
+        "classes": [
+         "declared"
+        ],
+        "checker": "TEST-ONLY",
+        "context": "c592045bbdbcf064c6e061ecb18eb2a61b7a82f647f77c51c02a51410f7ba144",
+        "moved_to_caller": true
+       }
+      }
+     ]
+    },
+    {
+     "name": "first",
+     "line": 15,
+     "end_line": 16,
+     "unit": true,
+     "anchor": "6a811ebd71025d405ce6737c058ba0f8741418f583e06555cafc00379944e5f6",
+     "hash": "0bda9ca9fe4d1f4ecf3997ee539f5c74e1b262b6b1cc9c464e2a556521b6d005",
+     "shape": "de0d4a5bddcbc0e1278af89748201f28ce9684dc101b089ddb8468c11eb250bb",
+     "nodes": 5,
+     "index": {
+      "status": "validated",
+      "grade": "none",
+      "guessed": false,
+      "validations": [
+       {
+        "result": "proved",
+        "grade": "none",
+        "guessed": false,
+        "counts": {
+         "proved": 1
+        },
+        "settled_by_grade": {
+         "declared": 0,
+         "guessed": 0,
+         "none": 1
+        },
+        "says": "proved: 1 proved; of the proved or moved: 1 with no assumption",
+        "checker": "TEST-ONLY",
+        "checker_version": "0",
+        "context": "c592045bbdbcf064c6e061ecb18eb2a61b7a82f647f77c51c02a51410f7ba144",
+        "context_about": {
+         "language": "python",
+         "language version": "any"
+        },
+        "context_checked": false,
+        "note": "TEST ROW of cli/tests.py, not a validation",
+        "obligations": [
+         {
+          "n": 0,
+          "kind": "index",
+          "line": 7,
+          "result": "proved",
+          "grade": "none",
+          "classes": []
+         }
+        ],
+        "sites_matched": false
+       }
+      ]
+     },
+     "sites": [
+      {
+       "n": 0,
+       "kind": "index",
+       "line": 16,
+       "col": 11,
+       "text": "xs[0]",
+       "status": "planned",
+       "grade": "declared",
+       "guessed": false,
+       "moved_to_caller": true,
+       "local": {
+        "status": "planned",
+        "grade": "declared",
+        "moved_to_caller": true,
+        "preconditions": [
+         "1 <= the length of xs"
+        ],
+        "satisfiable_by": "the length of xs = 1"
+       }
+      }
+     ]
+    },
+    {
+     "name": "scale",
+     "line": 19,
+     "end_line": 20,
+     "unit": true,
+     "anchor": "111bd6128e7cfd109ba9b8d64e7a731ee9be99cdec736c6c13154ef8d3a779e3",
+     "hash": "8482482097eebbc2a6724b2d1b1eb279998a9c1e44d8c7b005eccdec43165454",
+     "shape": "b4271271babe54b1cb941c79772e83e028a565062b9cb40531f20abc391c4b9c",
+     "nodes": 5,
+     "index": {
+      "status": "not found",
+      "validations": []
+     },
+     "sites": [
+      {
+       "n": 0,
+       "kind": "division",
+       "line": 20,
+       "col": 11,
+       "text": "x // WIDTH",
+       "status": "planned",
+       "grade": "declared",
+       "guessed": false,
+       "moved_to_caller": false,
+       "local": {
+        "status": "planned",
+        "grade": "declared"
+       }
+      }
+     ]
+    },
+    {
+     "name": "shift",
+     "line": 23,
+     "end_line": 24,
+     "unit": true,
+     "anchor": "7d978ead1c19f0cc44c898e24ccda811c5798f3c91777c4d5a4ec80b06548d3e",
+     "hash": "f8c94721eeccb888f990c6361e6189b26b6903f59afb310ac5b78f9ed3c1aa53",
+     "shape": "4c3f51b0333c3561c90a7f2256f7f8822b41ae5aa09e04f077e12165cbcfa866",
+     "nodes": 5,
+     "index": {
+      "status": "not found",
+      "validations": []
+     },
+     "sites": [
+      {
+       "n": 0,
+       "kind": "shift",
+       "line": 24,
+       "col": 11,
+       "text": "n << k",
+       "status": "planned",
+       "grade": "declared",
+       "guessed": false,
+       "moved_to_caller": true,
+       "local": {
+        "status": "planned",
+        "grade": "declared",
+        "moved_to_caller": true,
+        "preconditions": [
+         "0 <= k"
+        ],
+        "satisfiable_by": "k = 1"
+       }
+      }
+     ]
+    },
+    {
+     "name": "guarded",
+     "line": 27,
+     "end_line": 30,
+     "unit": true,
+     "anchor": "4a7aefa984eb85c1d5739872aa056d38d236778a5c9428d80065e182645de449",
+     "hash": "8a4c3ab9faeadba0e5a95391cb4fc3f4ab68a70839eb7209fc9c7d9902d669c8",
+     "shape": "ddecf9f6417fc2ef0f81661ca1acc58ab9b65ec1023e81de7215eeca1a4805b2",
+     "nodes": 13,
+     "index": {
+      "status": "not found",
+      "validations": []
+     },
+     "sites": [
+      {
+       "n": 0,
+       "kind": "index",
+       "line": 29,
+       "col": 15,
+       "text": "xs[i]",
+       "status": "planned",
+       "grade": "declared",
+       "guessed": false,
+       "moved_to_caller": false,
+       "local": {
+        "status": "planned",
+        "grade": "declared"
+       }
+      }
+     ]
+    },
+    {
+     "name": "mean",
+     "line": 33,
+     "end_line": 34,
+     "unit": true,
+     "anchor": "13e046f5fd378552636ca050ebb7ac18d762f0b00d6a22b5f54a753736463208",
+     "hash": "8faa946e60c1ef2b19b7822dfe144264084efd83c80ffd7c46929e5bbce11549",
+     "shape": "71ffe21d3195317440e1917572b8ad982eb815d6fa38b7a2cd384dd3af878dd9",
+     "nodes": 7,
+     "index": {
+      "status": "validated",
+      "grade": "guessed",
+      "guessed": true,
+      "validations": [
+       {
+        "result": "proved",
+        "grade": "guessed",
+        "guessed": true,
+        "counts": {
+         "proved": 1
+        },
+        "settled_by_grade": {
+         "declared": 0,
+         "guessed": 1,
+         "none": 0
+        },
+        "says": "proved: 1 proved; of the proved or moved: 1 under GUESSED assumptions. GUESSED ASSUMPTIONS (guess): nobody wrote them, so these results are not unconditional",
+        "checker": "TEST-ONLY",
+        "checker_version": "0",
+        "context": "c592045bbdbcf064c6e061ecb18eb2a61b7a82f647f77c51c02a51410f7ba144",
+        "context_about": {
+         "language": "python",
+         "language version": "any"
+        },
+        "context_checked": false,
+        "note": "TEST ROW of cli/tests.py, not a validation",
+        "obligations": [
+         {
+          "n": 0,
+          "kind": "divisor",
+          "line": 1,
+          "result": "proved",
+          "grade": "guessed",
+          "classes": [
+           "guess"
+          ]
+         }
+        ],
+        "sites_matched": true
+       }
+      ]
+     },
+     "sites": [
+      {
+       "n": 0,
+       "kind": "division",
+       "line": 34,
+       "col": 11,
+       "text": "sum(xs) / len(xs)",
+       "status": "validated",
+       "grade": "guessed",
+       "guessed": true,
+       "moved_to_caller": false,
+       "local": {
+        "status": "planned",
+        "grade": "guessed",
+        "moved_to_caller": true,
+        "preconditions": [
+         "the length of xs != 0"
+        ],
+        "satisfiable_by": "the length of xs = 1"
+       },
+       "index": {
+        "result": "proved",
+        "grade": "guessed",
+        "guessed": true,
+        "classes": [
+         "guess"
+        ],
+        "checker": "TEST-ONLY",
+        "context": "c592045bbdbcf064c6e061ecb18eb2a61b7a82f647f77c51c02a51410f7ba144"
+       }
+      }
+     ]
+    },
+    {
+     "name": "lookup",
+     "line": 37,
+     "end_line": 38,
+     "unit": true,
+     "anchor": "a3ccc62a0f66455442a371f2b252a4460ddb193ad4482b7d3336732872aef4dc",
+     "hash": "52c13bd357f8c2f3aec71d6cf3295a0c66e969e6b7ba97ed06f8fbfbf3635c37",
+     "shape": "36652e29746dfbc4774f9f787ae35216bff41b0a2413d1c1ab2d11be3ddd2dc2",
+     "nodes": 5,
+     "index": {
+      "status": "not found",
+      "validations": []
+     },
+     "sites": [
+      {
+       "n": 0,
+       "kind": "index",
+       "line": 38,
+       "col": 11,
+       "text": "table[key]",
+       "status": "planned",
+       "grade": "guessed",
+       "guessed": true,
+       "moved_to_caller": true,
+       "local": {
+        "status": "planned",
+        "grade": "guessed",
+        "moved_to_caller": true,
+        "preconditions": [
+         "0 <= the length of table + key and key + 1 <= the length of table"
+        ],
+        "satisfiable_by": "the length of table = 1, key = 0"
+       }
+      }
+     ]
+    },
+    {
+     "name": "Ring.at",
+     "line": 50,
+     "end_line": 51,
+     "unit": true,
+     "anchor": "eb5e9a604a3a772bacc7944dbb6de50b7732134bd5a2154a5f4fe61f66f88f2a",
+     "hash": "cd664fe4dd73a491334883bbf4040052ac9c3d12c753eb21da4b3fb81632ad8e",
+     "shape": "6bac573451604dfe80fcbc71b5ff36b29759fe512c3d81ac0ef919cca4a0f918",
+     "nodes": 9,
+     "index": {
+      "status": "recorded",
+      "validations": [
+       {
+        "result": "not proved",
+        "grade": "none",
+        "guessed": false,
+        "counts": {
+         "unknown": 2
+        },
+        "settled_by_grade": {
+         "declared": 0,
+         "guessed": 0,
+         "none": 0
+        },
+        "says": "not proved: 2 unknown",
+        "checker": "TEST-ONLY",
+        "checker_version": "0",
+        "context": "c592045bbdbcf064c6e061ecb18eb2a61b7a82f647f77c51c02a51410f7ba144",
+        "context_about": {
+         "language": "python",
+         "language version": "any"
+        },
+        "context_checked": false,
+        "note": "TEST ROW of cli/tests.py, not a validation",
+        "obligations": [
+         {
+          "n": 0,
+          "kind": "index",
+          "line": 1,
+          "result": "unknown",
+          "grade": "none",
+          "classes": []
+         },
+         {
+          "n": 1,
+          "kind": "divisor",
+          "line": 1,
+          "result": "unknown",
+          "grade": "none",
+          "classes": []
+         }
+        ],
+        "sites_matched": true
+       }
+      ]
+     },
+     "sites": [
+      {
+       "n": 0,
+       "kind": "index",
+       "line": 51,
+       "col": 15,
+       "text": "self.items[i % self.size]",
+       "status": "unknown",
+       "grade": null,
+       "guessed": false,
+       "moved_to_caller": false,
+       "local": {
+        "status": "unknown",
+        "grade": null,
+        "reason": "an attribute or its length"
+       }
+      },
+      {
+       "n": 1,
+       "kind": "division",
+       "line": 51,
+       "col": 26,
+       "text": "i % self.size",
+       "status": "unknown",
+       "grade": null,
+       "guessed": false,
+       "moved_to_caller": false,
+       "local": {
+        "status": "unknown",
+        "grade": null,
+        "reason": "an attribute or its length"
+       }
+      }
+     ]
+    },
+    {
+     "name": "outer",
+     "line": 54,
+     "end_line": 57,
+     "unit": true,
+     "anchor": "0abf0284db23ca84862c51c2584e01e7ae042691df32cb1e819ea09e0f17c723",
+     "hash": "b4f9298de033874d59eeba8699a1582ee01960b498bff1404b6feafd745c1bc1",
+     "shape": "079e95c77d86f8a50e3f76b98c5be5ca8f40ca77ee6ed45e511daeef33990213",
+     "nodes": 11,
+     "index": {
+      "status": "not found",
+      "validations": []
+     },
+     "sites": [
+      {
+       "n": 0,
+       "kind": "index",
+       "line": 56,
+       "col": 15,
+       "text": "xs[i]",
+       "status": "unknown",
+       "grade": null,
+       "guessed": false,
+       "moved_to_caller": false,
+       "local": {
+        "status": "unknown",
+        "grade": null,
+        "reason": "nothing is known of an argument or its length, and the condition could not be moved"
+       }
+      }
+     ]
+    },
+    {
+     "name": "total",
+     "line": 60,
+     "end_line": 64,
+     "unit": true,
+     "anchor": "13cfe5c0034290cb6eee0b03ab4a8fca82266b3689ed38227f3b5b6a1cc60893",
+     "hash": "c3489e01322af7601cdfbe363027c1771dc348af9bc83367ca40a683785b867c",
+     "shape": "219800746d992929c23447a36b66f4193144dc3af1020d190ed69a91a0f808c7",
+     "nodes": 16,
+     "index": {
+      "status": "validated",
+      "grade": "guessed",
+      "guessed": true,
+      "validations": [
+       {
+        "result": "proved",
+        "grade": "guessed",
+        "guessed": true,
+        "counts": {
+         "proved": 1
+        },
+        "settled_by_grade": {
+         "declared": 0,
+         "guessed": 1,
+         "none": 0
+        },
+        "says": "proved: 1 proved; of the proved or moved: 1 under GUESSED assumptions. GUESSED ASSUMPTIONS (fixed, guess): nobody wrote them, so these results are not unconditional",
+        "checker": "TEST-ONLY",
+        "checker_version": "0",
+        "context": "c592045bbdbcf064c6e061ecb18eb2a61b7a82f647f77c51c02a51410f7ba144",
+        "context_about": {
+         "language": "python",
+         "language version": "any"
+        },
+        "context_checked": false,
+        "note": "TEST ROW of cli/tests.py, not a validation",
+        "obligations": [
+         {
+          "n": 0,
+          "kind": "index",
+          "line": 3,
+          "result": "proved",
+          "grade": "guessed",
+          "classes": [
+           "fixed",
+           "guess"
+          ]
+         }
+        ],
+        "sites_matched": true
+       }
+      ]
+     },
+     "sites": [
+      {
+       "n": 0,
+       "kind": "index",
+       "line": 63,
+       "col": 13,
+       "text": "xs[i]",
+       "status": "validated",
+       "grade": "guessed",
+       "guessed": true,
+       "moved_to_caller": false,
+       "local": {
+        "status": "planned",
+        "grade": "guessed"
+       },
+       "index": {
+        "result": "proved",
+        "grade": "guessed",
+        "guessed": true,
+        "classes": [
+         "fixed",
+         "guess"
+        ],
+        "checker": "TEST-ONLY",
+        "context": "c592045bbdbcf064c6e061ecb18eb2a61b7a82f647f77c51c02a51410f7ba144"
+       }
+      }
+     ]
+    }
+   ],
+   "left_out": 3
+  },
+  {
+   "path": "words.py",
+   "language": "python",
+   "status": "ok",
+   "blob": "77f34381bf0e14eb48cc4e3b4141ca75b3ba03b3",
+   "eol": "lf",
+   "bom": false,
+   "encoding": "utf-8",
+   "functions": [
+    {
+     "name": "del_på",
+     "line": 1,
+     "end_line": 2,
+     "unit": true,
+     "anchor": "b607da3521fa9d545470a0db772a0ad30d2d37e4ed1df97214ba20f93d566af7",
+     "hash": "a4311fdcdb6e40228ec9f5ecee3fce17913925b7ae972a61038834e52f8fea48",
+     "shape": "2fd385d94bea8790a7790b00c70c14e55fc9b78ca2bf41c695572f3e185f532b",
+     "nodes": 5,
+     "index": {
+      "status": "not found",
+      "validations": []
+     },
+     "sites": [
+      {
+       "n": 0,
+       "kind": "division",
+       "line": 2,
+       "col": 11,
+       "text": "å / b",
+       "status": "planned",
+       "grade": "guessed",
+       "guessed": true,
+       "moved_to_caller": true,
+       "local": {
+        "status": "planned",
+        "grade": "guessed",
+        "moved_to_caller": true,
+        "preconditions": [
+         "b != 0"
+        ],
+        "satisfiable_by": "b = 1"
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "summary": {
+  "files": 4,
+  "files_by_status": {
+   "language not supported in this build": 1,
+   "ok": 3
+  },
+  "functions": 29,
+  "sites": 25,
+  "by_status": {
+   "validated": 6,
+   "planned": 13,
+   "unknown": 6
+  },
+  "guessed": 7,
+  "index_by_status": {
+   "validated": 6,
+   "partly validated": 2,
+   "recorded": 2,
+   "not found": 13
+  },
+  "seconds": "<blanked>"
+ },
+ "exit": {
+  "code": 0,
+  "fail_on": [],
+  "reasons": {}
+ }
+}

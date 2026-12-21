@@ -1,0 +1,18 @@
+{
+ "schema": 1,
+ "tool": {
+  "name": "rtcheck",
+  "version": "0.1.0",
+  "tool_hash": "<blanked>",
+  "rules_hash": "<blanked>",
+  "commit": "<blanked>",
+  "dirty": "<blanked>",
+  "dirty_files": "<blanked>",
+  "source": "<blanked>",
+  "built": true,
+  "pinned": "<blanked>",
+  "python": "<blanked>",
+  "platform": "<blanked>"
+ },
+ "command": "version"
+}

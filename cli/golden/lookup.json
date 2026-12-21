@@ -1,0 +1,82 @@
+{
+ "schema": 1,
+ "tool": {
+  "name": "rtcheck",
+  "version": "0.1.0",
+  "tool_hash": "<blanked>",
+  "rules_hash": "<blanked>",
+  "commit": "<blanked>",
+  "dirty": "<blanked>",
+  "dirty_files": "<blanked>",
+  "source": "<blanked>",
+  "built": true,
+  "pinned": "<blanked>",
+  "python": "<blanked>",
+  "platform": "<blanked>"
+ },
+ "command": "lookup",
+ "header": {
+  "index": {
+   "configured": true,
+   "where": "<blanked>",
+   "state": "ok",
+   "requests": "<blanked>",
+   "from_cache": "<blanked>"
+  }
+ },
+ "hash": "8faa946e60c1ef2b19b7822dfe144264084efd83c80ffd7c46929e5bbce11549",
+ "index": {
+  "status": "validated",
+  "grade": "guessed",
+  "guessed": true,
+  "validations": [
+   {
+    "result": "proved",
+    "grade": "guessed",
+    "guessed": true,
+    "counts": {
+     "proved": 1
+    },
+    "settled_by_grade": {
+     "declared": 0,
+     "guessed": 1,
+     "none": 0
+    },
+    "says": "proved: 1 proved; of the proved or moved: 1 under GUESSED assumptions. GUESSED ASSUMPTIONS (guess): nobody wrote them, so these results are not unconditional",
+    "checker": "TEST-ONLY",
+    "checker_version": "0",
+    "context": "c592045bbdbcf064c6e061ecb18eb2a61b7a82f647f77c51c02a51410f7ba144",
+    "context_about": {
+     "language": "python",
+     "language version": "any"
+    },
+    "context_checked": false,
+    "note": "TEST ROW of cli/tests.py, not a validation",
+    "obligations": [
+     {
+      "n": 0,
+      "kind": "divisor",
+      "line": 1,
+      "result": "proved",
+      "grade": "guessed",
+      "classes": [
+       "guess"
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ "records": [
+  {
+   "name": "mean",
+   "path": "sample.py",
+   "line": 33,
+   "end_line": 34,
+   "unit": true,
+   "blob": "f8a93c8ca3bed8d4dd244f5f93e753ebdce4a816",
+   "anchor": "13e046f5fd378552636ca050ebb7ac18d762f0b00d6a22b5f54a753736463208",
+   "pointer": "no repository recorded @ no commit recorded  sample.py:33-34  blob f8a93c8ca3bed8d4dd244f5f93e753ebdce4a816"
+  }
+ ]
+}

@@ -1,0 +1,31 @@
+{
+ "schema": 1,
+ "tool": {
+  "name": "rtcheck",
+  "version": "0.1.0",
+  "tool_hash": "<blanked>",
+  "rules_hash": "<blanked>",
+  "commit": "<blanked>",
+  "dirty": "<blanked>",
+  "dirty_files": "<blanked>",
+  "source": "<blanked>",
+  "built": true,
+  "pinned": "<blanked>",
+  "python": "<blanked>",
+  "platform": "<blanked>"
+ },
+ "command": "lookup",
+ "header": {
+  "index": {
+   "configured": false,
+   "where": "<blanked>",
+   "state": "no index configured",
+   "detail": "give --index DIR_OR_URL or set RTCHECK_INDEX"
+  }
+ },
+ "hash": "8faa946e60c1ef2b19b7822dfe144264084efd83c80ffd7c46929e5bbce11549",
+ "index": {
+  "status": "no index configured"
+ },
+ "records": []
+}

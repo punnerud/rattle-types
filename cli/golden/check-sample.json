@@ -1,0 +1,613 @@
+{
+ "schema": 1,
+ "tool": {
+  "name": "rtcheck",
+  "version": "0.1.0",
+  "tool_hash": "<blanked>",
+  "rules_hash": "<blanked>",
+  "commit": "<blanked>",
+  "dirty": "<blanked>",
+  "dirty_files": "<blanked>",
+  "source": "<blanked>",
+  "built": true,
+  "pinned": "<blanked>",
+  "python": "<blanked>",
+  "platform": "<blanked>"
+ },
+ "command": "check",
+ "header": {
+  "judged_locally": false,
+  "judgement": "nothing was judged locally: AnTT, the proof checker, is not part of this tool and no --antt was given. `planned` is a proof plan that no kernel has judged; only `validated` (the index, for exactly this code) rests on a checker's yes",
+  "antt": null,
+  "scope": "each function is read alone in its module, as the index hashes it: no project around it, no stubs, no interfaces of the functions it calls",
+  "index": {
+   "configured": false,
+   "where": "<blanked>",
+   "state": "no index configured",
+   "detail": "give --index DIR_OR_URL or set RTCHECK_INDEX"
+  },
+  "diff": null,
+  "jobs": 1
+ },
+ "files": [
+  {
+   "path": "sample.py",
+   "language": "python",
+   "status": "ok",
+   "blob": "f8a93c8ca3bed8d4dd244f5f93e753ebdce4a816",
+   "eol": "lf",
+   "bom": false,
+   "encoding": "utf-8",
+   "functions": [
+    {
+     "name": "half",
+     "line": 7,
+     "end_line": 8,
+     "unit": true,
+     "anchor": "2de2875287e556241aa79abf746036ab9b93b5090a3404c6a4a1d6be52904dfe",
+     "hash": "e782714fb4c2683b123f86bf4235765621479a81cd26bc14ad7e35f3fbddfb67",
+     "shape": "f31f2b41d0b26267a459c5443ea6f922f892541e12d0aa1a79f9d0e64b5e1d0d",
+     "nodes": 5,
+     "index": {
+      "status": "no index configured"
+     },
+     "sites": [
+      {
+       "n": 0,
+       "kind": "division",
+       "line": 8,
+       "col": 11,
+       "text": "n // 2",
+       "status": "planned",
+       "grade": "declared",
+       "guessed": false,
+       "moved_to_caller": false,
+       "local": {
+        "status": "planned",
+        "grade": "declared",
+        "assumptions": [
+         {
+          "class": "declared",
+          "grade": "declared",
+          "text": "n: int, as declared",
+          "means": "a declared type is true"
+         }
+        ],
+        "trivial": true
+       }
+      }
+     ]
+    },
+    {
+     "name": "ratio",
+     "line": 11,
+     "end_line": 12,
+     "unit": true,
+     "anchor": "eac201bc2a4b2d8591367a4cdfb01aa12c21ba277e05bb5139ecc8544096a126",
+     "hash": "9c351b91037b0006b5832d704d554a62dcec6af3cbeb8537f04350441b493abd",
+     "shape": "6310590fe9a7b12dba99d1fc184bb2f75b00dc4f3b8c267685ed28d52c72bc36",
+     "nodes": 5,
+     "index": {
+      "status": "no index configured"
+     },
+     "sites": [
+      {
+       "n": 0,
+       "kind": "division",
+       "line": 12,
+       "col": 11,
+       "text": "a // b",
+       "status": "planned",
+       "grade": "declared",
+       "guessed": false,
+       "moved_to_caller": true,
+       "local": {
+        "status": "planned",
+        "grade": "declared",
+        "assumptions": [
+         {
+          "class": "declared",
+          "grade": "declared",
+          "text": "a: int, as declared",
+          "means": "a declared type is true"
+         },
+         {
+          "class": "declared",
+          "grade": "declared",
+          "text": "b: int, as declared",
+          "means": "a declared type is true"
+         }
+        ],
+        "moved_to_caller": true,
+        "preconditions": [
+         "b != 0"
+        ],
+        "satisfiable_by": "b = 1"
+       }
+      }
+     ]
+    },
+    {
+     "name": "first",
+     "line": 15,
+     "end_line": 16,
+     "unit": true,
+     "anchor": "6a811ebd71025d405ce6737c058ba0f8741418f583e06555cafc00379944e5f6",
+     "hash": "0bda9ca9fe4d1f4ecf3997ee539f5c74e1b262b6b1cc9c464e2a556521b6d005",
+     "shape": "de0d4a5bddcbc0e1278af89748201f28ce9684dc101b089ddb8468c11eb250bb",
+     "nodes": 5,
+     "index": {
+      "status": "no index configured"
+     },
+     "sites": [
+      {
+       "n": 0,
+       "kind": "index",
+       "line": 16,
+       "col": 11,
+       "text": "xs[0]",
+       "status": "planned",
+       "grade": "declared",
+       "guessed": false,
+       "moved_to_caller": true,
+       "local": {
+        "status": "planned",
+        "grade": "declared",
+        "assumptions": [
+         {
+          "class": "declared",
+          "grade": "declared",
+          "text": "xs: list, as declared",
+          "means": "a declared type is true"
+         }
+        ],
+        "moved_to_caller": true,
+        "preconditions": [
+         "1 <= the length of xs"
+        ],
+        "satisfiable_by": "the length of xs = 1"
+       }
+      }
+     ]
+    },
+    {
+     "name": "scale",
+     "line": 19,
+     "end_line": 20,
+     "unit": true,
+     "anchor": "111bd6128e7cfd109ba9b8d64e7a731ee9be99cdec736c6c13154ef8d3a779e3",
+     "hash": "8482482097eebbc2a6724b2d1b1eb279998a9c1e44d8c7b005eccdec43165454",
+     "shape": "b4271271babe54b1cb941c79772e83e028a565062b9cb40531f20abc391c4b9c",
+     "nodes": 5,
+     "index": {
+      "status": "no index configured"
+     },
+     "sites": [
+      {
+       "n": 0,
+       "kind": "division",
+       "line": 20,
+       "col": 11,
+       "text": "x // WIDTH",
+       "status": "planned",
+       "grade": "declared",
+       "guessed": false,
+       "moved_to_caller": false,
+       "local": {
+        "status": "planned",
+        "grade": "declared",
+        "assumptions": [
+         {
+          "class": "declared",
+          "grade": "declared",
+          "text": "x: int, as declared",
+          "means": "a declared type is true"
+         },
+         {
+          "class": "name",
+          "grade": "declared",
+          "text": "the module-level name WIDTH keeps its value",
+          "means": "a module-level name is not rebound"
+         }
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "shift",
+     "line": 23,
+     "end_line": 24,
+     "unit": true,
+     "anchor": "7d978ead1c19f0cc44c898e24ccda811c5798f3c91777c4d5a4ec80b06548d3e",
+     "hash": "f8c94721eeccb888f990c6361e6189b26b6903f59afb310ac5b78f9ed3c1aa53",
+     "shape": "4c3f51b0333c3561c90a7f2256f7f8822b41ae5aa09e04f077e12165cbcfa866",
+     "nodes": 5,
+     "index": {
+      "status": "no index configured"
+     },
+     "sites": [
+      {
+       "n": 0,
+       "kind": "shift",
+       "line": 24,
+       "col": 11,
+       "text": "n << k",
+       "status": "planned",
+       "grade": "declared",
+       "guessed": false,
+       "moved_to_caller": true,
+       "local": {
+        "status": "planned",
+        "grade": "declared",
+        "assumptions": [
+         {
+          "class": "declared",
+          "grade": "declared",
+          "text": "k: int, as declared",
+          "means": "a declared type is true"
+         },
+         {
+          "class": "declared",
+          "grade": "declared",
+          "text": "n: int, as declared",
+          "means": "a declared type is true"
+         }
+        ],
+        "moved_to_caller": true,
+        "preconditions": [
+         "0 <= k"
+        ],
+        "satisfiable_by": "k = 1"
+       }
+      }
+     ]
+    },
+    {
+     "name": "guarded",
+     "line": 27,
+     "end_line": 30,
+     "unit": true,
+     "anchor": "4a7aefa984eb85c1d5739872aa056d38d236778a5c9428d80065e182645de449",
+     "hash": "8a4c3ab9faeadba0e5a95391cb4fc3f4ab68a70839eb7209fc9c7d9902d669c8",
+     "shape": "ddecf9f6417fc2ef0f81661ca1acc58ab9b65ec1023e81de7215eeca1a4805b2",
+     "nodes": 13,
+     "index": {
+      "status": "no index configured"
+     },
+     "sites": [
+      {
+       "n": 0,
+       "kind": "index",
+       "line": 29,
+       "col": 15,
+       "text": "xs[i]",
+       "status": "planned",
+       "grade": "declared",
+       "guessed": false,
+       "moved_to_caller": false,
+       "local": {
+        "status": "planned",
+        "grade": "declared",
+        "assumptions": [
+         {
+          "class": "declared",
+          "grade": "declared",
+          "text": "i: int, as declared",
+          "means": "a declared type is true"
+         },
+         {
+          "class": "declared",
+          "grade": "declared",
+          "text": "xs: list, as declared",
+          "means": "a declared type is true"
+         }
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "mean",
+     "line": 33,
+     "end_line": 34,
+     "unit": true,
+     "anchor": "13e046f5fd378552636ca050ebb7ac18d762f0b00d6a22b5f54a753736463208",
+     "hash": "8faa946e60c1ef2b19b7822dfe144264084efd83c80ffd7c46929e5bbce11549",
+     "shape": "71ffe21d3195317440e1917572b8ad982eb815d6fa38b7a2cd384dd3af878dd9",
+     "nodes": 7,
+     "index": {
+      "status": "no index configured"
+     },
+     "sites": [
+      {
+       "n": 0,
+       "kind": "division",
+       "line": 34,
+       "col": 11,
+       "text": "sum(xs) / len(xs)",
+       "status": "planned",
+       "grade": "guessed",
+       "guessed": true,
+       "moved_to_caller": true,
+       "local": {
+        "status": "planned",
+        "grade": "guessed",
+        "assumptions": [
+         {
+          "class": "guess",
+          "grade": "guessed",
+          "text": "the result of sum(): a number",
+          "means": "a value has a kind that its use suggests"
+         },
+         {
+          "class": "guess",
+          "grade": "guessed",
+          "text": "xs: a text, bytes, tuple or list",
+          "means": "a value has a kind that its use suggests"
+         },
+         {
+          "class": "operators",
+          "grade": "guessed",
+          "text": "operators, attribute reads, tests and iteration on values of unknown type change nothing that is used here",
+          "means": "operators of unknown values run no code that matters"
+         }
+        ],
+        "moved_to_caller": true,
+        "preconditions": [
+         "the length of xs != 0"
+        ],
+        "satisfiable_by": "the length of xs = 1"
+       }
+      }
+     ]
+    },
+    {
+     "name": "lookup",
+     "line": 37,
+     "end_line": 38,
+     "unit": true,
+     "anchor": "a3ccc62a0f66455442a371f2b252a4460ddb193ad4482b7d3336732872aef4dc",
+     "hash": "52c13bd357f8c2f3aec71d6cf3295a0c66e969e6b7ba97ed06f8fbfbf3635c37",
+     "shape": "36652e29746dfbc4774f9f787ae35216bff41b0a2413d1c1ab2d11be3ddd2dc2",
+     "nodes": 5,
+     "index": {
+      "status": "no index configured"
+     },
+     "sites": [
+      {
+       "n": 0,
+       "kind": "index",
+       "line": 38,
+       "col": 11,
+       "text": "table[key]",
+       "status": "planned",
+       "grade": "guessed",
+       "guessed": true,
+       "moved_to_caller": true,
+       "local": {
+        "status": "planned",
+        "grade": "guessed",
+        "assumptions": [
+         {
+          "class": "guess",
+          "grade": "guessed",
+          "text": "key: an int",
+          "means": "a value has a kind that its use suggests"
+         },
+         {
+          "class": "guess",
+          "grade": "guessed",
+          "text": "table: a text, bytes, tuple or list",
+          "means": "a value has a kind that its use suggests"
+         },
+         {
+          "class": "operators",
+          "grade": "guessed",
+          "text": "operators, attribute reads, tests and iteration on values of unknown type change nothing that is used here",
+          "means": "operators of unknown values run no code that matters"
+         }
+        ],
+        "moved_to_caller": true,
+        "preconditions": [
+         "0 <= the length of table + key and key + 1 <= the length of table"
+        ],
+        "satisfiable_by": "the length of table = 1, key = 0"
+       }
+      }
+     ]
+    },
+    {
+     "name": "label",
+     "line": 41,
+     "end_line": 42,
+     "unit": true,
+     "anchor": "891448515863220b6fc29cf8595d30d0b55babac2847d76de5e1408c4fe79ca3",
+     "hash": "1c134d8044a0db99da423e09663545ea53ceddcc2302809475d96bc8b20be6a6",
+     "shape": "aa4633bd17d9b38138eff592c41905201c8d67b2783c9bd90a8be1da436150d7",
+     "nodes": 5,
+     "index": {
+      "status": "no index configured"
+     },
+     "sites": []
+    },
+    {
+     "name": "Ring.__init__",
+     "line": 46,
+     "end_line": 48,
+     "unit": true,
+     "anchor": "00133a6b9bc8350ce3955211db7585e81ad358764acb6796903428a195fbde6e",
+     "hash": "a2afdfe51a78782e75dfdf04982c8fa4fd98f262a12cc958345f6c62c3aba6cd",
+     "shape": "fd86dc999c499d79d32d2e3ca723dcf0b9f2c5594c3daac8bfe275d33785a759",
+     "nodes": 12,
+     "index": {
+      "status": "no index configured"
+     },
+     "sites": []
+    },
+    {
+     "name": "Ring.at",
+     "line": 50,
+     "end_line": 51,
+     "unit": true,
+     "anchor": "eb5e9a604a3a772bacc7944dbb6de50b7732134bd5a2154a5f4fe61f66f88f2a",
+     "hash": "cd664fe4dd73a491334883bbf4040052ac9c3d12c753eb21da4b3fb81632ad8e",
+     "shape": "6bac573451604dfe80fcbc71b5ff36b29759fe512c3d81ac0ef919cca4a0f918",
+     "nodes": 9,
+     "index": {
+      "status": "no index configured"
+     },
+     "sites": [
+      {
+       "n": 0,
+       "kind": "index",
+       "line": 51,
+       "col": 15,
+       "text": "self.items[i % self.size]",
+       "status": "unknown",
+       "grade": null,
+       "guessed": false,
+       "moved_to_caller": false,
+       "local": {
+        "status": "unknown",
+        "grade": null,
+        "assumptions": [],
+        "reason": "an attribute or its length"
+       }
+      },
+      {
+       "n": 1,
+       "kind": "division",
+       "line": 51,
+       "col": 26,
+       "text": "i % self.size",
+       "status": "unknown",
+       "grade": null,
+       "guessed": false,
+       "moved_to_caller": false,
+       "local": {
+        "status": "unknown",
+        "grade": null,
+        "assumptions": [],
+        "reason": "an attribute or its length"
+       }
+      }
+     ]
+    },
+    {
+     "name": "outer",
+     "line": 54,
+     "end_line": 57,
+     "unit": true,
+     "anchor": "0abf0284db23ca84862c51c2584e01e7ae042691df32cb1e819ea09e0f17c723",
+     "hash": "b4f9298de033874d59eeba8699a1582ee01960b498bff1404b6feafd745c1bc1",
+     "shape": "079e95c77d86f8a50e3f76b98c5be5ca8f40ca77ee6ed45e511daeef33990213",
+     "nodes": 11,
+     "index": {
+      "status": "no index configured"
+     },
+     "sites": [
+      {
+       "n": 0,
+       "kind": "index",
+       "line": 56,
+       "col": 15,
+       "text": "xs[i]",
+       "status": "unknown",
+       "grade": null,
+       "guessed": false,
+       "moved_to_caller": false,
+       "local": {
+        "status": "unknown",
+        "grade": null,
+        "assumptions": [],
+        "reason": "nothing is known of an argument or its length, and the condition could not be moved"
+       }
+      }
+     ]
+    },
+    {
+     "name": "outer.<locals>.inner",
+     "line": 55,
+     "end_line": 56,
+     "unit": false,
+     "anchor": "80c9e95ab7b68690de4f9b1b4946df2d2d1869ef24f48391ca7e9d2a4cbcb7a8",
+     "hash": "d9ac0cd2808cf758693f5349bb962c0a8bdca96cb8f11d7272d39f8924826112",
+     "shape": "b83530424aeec82f670dd7952db4bcc6cff5d1cc6d5807f36613bd9173f0a24d",
+     "nodes": 5,
+     "index": {
+      "status": "no index configured"
+     },
+     "sites": [],
+     "note": "nested in outer: not a unit of the checker; its sites are among that function's"
+    },
+    {
+     "name": "total",
+     "line": 60,
+     "end_line": 64,
+     "unit": true,
+     "anchor": "13cfe5c0034290cb6eee0b03ab4a8fca82266b3689ed38227f3b5b6a1cc60893",
+     "hash": "c3489e01322af7601cdfbe363027c1771dc348af9bc83367ca40a683785b867c",
+     "shape": "219800746d992929c23447a36b66f4193144dc3af1020d190ed69a91a0f808c7",
+     "nodes": 16,
+     "index": {
+      "status": "no index configured"
+     },
+     "sites": [
+      {
+       "n": 0,
+       "kind": "index",
+       "line": 63,
+       "col": 13,
+       "text": "xs[i]",
+       "status": "planned",
+       "grade": "guessed",
+       "guessed": true,
+       "moved_to_caller": false,
+       "local": {
+        "status": "planned",
+        "grade": "guessed",
+        "assumptions": [
+         {
+          "class": "declared",
+          "grade": "declared",
+          "text": "xs: list, as declared",
+          "means": "a declared type is true"
+         },
+         {
+          "class": "operators",
+          "grade": "guessed",
+          "text": "operators, attribute reads, tests and iteration on values of unknown type change nothing that is used here",
+          "means": "operators of unknown values run no code that matters"
+         }
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "summary": {
+  "files": 1,
+  "files_by_status": {
+   "ok": 1
+  },
+  "functions": 14,
+  "sites": 12,
+  "by_status": {
+   "planned": 9,
+   "unknown": 3
+  },
+  "guessed": 3,
+  "index_by_status": {
+   "no index configured": 14
+  },
+  "seconds": "<blanked>"
+ },
+ "exit": {
+  "code": 0,
+  "fail_on": [],
+  "reasons": {}
+ }
+}

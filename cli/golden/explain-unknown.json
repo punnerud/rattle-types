@@ -1,0 +1,90 @@
+{
+ "schema": 1,
+ "tool": {
+  "name": "rtcheck",
+  "version": "0.1.0",
+  "tool_hash": "<blanked>",
+  "rules_hash": "<blanked>",
+  "commit": "<blanked>",
+  "dirty": "<blanked>",
+  "dirty_files": "<blanked>",
+  "source": "<blanked>",
+  "built": true,
+  "pinned": "<blanked>",
+  "python": "<blanked>",
+  "platform": "<blanked>"
+ },
+ "command": "explain",
+ "header": {
+  "judged_locally": false,
+  "judgement": "nothing was judged locally: AnTT, the proof checker, is not part of this tool and no --antt was given. `planned` is a proof plan that no kernel has judged; only `validated` (the index, for exactly this code) rests on a checker's yes",
+  "antt": null,
+  "scope": "each function is read alone in its module, as the index hashes it: no project around it, no stubs, no interfaces of the functions it calls",
+  "index": {
+   "configured": false,
+   "where": "<blanked>",
+   "state": "no index configured",
+   "detail": "give --index DIR_OR_URL or set RTCHECK_INDEX"
+  }
+ },
+ "file": {
+  "path": "sample.py",
+  "language": "python",
+  "status": "ok",
+  "blob": "f8a93c8ca3bed8d4dd244f5f93e753ebdce4a816",
+  "eol": "lf",
+  "bom": false,
+  "encoding": "utf-8"
+ },
+ "function": {
+  "name": "Ring.at",
+  "line": 50,
+  "end_line": 51,
+  "unit": true,
+  "anchor": "eb5e9a604a3a772bacc7944dbb6de50b7732134bd5a2154a5f4fe61f66f88f2a",
+  "hash": "cd664fe4dd73a491334883bbf4040052ac9c3d12c753eb21da4b3fb81632ad8e",
+  "shape": "6bac573451604dfe80fcbc71b5ff36b29759fe512c3d81ac0ef919cca4a0f918",
+  "nodes": 9,
+  "index": {
+   "status": "no index configured"
+  },
+  "sites": [
+   {
+    "n": 0,
+    "kind": "index",
+    "line": 51,
+    "col": 15,
+    "text": "self.items[i % self.size]",
+    "status": "unknown",
+    "grade": null,
+    "guessed": false,
+    "moved_to_caller": false,
+    "local": {
+     "status": "unknown",
+     "grade": null,
+     "assumptions": [],
+     "reason": "an attribute or its length"
+    },
+    "words": "no proof plan: what is missing is an attribute or its length"
+   },
+   {
+    "n": 1,
+    "kind": "division",
+    "line": 51,
+    "col": 26,
+    "text": "i % self.size",
+    "status": "unknown",
+    "grade": null,
+    "guessed": false,
+    "moved_to_caller": false,
+    "local": {
+     "status": "unknown",
+     "grade": null,
+     "assumptions": [],
+     "reason": "an attribute or its length"
+    },
+    "words": "no proof plan: what is missing is an attribute or its length"
+   }
+  ]
+ }
+}

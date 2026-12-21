@@ -1,0 +1,68 @@
+{
+ "schema": 1,
+ "tool": {
+  "name": "rtcheck",
+  "version": "0.1.0",
+  "tool_hash": "<blanked>",
+  "rules_hash": "<blanked>",
+  "commit": "<blanked>",
+  "dirty": "<blanked>",
+  "dirty_files": "<blanked>",
+  "source": "<blanked>",
+  "built": true,
+  "pinned": "<blanked>",
+  "python": "<blanked>",
+  "platform": "<blanked>"
+ },
+ "command": "self-test",
+ "ok": true,
+ "pinned": true,
+ "sample_sha256": "<blanked>",
+ "expected_sha256": "<blanked>",
+ "checks": [
+  {
+   "name": "the sample's hashes and findings are the pinned ones",
+   "ok": true
+  },
+  {
+   "name": "the sample hash equals the constant baked in at build time",
+   "ok": true
+  },
+  {
+   "name": "a CR LF copy has the same core-tree hashes",
+   "ok": true
+  },
+  {
+   "name": "a CR LF copy that is kept as it is has other anchors",
+   "ok": true
+  },
+  {
+   "name": "a CR LF copy that git stores with LF is hashed with LF: the same anchors",
+   "ok": true
+  },
+  {
+   "name": "a CR LF copy that git does not know is kept and says so",
+   "ok": true
+  },
+  {
+   "name": "a copy with a byte order mark has the same hashes and anchors",
+   "ok": true
+  },
+  {
+   "name": "a latin-1 copy with a PEP 263 cookie has the same core-tree hashes",
+   "ok": true
+  },
+  {
+   "name": "the latin-1 copy's sites show the same text",
+   "ok": true
+  },
+  {
+   "name": "JSON output is UTF-8 with LF, whatever the console",
+   "ok": true
+  },
+  {
+   "name": "paths are printed with forward slashes",
+   "ok": true
+  }
+ ]
+}

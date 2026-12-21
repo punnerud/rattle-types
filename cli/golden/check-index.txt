@@ -1,0 +1,77 @@
+<tool line>
+NOTHING WAS JUDGED LOCALLY: `planned` is a plan that no kernel has judged
+edited.py: 14 function(s)
+  half  L7-8  hash 9c2dd11c7c05112c  index: not found
+    division L8     planned under declared or stated assumptions only   `n // 3`
+    similar, not validated: half  sample.py:7-8  score 1.00  5 nodes (+0)
+  ratio  L11-12  hash 9c351b91037b0006  index: partly validated under declared or stated assumptions only
+    division L12    validated under declared or stated assumptions only (index: moved); MOVED TO THE CALLER: it holds only if every caller meets the condition   `a // b`
+    index row: not proved: 1 moved; of the proved or moved: 1 under declared or stated assumptions only (context c592045bbdbc, not compared with yours)
+  first  L15-16  hash 0bda9ca9fe4d1f4e  index: validated with no assumption
+    index    L16    planned under declared or stated assumptions only; MOVED TO THE CALLER: holds only if every caller gives 1 <= the length of xs   `xs[0]`
+    index row: proved: 1 proved; of the proved or moved: 1 with no assumption (context c592045bbdbc, not compared with yours)
+  scale  L19-20  hash 8482482097eebbc2  index: not found
+    division L20    planned under declared or stated assumptions only   `x // WIDTH`
+    similar, not validated: scale  sample.py:19-20  score 1.00  the same checking tree: the index knows this code and holds no validation of it
+  shift  L23-24  hash f8c94721eeccb888  index: not found
+    shift    L24    planned under declared or stated assumptions only; MOVED TO THE CALLER: holds only if every caller gives 0 <= k   `n << k`
+    similar, not validated: shift  sample.py:23-24  score 1.00  the same checking tree: the index knows this code and holds no validation of it
+  guarded  L27-30  hash 8a4c3ab9faeadba0  index: not found
+    index    L29    planned under declared or stated assumptions only   `xs[i]`
+    similar, not validated: guarded  sample.py:27-30  score 1.00  the same checking tree: the index knows this code and holds no validation of it
+  mean  L33-34  hash 8faa946e60c1ef2b  index: validated under GUESSED assumptions
+    division L34    validated under GUESSED assumptions (index: proved)   `sum(xs) / len(xs)`
+    index row: proved: 1 proved; of the proved or moved: 1 under GUESSED assumptions. GUESSED ASSUMPTIONS (guess): nobody wrote them, so these results are not unconditional (context c592045bbdbc, not compared with yours)
+  lookup  L37-38  hash 52c13bd357f8c2f3  index: not found
+    index    L38    planned under GUESSED assumptions; MOVED TO THE CALLER: holds only if every caller gives 0 <= the length of table + key and key + 1 <= the length of table   `table[key]`
+    similar, not validated: lookup  sample.py:37-38  score 1.00  the same checking tree: the index knows this code and holds no validation of it
+    similar, not validated: guarded  sample.py:27-30  score 0.37  13 nodes (+8)
+    similar, not validated: total  sample.py:60-64  score 0.37  16 nodes (+11)
+  Ring.at  L50-51  hash cd664fe4dd73a491  index: recorded
+    index    L51    unknown: an attribute or its length   `self.items[i % self.size]`
+    division L51    unknown: an attribute or its length   `i % self.size`
+    index row: not proved: 2 unknown (context c592045bbdbc, not compared with yours)
+  outer  L54-57  hash b4f9298de033874d  index: not found
+    index    L56    unknown: nothing is known of an argument or its length, and the condition could not be moved   `xs[i]`
+    similar, not validated: outer  sample.py:54-57  score 1.00  the same checking tree: the index knows this code and holds no validation of it
+  total  L60-64  hash 3c333c1d52956cfb  index: not found
+    index    L63    planned under GUESSED assumptions   `xs[i]`
+    similar, not validated: total  sample.py:60-64  score 1.00  same code, other local names
+sample.py: 14 function(s)
+  half  L7-8  hash e782714fb4c2683b  index: validated under declared or stated assumptions only
+    division L8     validated under declared or stated assumptions only (index: proved)   `n // 2`
+    index row: proved: 1 proved; of the proved or moved: 1 under declared or stated assumptions only (context c592045bbdbc, not compared with yours)
+  ratio  L11-12  hash 9c351b91037b0006  index: partly validated under declared or stated assumptions only
+    division L12    validated under declared or stated assumptions only (index: moved); MOVED TO THE CALLER: it holds only if every caller meets the condition   `a // b`
+    index row: not proved: 1 moved; of the proved or moved: 1 under declared or stated assumptions only (context c592045bbdbc, not compared with yours)
+  first  L15-16  hash 0bda9ca9fe4d1f4e  index: validated with no assumption
+    index    L16    planned under declared or stated assumptions only; MOVED TO THE CALLER: holds only if every caller gives 1 <= the length of xs   `xs[0]`
+    index row: proved: 1 proved; of the proved or moved: 1 with no assumption (context c592045bbdbc, not compared with yours)
+  scale  L19-20  hash 8482482097eebbc2  index: not found
+    division L20    planned under declared or stated assumptions only   `x // WIDTH`
+    similar, not validated: scale  sample.py:19-20  score 1.00  the same checking tree: the index knows this code and holds no validation of it
+  shift  L23-24  hash f8c94721eeccb888  index: not found
+    shift    L24    planned under declared or stated assumptions only; MOVED TO THE CALLER: holds only if every caller gives 0 <= k   `n << k`
+    similar, not validated: shift  sample.py:23-24  score 1.00  the same checking tree: the index knows this code and holds no validation of it
+  guarded  L27-30  hash 8a4c3ab9faeadba0  index: not found
+    index    L29    planned under declared or stated assumptions only   `xs[i]`
+    similar, not validated: guarded  sample.py:27-30  score 1.00  the same checking tree: the index knows this code and holds no validation of it
+  mean  L33-34  hash 8faa946e60c1ef2b  index: validated under GUESSED assumptions
+    division L34    validated under GUESSED assumptions (index: proved)   `sum(xs) / len(xs)`
+    index row: proved: 1 proved; of the proved or moved: 1 under GUESSED assumptions. GUESSED ASSUMPTIONS (guess): nobody wrote them, so these results are not unconditional (context c592045bbdbc, not compared with yours)
+  lookup  L37-38  hash 52c13bd357f8c2f3  index: not found
+    index    L38    planned under GUESSED assumptions; MOVED TO THE CALLER: holds only if every caller gives 0 <= the length of table + key and key + 1 <= the length of table   `table[key]`
+    similar, not validated: lookup  sample.py:37-38  score 1.00  the same checking tree: the index knows this code and holds no validation of it
+    similar, not validated: guarded  sample.py:27-30  score 0.37  13 nodes (+8)
+    similar, not validated: total  sample.py:60-64  score 0.37  16 nodes (+11)
+  Ring.at  L50-51  hash cd664fe4dd73a491  index: recorded
+    index    L51    unknown: an attribute or its length   `self.items[i % self.size]`
+    division L51    unknown: an attribute or its length   `i % self.size`
+    index row: not proved: 2 unknown (context c592045bbdbc, not compared with yours)
+  outer  L54-57  hash b4f9298de033874d  index: not found
+    index    L56    unknown: nothing is known of an argument or its length, and the condition could not be moved   `xs[i]`
+    similar, not validated: outer  sample.py:54-57  score 1.00  the same checking tree: the index knows this code and holds no validation of it
+  total  L60-64  hash c3489e01322af760  index: validated under GUESSED assumptions
+    index    L63    validated under GUESSED assumptions (index: proved)   `xs[i]`
+    index row: proved: 1 proved; of the proved or moved: 1 under GUESSED assumptions. GUESSED ASSUMPTIONS (fixed, guess): nobody wrote them, so these results are not unconditional (context c592045bbdbc, not compared with yours)
+summary: 2 file(s), 28 function(s), 24 site(s): 6 validated, 12 planned, 6 unknown; 6 under GUESSED assumptions

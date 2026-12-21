@@ -1,0 +1,276 @@
+{
+ "schema": 1,
+ "tool": {
+  "name": "rtcheck",
+  "version": "0.1.0",
+  "tool_hash": "<blanked>",
+  "rules_hash": "<blanked>",
+  "commit": "<blanked>",
+  "dirty": "<blanked>",
+  "dirty_files": "<blanked>",
+  "source": "<blanked>",
+  "built": true,
+  "pinned": "<blanked>",
+  "python": "<blanked>",
+  "platform": "<blanked>"
+ },
+ "command": "check",
+ "header": {
+  "judged_locally": false,
+  "judgement": "nothing was judged locally: AnTT, the proof checker, is not part of this tool and no --antt was given. `planned` is a proof plan that no kernel has judged; only `validated` (the index, for exactly this code) rests on a checker's yes",
+  "antt": null,
+  "scope": "each function is read alone in its module, as the index hashes it: no project around it, no stubs, no interfaces of the functions it calls",
+  "index": {
+   "configured": false,
+   "where": "<blanked>",
+   "state": "no index configured",
+   "detail": "give --index DIR_OR_URL or set RTCHECK_INDEX"
+  },
+  "diff": {
+   "mode": "diff",
+   "rev": "HEAD",
+   "files_git_lists": 6,
+   "rule": "a function is reported if its core-tree hash is not among the hashes of the old version of its file; git's diff only chose the files"
+  },
+  "jobs": 1
+ },
+ "files": [
+  {
+   "path": "A.java",
+   "language": "java",
+   "status": "language not supported in this build",
+   "functions": []
+  },
+  {
+   "path": "dead.py",
+   "language": "python",
+   "status": "deleted",
+   "functions": [],
+   "diff": {
+    "old": "parsed",
+    "functions": 0,
+    "reported": 0,
+    "unchanged": 0,
+    "removed": [
+     "last"
+    ]
+   }
+  },
+  {
+   "path": "fresh.py",
+   "language": "python",
+   "status": "ok",
+   "blob": "f87359b60035496f5d689c9c728779e2bf5219b4",
+   "eol": "lf",
+   "bom": false,
+   "encoding": "utf-8",
+   "diff": {
+    "old": "none: the file is new",
+    "functions": 1,
+    "reported": 1,
+    "unchanged": 0,
+    "removed": []
+   },
+   "functions": [
+    {
+     "name": "fresh",
+     "line": 1,
+     "end_line": 2,
+     "unit": true,
+     "anchor": "83c9d5725d30a41a76cda23137779179794c6fea8db09e948bd28785a508f119",
+     "hash": "304bd1b444e6eedc3bd7eab0c59134fec67e6d0c8f5ab3bed538a9330d8f31a1",
+     "shape": "2fd385d94bea8790a7790b00c70c14e55fc9b78ca2bf41c695572f3e185f532b",
+     "nodes": 5,
+     "index": {
+      "status": "no index configured"
+     },
+     "diff": {
+      "change": "added",
+      "text_changed": true
+     },
+     "sites": [
+      {
+       "n": 0,
+       "kind": "division",
+       "line": 2,
+       "col": 11,
+       "text": "a / b",
+       "status": "planned",
+       "grade": "guessed",
+       "guessed": true,
+       "moved_to_caller": true,
+       "local": {
+        "status": "planned",
+        "grade": "guessed",
+        "assumptions": [
+         {
+          "class": "guess",
+          "grade": "guessed",
+          "text": "a: a number",
+          "means": "a value has a kind that its use suggests"
+         },
+         {
+          "class": "guess",
+          "grade": "guessed",
+          "text": "b: an int",
+          "means": "a value has a kind that its use suggests"
+         }
+        ],
+        "moved_to_caller": true,
+        "preconditions": [
+         "b != 0"
+        ],
+        "satisfiable_by": "b = 1"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "path": "new_name.py",
+   "language": "python",
+   "status": "ok",
+   "blob": "20932d38b3900dc9f1b066ba316fc29ed8da4c82",
+   "eol": "lf",
+   "bom": false,
+   "note": "compared with old_name.py (git calls it renamed)",
+   "encoding": "utf-8",
+   "diff": {
+    "old": "parsed",
+    "functions": 1,
+    "reported": 0,
+    "unchanged": 1,
+    "removed": []
+   },
+   "functions": []
+  },
+  {
+   "path": "pkg/m.py",
+   "language": "python",
+   "status": "ok",
+   "blob": "5a7030c376a11c10805c5d5532f146d5fbbb75b9",
+   "eol": "lf",
+   "bom": false,
+   "encoding": "utf-8",
+   "diff": {
+    "old": "parsed",
+    "functions": 6,
+    "reported": 2,
+    "unchanged": 4,
+    "removed": [
+     "gone"
+    ]
+   },
+   "functions": [
+    {
+     "name": "scale",
+     "line": 5,
+     "end_line": 6,
+     "unit": true,
+     "anchor": "a74ba5c2f7f666e2997cf3723e5fe530b15607de3255eb88ff11073fdcf0adc6",
+     "hash": "b0c669fe90f5f776767cd4f316f96327f66fdafa172ab233b700e6ccc99f8e26",
+     "shape": "a9fd0a3d5db391857702f90778424ef174df8048c6067b347e03a3deea1fedc5",
+     "nodes": 5,
+     "index": {
+      "status": "no index configured"
+     },
+     "diff": {
+      "change": "changed",
+      "text_changed": false
+     },
+     "sites": [
+      {
+       "n": 0,
+       "kind": "division",
+       "line": 6,
+       "col": 11,
+       "text": "x // N",
+       "status": "unknown",
+       "grade": null,
+       "guessed": false,
+       "moved_to_caller": false,
+       "local": {
+        "status": "unknown",
+        "grade": null,
+        "assumptions": [],
+        "reason": "nothing is known of an argument or its length, and the condition could not be moved"
+       }
+      }
+     ]
+    },
+    {
+     "name": "added",
+     "line": 26,
+     "end_line": 27,
+     "unit": true,
+     "anchor": "e0c3948bb19fa17ef8deebace1b1a895dbd268b5593e0306ffd1d77831eb2960",
+     "hash": "9ae37c33d827e1f6c0bbe1ba7903dd12a1bd812e9364b143e4ba387ae814710e",
+     "shape": "b6c8851beac2ff100791093dffccca9ad31c2308ccb8814ba17b8a78a1d5af9a",
+     "nodes": 5,
+     "index": {
+      "status": "no index configured"
+     },
+     "diff": {
+      "change": "added",
+      "text_changed": true
+     },
+     "sites": [
+      {
+       "n": 0,
+       "kind": "shift",
+       "line": 27,
+       "col": 11,
+       "text": "1 << k",
+       "status": "planned",
+       "grade": "declared",
+       "guessed": false,
+       "moved_to_caller": true,
+       "local": {
+        "status": "planned",
+        "grade": "declared",
+        "assumptions": [
+         {
+          "class": "declared",
+          "grade": "declared",
+          "text": "k: int, as declared",
+          "means": "a declared type is true"
+         }
+        ],
+        "moved_to_caller": true,
+        "preconditions": [
+         "0 <= k"
+        ],
+        "satisfiable_by": "k = 1"
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "summary": {
+  "files": 5,
+  "files_by_status": {
+   "deleted": 1,
+   "language not supported in this build": 1,
+   "ok": 3
+  },
+  "functions": 3,
+  "sites": 3,
+  "by_status": {
+   "planned": 2,
+   "unknown": 1
+  },
+  "guessed": 1,
+  "index_by_status": {
+   "no index configured": 3
+  },
+  "seconds": "<blanked>"
+ },
+ "exit": {
+  "code": 0,
+  "fail_on": [],
+  "reasons": {}
+ }
+}

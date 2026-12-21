@@ -1,0 +1,82 @@
+{
+ "schema": 1,
+ "tool": {
+  "name": "rtcheck",
+  "version": "0.1.0",
+  "tool_hash": "<blanked>",
+  "rules_hash": "<blanked>",
+  "commit": "<blanked>",
+  "dirty": "<blanked>",
+  "dirty_files": "<blanked>",
+  "source": "<blanked>",
+  "built": true,
+  "pinned": "<blanked>",
+  "python": "<blanked>",
+  "platform": "<blanked>"
+ },
+ "command": "lookup",
+ "header": {
+  "index": {
+   "configured": true,
+   "where": "<blanked>",
+   "state": "ok",
+   "requests": "<blanked>",
+   "from_cache": "<blanked>"
+  }
+ },
+ "hash": "e782714fb4c2683b123f86bf4235765621479a81cd26bc14ad7e35f3fbddfb67",
+ "index": {
+  "status": "validated",
+  "grade": "declared",
+  "guessed": false,
+  "validations": [
+   {
+    "result": "proved",
+    "grade": "declared",
+    "guessed": false,
+    "counts": {
+     "proved": 1
+    },
+    "settled_by_grade": {
+     "declared": 1,
+     "guessed": 0,
+     "none": 0
+    },
+    "says": "proved: 1 proved; of the proved or moved: 1 under declared or stated assumptions only",
+    "checker": "TEST-ONLY",
+    "checker_version": "0",
+    "context": "c592045bbdbcf064c6e061ecb18eb2a61b7a82f647f77c51c02a51410f7ba144",
+    "context_about": {
+     "language": "python",
+     "language version": "any"
+    },
+    "context_checked": false,
+    "note": "TEST ROW of cli/tests.py, not a validation",
+    "obligations": [
+     {
+      "n": 0,
+      "kind": "divisor",
+      "line": 1,
+      "result": "proved",
+      "grade": "declared",
+      "classes": [
+       "declared"
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ "records": [
+  {
+   "name": "half",
+   "path": "sample.py",
+   "line": 7,
+   "end_line": 8,
+   "unit": true,
+   "blob": "f8a93c8ca3bed8d4dd244f5f93e753ebdce4a816",
+   "anchor": "2de2875287e556241aa79abf746036ab9b93b5090a3404c6a4a1d6be52904dfe",
+   "pointer": "no repository recorded @ no commit recorded  sample.py:7-8  blob f8a93c8ca3bed8d4dd244f5f93e753ebdce4a816"
+  }
+ ]
+}

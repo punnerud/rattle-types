@@ -1,0 +1,61 @@
+{
+ "schema": 1,
+ "tool": {
+  "name": "rtcheck",
+  "version": "0.1.0",
+  "tool_hash": "<blanked>",
+  "rules_hash": "<blanked>",
+  "commit": "<blanked>",
+  "dirty": "<blanked>",
+  "dirty_files": "<blanked>",
+  "source": "<blanked>",
+  "built": true,
+  "pinned": "<blanked>",
+  "python": "<blanked>",
+  "platform": "<blanked>"
+ },
+ "command": "similar",
+ "header": {
+  "index": {
+   "configured": true,
+   "where": "<blanked>",
+   "state": "ok",
+   "requests": "<blanked>",
+   "from_cache": "<blanked>"
+  }
+ },
+ "file": {
+  "path": "edited.py",
+  "language": "python",
+  "blob": "40a7d72554458f7ed09679ceb788be4c8bb0bf33",
+  "eol": "lf"
+ },
+ "function": {
+  "name": "half",
+  "line": 7,
+  "end_line": 8,
+  "unit": true,
+  "anchor": "af5a14a516527f096ee34538db202c65a38b2cff887ca906a5b67997b9dcd058",
+  "hash": "9c2dd11c7c05112c56f356ec3ed3df549ac4ce895fff9f3b5749f9e0f2e09bbf",
+  "shape": "770a2a93927f820d6705be3f19502a32e136dd441dafbbd6be095b1f23a13d8b",
+  "nodes": 5
+ },
+ "index": {
+  "status": "not found",
+  "validations": [],
+  "similar": [
+   {
+    "marker": "similar, not validated",
+    "name": "half",
+    "path": "sample.py",
+    "line": 7,
+    "end_line": 8,
+    "score": 1.0,
+    "relation": "5 nodes (+0)",
+    "hash": "e782714fb4c2683b123f86bf4235765621479a81cd26bc14ad7e35f3fbddfb67",
+    "language": "python",
+    "language_version": "3.12"
+   }
+  ]
+ }
+}
