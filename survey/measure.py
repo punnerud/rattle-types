@@ -89,9 +89,10 @@ PROJECT = "--alone" not in sys.argv            # --alone: each function by itsel
 def border(antt, number, name, plans, modules, ledger):
     """What crosses the border of the function `name` (shared/boundary.py, DESIGN.md section 11.6): the type and
     requirement obligations at its calls and returns; what it asks of its callers, and how each call that the
-    project shows fared; and the same for its declared parameters. The callers are checked for this, each once, by
-    the first steps only (no bank, no suggestions). Then the results of `name` that rest on a declaration which
-    the project's code was proved to meet say so (class `checked`)."""
+    project shows fared; and the same for its declared parameters. The callers are checked for this, each once: only
+    their obligations at calls and returns, by the first step. Then the results of `name` that rest on a declaration
+    which the project's code was proved to meet say so (class `checked`). Every proof that counts is one that AnTT
+    accepted."""
     proj = modules.project
     f = proj.tree(name)
     if f is None:
@@ -105,12 +106,17 @@ def border(antt, number, name, plans, modules, ledger):
         calls, open_ = ledger.callers(name)
         callers = sorted({c for c, _ in calls})
     for k, u in enumerate(dict.fromkeys(callers + callees)):
-        info, node = modules.node(u)
-        if u in ledger.done or node is None:
+        if u in ledger.done or proj.tree(u) is None:
             continue
-        try:
-            got = loose.results(info.loose, node, u.partition(":")[2], info.lines, antt, f"F{number:03}B{k}", modules, u)[0]
-        except (tree.Unsupported, RecursionError, AssertionError):
+        try:                                                    # only its obligations at calls and returns, by the first step
+            run = check.check(proj.tree(u), loose.PYTHON, proj.context(u))
+            planner = prove.Planner(run)
+            got = {key: planner.plan(site) for key, site in run.sites.items() if site.about}
+            need = set().union(*(r.theorems for r in got.values())) if got else set()
+            yes, in_time = demand.accepted(antt, f"F{number:03}B{k}", {x: planner.texts[x] for x in need}, demand.SECONDS)
+            for r in got.values():
+                demand.settle(r, planner, antt, yes, in_time, "omega")
+        except (tree.Unsupported, RecursionError):
             continue                                            # no result for this caller: its calls count as unchecked
         ledger.add(u, got)
     ledger.upgrade(name, plans)
@@ -247,7 +253,8 @@ def edges(rows, rest):
     print(f"\nrequirements moved to the callers: {len(asks)}, of {len({n for n, _ in asks})} functions; by the kind of obligation: "
           + ", ".join(f"{k} {v}" for k, v in collections.Counter("a key of a map" if " in " in a["text"] and "<=" not in a["text"] and "!=" not in a["text"] else a["kind"] for _, a in asks).most_common()))
     print(f"  moved on from a callee's requirement (depth > 0): {sum(a['depth'] > 0 for _, a in asks)}")
-    print(f"  required of callers outside (no call of the function is resolved in the project): {sum(a['calls'] == 0 for _, a in asks)}")
+    print(f"  required of callers outside (no call of the function is resolved in the project): {sum(a['calls'] == 0 and a.get('followed', True) for _, a in asks)}")
+    print(f"  not followed (more than {project.CALLERS} units use the function's name; none of them was read): {sum(not a.get('followed', True) for _, a in asks)}")
     inside = [a for _, a in asks if a["calls"]]
     print(f"  with calls in the project: {len(inside)}, charged at {sum(a['calls'] for a in inside)} calls: proved {sum(a['proved'] for a in inside)}, moved on {sum(a['moved'] for a in inside)}, "
           f"unknown {sum(a['unknown'] for a in inside)}, not tried {sum(a['not tried'] for a in inside)}, the caller not checked {sum(a['unchecked'] for a in inside)}")
@@ -256,7 +263,7 @@ def edges(rows, rest):
     print(f"  sites that are moved: {len(moved)} of the other obligations")
     decl = [d for r in rows for d in r.get("declared", ())]
     print(f"\ndeclared parameter types of the sampled functions: {len(decl)}")
-    print(f"  no call in the project (a claim about callers outside): {sum(d['calls'] == 0 for d in decl)}")
+    print(f"  no call in the project (a claim about callers outside): {sum(d['calls'] == 0 and d.get('followed', True) for d in decl)}; not followed: {sum(not d.get('followed', True) for d in decl)}")
     some = [d for d in decl if d["calls"]]
     print(f"  with calls in the project: {len(some)}, at {sum(d['calls'] for d in some)} calls: proved {sum(d['proved'] for d in some)}, unknown {sum(d['unknown'] for d in some)}, "
           f"not tried {sum(d['not tried'] for d in some)}, the caller not checked {sum(d['unchecked'] for d in some)}")
