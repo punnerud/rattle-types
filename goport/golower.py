@@ -25,9 +25,9 @@ a variable that is no struct and whose address is taken lives in a box, a record
 Refused by name: goroutines, channels, select, defer, recover, function values and literals, interfaces other than
 error and every call of an interface's method, type switches and assertions, generics, floats and complex numbers,
 unsafe, package-level variables, labels and goto, fallthrough, range over a string, a map, a channel or a function,
-comparisons of a slice or map with nil, string(x), copy, clear, print; pointers to fields and elements, pointers to
-arrays, arrays inside structs, containers of structs, pointers or errors, embedded fields, == on structs or on two
-errors, a concrete value stored as an error.
+comparisons of a slice or map with nil, string(x), copy, clear, print; pointers to elements and to fields that hold
+no struct, pointers to arrays, an array inside a struct that is assigned as a whole, containers of structs, maps of
+pointers or errors, embedded fields, == on structs or on two errors, a concrete value stored as an error.
 
 Refused as well, though every part is in the subset: a statement in which the order of evaluation could be seen and
 Go does not fix it (rules.py, "order"). That is a call beside anything but constants and scalar locals, and a
@@ -59,6 +59,7 @@ NIL_SLICE = "nil: a comparison of a slice, map or function with nil"
 NIL_VALUE = "nil: as a value that is no pointer, error, slice or map"
 PROMOTED = "a field or method of an embedded struct"
 INNER = "a pointer to a field or to an element"
+ARRAY_FIELD = "an array inside a struct, assigned as a whole (by itself or with the struct)"
 ARRAY_LIVE = "an array assigned as a whole while a slice of it may be in use"
 WRONG_OWNER = {"T": "V", "V": "T"}          # the planted fault "method of another type" (faults.py)
 IFACE = "interface value: a concrete value stored as an error"
@@ -471,8 +472,6 @@ class Lowering:
         """The fields of a struct type that is used as a whole (made, copied, stored): each must be in the subset."""
         out = []
         for n, ft in self.types.fields(st):
-            if ft[0] == "array":
-                ft = ("bad", "an array inside a struct")
             if ft[0] == "bad":
                 self.why[ft[1]] += 1
             else:
@@ -495,13 +494,16 @@ class Lowering:
         items = []
         for n, ft in fields:
             f = self.field(copy.deepcopy(e), st, n, ft, at)
-            items.append(self.copied(f, ft, at) if ft[0] == "struct" else f)
+            items.append(self.copied(f, ft, at) if ft[0] == "struct" else self.value(f, ft))
         return T.Record(st[1], tuple((f"{st[1]}.{n}", cls_of(ft)) for n, ft in fields), tuple(items), at=at)
 
     def fill(self, place, src, st, at):
         """The stores that write each field of the record src into the record that is at `place`."""
         out = []
         for n, ft in self.leaves(st):
+            if ft[0] == "array":                 # Go writes the items in place, and a slice of the array would see it
+                self.no(ARRAY_FIELD)
+                continue
             p, v = self.field(copy.deepcopy(place), st, n, ft, at), self.field(copy.deepcopy(src), st, n, ft, at)
             out += self.fill(p, v, ft, at) if ft[0] == "struct" else [T.Assign((p,), v, at=at)]
         return out
@@ -958,6 +960,8 @@ class Lowering:
             place, t = self.ex(v)
             if t is BAD:
                 return T.Const(None), BAD
+            if t[0] == "array":
+                return self.no(ARRAY_FIELD)
             return (Whole(place) if t[0] == "struct" else place), t
         if v["k"] == "IndexExpr":
             if strict and not (self.leaf(v["X"], scalar=False) and self.leaf(v["Index"])):
@@ -1453,8 +1457,6 @@ class Lowering:
                 return T.Const(None), BAD
             if bt[0] != "struct":
                 return self.no("a field of a value that is no struct of the subset")
-            if t[0] == "array":
-                return self.no("an array inside a struct")
             return self.field(base, bt, x["Sel"]["Name"], t, at), t
         if k == "StarExpr":
             e, te = self.ex(x["X"])

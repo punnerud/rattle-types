@@ -127,12 +127,25 @@ stored or returned as an `error` (`return &MyErr{}`): an implicit conversion to 
 and pass on an error, and get one from a call; it cannot make one except through a call into another package
 (`errors.New`), and `fmt.Errorf` is variadic and so refused.
 
-**Refused by name in this part:** `&x.f` and `&xs[i]` (a pointer to a field or to an element), the address of a loop
-variable (Go makes a new one each turn), a pointer to an array, an array inside a struct (where the struct is copied
-or the field is used), slices, arrays and maps of structs, of pointers or of errors, a field or method promoted from
-an embedded struct, unnamed struct types, `==` on structs, a `switch` on a pointer, conversions between pointer
+**Also lowered:** slices and arrays of pointers and of errors; `&x.f` and `x.f.M()` with a pointer receiver where the
+field `f` holds a struct (the record inside the outer one is one object for as long as the outer one lives, because
+every store into a struct writes field by field); an array inside a struct, read, sliced, written item by item and
+copied with the struct.
+
+**Refused by name in this part:** `&x.f` for a field that is no struct and `&xs[i]` (a pointer to a field or to an
+element: it would need a box inside the record or the slice), the address of a loop variable (Go makes a new one each
+turn), a pointer to an array, an array inside a struct that is assigned as a whole, by itself or with its struct
+(`x.arr = a`, `*p = t`: Go writes the items in place and a slice of the array would see it; the tree has no such
+store), slices, arrays and maps of structs, maps of pointers or of errors, a field or method promoted from an
+embedded struct, unnamed struct types, `==` on structs, a `switch` on a pointer, conversions between pointer
 types and between struct types, method values and method expressions, a struct whose address is taken as a target of
 a parallel assignment, a composite literal whose keys are out of the order of the fields with a part that can fail.
+
+**Found in what was there before, and now refused:** `t := arr[:]; arr = b` (an array assigned as a whole while a
+slice of it is in use) was lowered as a new list for the name `arr`, so `t` kept the old items; Go assigns an array in
+place, and `t` sees `b`'s. The random programs never assigned an array as a whole, so no run had shown it. Such an
+assignment is refused if the function slices that array anywhere, and a whole-array store into an item of a slice of
+arrays (`xs[i] = b`) always. No function of the fixed samples is affected (the hash comparison says so).
 
 **Order.** A store through one local pointer (`p.f = e`, `*p = e`) runs `e` first and follows the pointer at the
 store: Go's specification says so (an assignment has two phases), gc does so, and the tree does so. A store through

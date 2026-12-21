@@ -59,7 +59,8 @@ class Box:
 # them by reflection. A struct argument is the list of its fields' values; an error argument is None or "error"
 STRUCTS = {"T": [("A", "int64"), ("B", "int32"), ("Ok", "bool"), ("Next", "*T")],
            "U": [("N", "int16"), ("In", "T"), ("P", "*T")],
-           "V": [("A", "int64")]}
+           "V": [("A", "int64")],
+           "W": [("Arr", "[3]int64"), ("N", "int64"), ("Ps", "[2]*T")]}
 TYPES = "\n".join(f"type {n} struct {{ {'; '.join(f'{f} {t}' for f, t in fs)} }}" for n, fs in STRUCTS.items()) + "\ntype N int64\n"
 # the places of an integer type that a value of a type gives: (path, type)
 PATHS = {"*T": [(".A", "int64"), (".B", "int32"), (".Next.A", "int64")], "T": [(".A", "int64"), (".B", "int32")],
@@ -352,6 +353,12 @@ EDGE = [
     ("plist5", "es []error, e error", ["int", "bool"], "n := 0; for _, x := range es { if x != nil { n++ } }; es[0] = e; return n, es[0] == nil", [([None, "error"], "error"), (["error"], None), ([], None)]),
     ("plist6", "ps []*T", ["int64"], "ps[0].A = 1; ps[1].A = 0; return 10 / ps[0].A", [([t1(1), t1(2)],), ((lambda b: ([b, b],))(t1(4)))]),
     ("plist7", "arr [2]*T", ["int64"], "arr[1] = arr[0]; arr[1].A = 44; return arr[0].A", [([t1(1), t1(2)],), ([None, t1(2)],)]),
+    ("sarr", "w W, i int", ["int64", "int64"], "v := w; v.Arr[i] = 9; return w.Arr[0] + int64(len(w.Arr)), v.Arr[i]", [([[1, 2, 3], 4, [None, None]], 0), ([[1, 2, 3], 4, [None, None]], 3)]),
+    ("sarr2", "p *W", ["int64", "int64"], "s := p.Arr[1:]; s[0] = 7; q := *p; q.Arr[1] = 8; s[1]++; return p.Arr[1], q.Arr[2]", [(Box([[1, 2, 3], 4, [None, None]]),), (None,)]),
+    ("sarr3", "p *W, q *W", ["bool", "int64"], "p.Arr[0] = 1; q.Arr[0] = 2; a := p.Arr; a[1] = 50; return p.Arr == q.Arr, a[0] + p.Arr[1]", [(Box([[1, 2, 3], 4, [None, None]]), Box([[1, 2, 3], 4, [None, None]])), twice(Box([[1, 2, 3], 4, [None, None]]))]),
+    ("sarr4", "a int64", ["[3]int64", "[3]int64", "W"], "var w W; w.Arr[2] = a; x := W{N: 1}; x.Ps[1] = &T{A: a}; return w.Arr, x.Arr, x", [(5,)]),
+    ("sarr5", "w W, p *T", ["int64", "W"], "w.Ps[0] = p; v := w; v.Ps[0].A = 6; v.Ps[1] = p; var s int64; for i, x := range w.Arr { w.Arr[2] = 100; s += x + int64(i) }; return s + w.Ps[0].A, v", [([[1, 2, 3], 4, [None, None]], t1())]),
+    ("sarr6", "p *W, q *W", ["int64"], "p.N = 1; q.Arr[0] = 0; q.N--; return 10 / p.N", [(Box([[1, 2, 3], 4, [None, None]]), Box([[1, 2, 3], 4, [None, None]])), twice(Box([[1, 2, 3], 4, [None, None]]))]),
     ("orderp2", "p *T, a int64, b int64", ["int64"], "p.A += a / b; return 0", [(None, 1, 0), (None, 1, 1), (t1(), 1, 0)]),
     ("orderp3", "p *T, q *T", ["int64"], "p.A = q.A; return 0", [(None, t1()), (t1(), None), (None, None)]),
     ("orderp4", "p *T, xs []int64", ["int64"], "return p.A + xs[5]", [(None, A3), (t1(), A3)]),
@@ -431,8 +438,10 @@ func l_inner(q *Q) *P { return &q.P }
 func r_arrlive(arr [4]int32, b [4]int32) int32 { t := arr[:]; arr = b; return t[0] }
 func r_arrlive2(xs [][4]int32, b [4]int32) int32 { xs[0] = b; return xs[0][0] }
 func r_inner2(xs []int64) *int64 { return &xs[0] }
-func r_arrfield(q *Q) int64 { return q.arr[0] }
-func r_arrcopy(q *Q) Q { return *q }
+func l_arrfield(q *Q) int64 { return q.arr[0] }
+func l_arrcopy(q *Q) Q { return *q }
+func r_arrfield(q *Q, a [2]int64) int64 { q.arr = a; return q.arr[0] }
+func r_arrfill(q *Q, r *Q) int64 { *q = *r; return q.arr[0] }
 func r_embed(q *Q) int64 { return q.x }
 func l_ptrslice(ps []*P) int { return len(ps) }
 func r_ptrmap(m map[int]*P) int { return len(m) }
@@ -504,12 +513,11 @@ MUST_REFUSE = {"r_order": "more than one way", "r_call": "a call inside a larger
                "r_variadic": "variadic", "r_gen": "generics", "r_gencall": "generics", "r_make": "make inside a larger expression",
                "r_arr2": "array of arrays", "r_mapkey": "map with a key", "r_select": "select", "r_recover": "defer",
                "r_imethod": "call of a method of an interface", "r_errcmp": "two interface values", "r_errconv": "interface value",
-               "r_inner": "a pointer to a field or to an element", "r_arrfield": "an array inside a struct",
-               "r_arrcopy": "an array inside a struct", "r_embed": "embedded struct", "r_ptrmap": "a map of pointers",
+               "r_inner": "a pointer to a field or to an element", "r_arrfield": "an array inside a struct", "r_arrfill": "an array inside a struct", "r_embed": "embedded struct", "r_ptrmap": "a map of pointers",
                "r_structslice": "a slice of structs", "r_nilfunc": "function value", "r_loopaddr": "the address of a loop variable",
                "r_structcmp": "== on values", "r_swptr": "a switch on a pointer", "r_ptrarr": "an index into a value that is no slice",
                "r_ptrconv": "conversion between types", "r_methodval": "function value", "r_keys2": "not in the order of the fields", "r_arrlive": "a slice of it may be in use"}
-MUST_LOWER = ("sq2", "bump2", "D.Twice", "D.Set", "l_err", "l_ptr", "l_struct", "l_pkg", "l_pkg2", "l_method", "l_method2", "l_field", "l_store", "l_inner", "l_call", "l_ptrslice", "two2", "l_order", "r_keys", "P.Error", "P.Val")
+MUST_LOWER = ("sq2", "bump2", "D.Twice", "D.Set", "l_err", "l_ptr", "l_struct", "l_pkg", "l_pkg2", "l_method", "l_method2", "l_field", "l_store", "l_inner", "l_call", "l_ptrslice", "l_arrfield", "l_arrcopy", "two2", "l_order", "r_keys", "P.Error", "P.Val")
 
 
 def check_refusals(work):
@@ -651,6 +659,8 @@ def clone(v, t):
     """A struct argument as the callee gets it: Go copies it, and the fields of structs inside it."""
     if t in STRUCTS:
         return Rec(v.type, {n: clone(x, ft) for (n, x), (_, ft) in zip(v.f.items(), STRUCTS[t], strict=True)})
+    if split_type(t)[0] == "array":
+        return new_slice(v.list())
     return v
 
 
