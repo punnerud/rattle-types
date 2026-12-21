@@ -49,9 +49,12 @@ CHECKED = {None, "alias facts kept", "nil dereference unchecked"}      # None: n
 
 SNIPPET = """package main
 
-func f(a int, b uint8, c bool, xs []int32, s string, m map[string]int64, arr [3]int16, u uint) int { return a }
+type T struct{ x int }
+
+func f(a int, b uint8, c bool, xs []int32, s string, m map[string]int64, arr [3]int16, u uint, p *T, t T, e error, ip *int) int { return a }
 """
-EXPECT_KINDS = {"a": "int", "b": "int", "c": "bool", "xs": "list", "s": "bytes", "m": "map", "arr": "list", "u": "int"}
+EXPECT_KINDS = {"a": "int", "b": "int", "c": "bool", "xs": "list", "s": "bytes", "m": "map", "arr": "list", "u": "int",
+                "p": "ref", "t": "ref", "e": "ref", "ip": "ref"}
 
 
 def check_rules():
@@ -72,7 +75,7 @@ def check_rules():
     fields = (L.ints, L.index, L.bool_is_int, L.text_mod, getattr(L, "division", "trunc"))
     if fields != ("wrap", "from_start", False, "error", "trunc"):
         problems.append(f"Language fields {fields}")
-    if not all(L.errors.get(k) for k in ("divisor", "index", "shift")):
+    if not all(L.errors.get(k) for k in ("divisor", "index", "shift", "nil")):
         problems.append(f"a kind of obligation that Go is said not to panic on: {L.errors}")
     if f"int{dump['header']['int_bits']}" not in L.version:
         problems.append(f"the width of int is not in the version: {L.version}")

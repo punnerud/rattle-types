@@ -6,21 +6,28 @@ and constant values come from go/types, so the lowering never guesses a type and
 
 The subset:
   types        int, int8 .. int64, uint, uint8 .. uint64, uintptr (and named types over them), bool, string (as bytes),
-               slices and arrays of these and of each other (no array of arrays), maps with an int, bool or string key
+               slices and arrays of these and of each other (no array of arrays), maps with an int, bool or string key,
+               named struct types, pointers, and `error` as an opaque reference that may be nil
   expressions  constants, locals, + - * / % & | ^ &^ << >>, unary - + ^ !, comparisons, && ||, conversions between the
                integer types and from string to []byte, s[i], s[lo:hi:max], len, cap, append, min, max, m[k],
-               composite literals of slices, arrays and maps
+               composite literals of slices, arrays, maps and structs, x.f, p.f, *p, &x, &T{..}, new, nil
   statements   := = op= ++ --, var, parallel assignment, v, ok := m[k], if, for (all three forms), range over a slice,
                an array or an int, switch on a value or on conditions, break, continue, return (several results, named
-               results), make (as a whole right side), delete, panic of a constant string, and a call of a function
-               of the same package where no other order of evaluation could be seen
-  functions    plain functions, and methods whose receiver is a value of a subset type (the receiver is the first
-               parameter); calls of methods are refused
+               results), make (as a whole right side), delete, panic of a constant string, and a call where no other
+               order of evaluation could be seen
+  functions    plain functions and methods (the receiver is the first parameter); a call of a function or of a method
+               of a concrete type is a Call of the one unit that go/types resolved, in this package or another
 
-Refused by name: goroutines, channels, select, defer, recover, function values and literals, interfaces (so errors),
-type switches and assertions, generics, pointers and &, structs, floats and complex numbers, unsafe, package-level
-variables, calls into other packages, labels and goto, fallthrough, range over a string, a map, a channel or a
-function, comparisons with nil, string(x), copy, clear, new, print.
+Structs and pointers (DESIGN.md 13.1): a struct is a Record, and every copy that Go makes is written out as a new
+Record; a pointer is a reference to a record, nil is Const(None), following a pointer is NonNil (the obligation nil);
+a variable that is no struct and whose address is taken lives in a box, a record of the one field "*".
+
+Refused by name: goroutines, channels, select, defer, recover, function values and literals, interfaces other than
+error and every call of an interface's method, type switches and assertions, generics, floats and complex numbers,
+unsafe, package-level variables, labels and goto, fallthrough, range over a string, a map, a channel or a function,
+comparisons of a slice or map with nil, string(x), copy, clear, print; pointers to fields and elements, pointers to
+arrays, arrays inside structs, containers of structs, pointers or errors, embedded fields, == on structs or on two
+errors, a concrete value stored as an error.
 
 Refused as well, though every part is in the subset: a statement in which the order of evaluation could be seen and
 Go does not fix it (rules.py, "order"). That is a call beside anything but constants and scalar locals, and a
@@ -52,6 +59,7 @@ NIL_SLICE = "nil: a comparison of a slice, map or function with nil"
 NIL_VALUE = "nil: as a value that is no pointer, error, slice or map"
 PROMOTED = "a field or method of an embedded struct"
 INNER = "a pointer to a field or to an element"
+ARRAY_LIVE = "an array assigned as a whole while a slice of it may be in use"
 WRONG_OWNER = {"T": "V", "V": "T"}          # the planted fault "method of another type" (faults.py)
 IFACE = "interface value: a concrete value stored as an error"
 CALL_ORDER = "a call inside a larger expression: Go leaves the order of evaluation open"
@@ -383,7 +391,7 @@ class Fresh:
 class Lowering:
     def __init__(self, types, pkg):
         self.types, self.pkg = types, pkg
-        self.boxed = set()
+        self.boxed, self.sliced = set(), set()
 
     # ---- helpers
     def at(self, x):
@@ -557,6 +565,7 @@ class Lowering:
         self.calls_ok, self.pre = False, []
         d, sig = fn["decl"], fn.get("sig")
         self.boxed = self.addressed(d)
+        self.sliced = self.slices_of_arrays(d)
         name = fn["name"]
         if not fn["body"]:
             self.no("no body (assembly, or linked from elsewhere)")
@@ -630,7 +639,52 @@ class Lowering:
                 if fun["k"] == "SelectorExpr" and fun.get("sel") == "method" and self.by_pointer(fun) \
                         and self.types.get(fun["X"].get("t"))[0] != "ptr":
                     y = unparen(fun["X"])
+            while y is not None and y["k"] == "SelectorExpr" and y.get("sel") == "field":
+                y = unparen(y["X"])                # &x.f.g: a pointer into x, if x is a struct and no pointer
+                if y["k"] == "Ident" and self.types.get((y.get("o") or {}).get("t"))[0] != "struct":
+                    y = None
             if y is not None and y["k"] == "Ident" and y.get("o") and y["o"].get("k") == "var":
+                out.add(y["o"]["id"])
+        return out
+
+    def address(self, y, at):
+        """&y as a reference to a record, or None with the reason: y is a local variable (its record, or its box),
+        or a field that holds a struct (the record inside the outer one: it is one object for as long as the outer
+        one lives, since a store into a struct writes field by field). A pointer to a field that is no struct, or to
+        an element, would need a box inside the record: refused."""
+        y = unparen(y)
+        if y["k"] == "SelectorExpr" and y.get("sel") == "field":
+            e, te = self.ex(y)
+            if te is BAD:
+                return None
+            if te[0] != "struct":
+                self.no(INNER)
+                return None
+            return T.Ref(e, at=at)
+        o = y.get("o") if y["k"] == "Ident" else None
+        if o is None or o["k"] != "var" or o["where"] != "local":
+            self.no("package-level variable" if o is not None and o["k"] == "var" else INNER)
+            return None
+        te = self.known(self.types.get(o["t"]))
+        if te is BAD:
+            return None
+        if te[0] == "array":
+            self.no("a pointer to an array")
+            return None
+        return T.Ref(T.Name(self.local(y), "local", at=at), at=at)
+
+    def slices_of_arrays(self, d):
+        """The ids of the local variables that hold an array of which some a[lo:hi] is taken in this function. Go
+        assigns an array in place, so such a slice sees a later `a = b`; the tree's assignment gives the name a new
+        list, which is the same thing only while nothing else holds the old one."""
+        out = set()
+        for n in find(d, lambda n: n.get("k") == "SliceExpr"):
+            y = unparen(n["X"])
+            if self.types.get(y.get("t") if y.get("t") is not None else (y.get("o") or {}).get("t"))[0] != "array":
+                continue
+            while y is not None and y["k"] in ("IndexExpr", "SelectorExpr"):
+                y = unparen(y["X"])
+            if y is not None and y["k"] == "Ident" and y.get("o"):
                 out.add(y["o"]["id"])
         return out
 
@@ -880,6 +934,8 @@ class Lowering:
                 self.why[t[1]] += 1
                 return T.Name(self.local(v), "local", at=at), BAD
             name = T.Name(self.local(v), "local", at=at)
+            if t[0] == "array" and not o.get("def") and o["id"] in self.sliced:
+                return self.no(ARRAY_LIVE)
             if o["id"] in self.boxed:
                 if t[0] == "struct":              # it is shared: a store writes into the record that is there
                     return (Fresh(name) if o.get("def") else Whole(name)), t
@@ -901,6 +957,8 @@ class Lowering:
                 return T.Const(None), BAD
             if st[0] == "string":
                 return self.no("a store into a string")
+            if st[0] in ("slice", "array") and st[-1][0] == "array":
+                return self.no(ARRAY_LIVE)       # an array in a slice: any slice of it, made anywhere, would see the store
             return T.Item(seq, i, at=at), st[-1]
         return self.no({"SelectorExpr": "package-level variable"}.get(v["k"], f"a store into a {v['k']}"))
 
@@ -1279,15 +1337,8 @@ class Lowering:
                     if te is BAD:
                         return T.Const(None), BAD
                     return T.Ref(e if te[0] == "struct" else self.box(e, te, at), at=at), t
-                o = y.get("o") if y["k"] == "Ident" else None
-                if o is None or o["k"] != "var" or o["where"] != "local":
-                    return self.no("package-level variable" if o is not None and o["k"] == "var" else INNER)
-                te = self.known(self.types.get(o["t"]))
-                if te is BAD:
-                    return T.Const(None), BAD
-                if te[0] == "array":
-                    return self.no("a pointer to an array")
-                return T.Ref(T.Name(self.local(y), "local", at=at), at=at), t
+                ref = self.address(y, at)
+                return (ref, t) if ref is not None else (T.Const(None), BAD)
             e, te = self.ex(x["X"])
             if te is BAD:
                 return T.Const(None), BAD
@@ -1449,13 +1500,8 @@ class Lowering:
         if mt[0] == "ptr" and "pointer receiver by value" not in ACTIVE:
             if rt[0] == "ptr":
                 return r
-            y = unparen(recv)
-            if y["k"] != "Ident" or not y.get("o") or y["o"].get("k") != "var" or y["o"].get("where") != "local":
-                self.no(INNER)
-                return r
-            if rt[0] == "array":
-                self.no("a pointer to an array")
-            return T.Ref(T.Name(self.local(y), "local", at=at), at=at)
+            ref = self.address(recv, at)
+            return ref if ref is not None else r
         if rt[0] == "ptr":
             r, rt = self.deref(r, rt, recv)
             if rt is BAD:

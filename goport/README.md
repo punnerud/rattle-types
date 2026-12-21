@@ -42,18 +42,20 @@ Lowered:
   conditions (with `break`), `break`, `continue`, `return` with several and with named results, `make` as a whole
   right side, `delete`, `panic` of a constant string, and a call of a function of the same package where no other
   order of evaluation could be seen.
-- **Functions:** plain functions, and methods whose receiver is a value of a subset type (the receiver becomes the
-  first parameter). Calls of methods are refused.
+- **Functions:** plain functions, and methods with a value or a pointer receiver (the receiver becomes the first
+  parameter).
+- **Structs, pointers, nil, methods, errors:** see the next section.
 
 Refused, each by name: goroutines, channels, `select`, `defer`, `recover`, function values and literals, interfaces
-(so every `error`), type switches and assertions, generics, pointers and `&`, pointer receivers, structs, floats and
-complex numbers, `unsafe`, cgo (the dumper runs with cgo off), package-level variables, calls into other packages,
-calls of methods, variadic functions, labels and `goto`, `fallthrough`, `range` over a string, a map, a channel or a
-function, comparisons with `nil`, `string(x)`, `copy`, `clear`, `new`, `print`, `make` inside a larger expression.
+other than `error`, calls of interface methods, type switches and assertions, generics, floats and complex numbers,
+`unsafe`, cgo (the dumper runs with cgo off), package-level variables, variadic functions, labels and `goto`,
+`fallthrough`, `range` over a string, a map, a channel or a function, comparisons of a slice, map or function with
+`nil`, `string(x)`, `copy`, `clear`, `print`, `make` inside a larger expression.
 
 Refused as well, though every part is in the subset: **a statement in which the order of evaluation could be seen and
 Go does not fix it.** See "order" below. `harness.py` holds a file of Go (`REFUSED`) with 40 functions
-outside the subset, each of which must be refused for the reason written beside it, and 3 inside it, which must not.
+outside the subset, each of which must be refused for the reason written beside it, and some inside it, which must
+not (the counts are under "Measured").
 
 ## The rules of Go that were chosen
 
@@ -94,6 +96,53 @@ errors for all three obligations. The version is e.g. `go1.27.5 darwin/arm64 int
 - **Panics that are no obligation of the shared part:** a store into a nil map (`nilmap`), `make` with a negative or
   huge size (`size`), `panic("...")` itself (`panic`). The harness compares them like the others; the checker states
   no site for them.
+
+### Structs, pointers, nil, methods and errors
+
+These use the shared model of records and references (`DESIGN.md` 13.1: `Record`, `Field`, `Ref`, `NonNil`).
+
+| Go | The tree |
+|---|---|
+| a struct value `T{a: 1}`, `var t T` | `Record("pkg.T", fields, items)`: a new record; fields left out hold their zero value |
+| `t.f`, `p.f` (p a pointer) | `Field(t, "pkg.T.f", class, kind)`, `Field(NonNil(p), ...)`: following a nil pointer is the obligation `nil` (Go panics) |
+| `u := t`, `f(t)`, `return t`, `t.M()` with a value receiver, `*p` as a value | a new `Record` of the fields read, one per field, also for structs inside: **Go copies, and the tree says so** |
+| `t = u` where `&t` is taken, `*p = u`, `x.inner = u` | one store per field into the record that is there, from a temporary: whoever holds a pointer to it sees the new values |
+| `&t`, `&T{...}`, `new(T)` | `Ref(t)`: the same record. `t` is then a record made in this function, so the pointer is known not to be nil |
+| `&x`, `new(int64)`, `*p` for a pointer to anything but a struct | `x` lives in a box, a record of the one field `*`, from its declaration on: every read and store of `x` goes through it |
+| `nil`, `p == nil`, `p == q`, `p != q` | `Const(None)`, `Cmp` with `same` / `notsame`: identity |
+| `x.M(a)` | a `Call` of the one unit `pkg.T.M` that go/types resolved, with the receiver first: `x` itself for a pointer receiver and a pointer `x` (no nil check: Go has none), `Ref(x)` for a pointer receiver and a variable `x`, a copy for a value receiver (of what `x` points to, with the obligation, if `x` is a pointer) |
+| `strconv.Itoa(n)`, `b.Len()` on a type of another package | a `Call` of the unit by its full name (`strconv.Itoa`, `bytes.Buffer.Len`): the callee's interface, never its body, as for a call inside the package |
+| `error` | an opaque reference that may be nil: compared with `nil`, assigned, passed, returned; `v, err := f()` |
+| `xs = nil`, `return nil` for a slice or a map | the zero value (an empty slice of capacity 0, the nil map), which is what `var xs []T` already was |
+
+**The alias classes** (`cls_of`), which say which stores may change which fields: the underlying type of the place,
+since a Go pointer conversion keeps it. `int64` fields, `*int64` boxes and fields of a named type over `int64` are one
+class (`int` and `uint` are in the class of their width); all pointers are one class; all slices one; strings, bools,
+maps and errors each one. A store through one pointer drops what the checker knows of every other place of that class,
+unless one of the two records was made in the function and never given away (`shared/check.py`, `State.written`).
+
+**What `error` is not.** Nothing of an error is ever read. Refused by name: a call of `err.Error()` (a method of an
+interface), `err == other` for two errors (Go compares what they hold, and that can panic), and a concrete value
+stored or returned as an `error` (`return &MyErr{}`): an implicit conversion to an interface. So a function can test
+and pass on an error, and get one from a call; it cannot make one except through a call into another package
+(`errors.New`), and `fmt.Errorf` is variadic and so refused.
+
+**Refused by name in this part:** `&x.f` and `&xs[i]` (a pointer to a field or to an element), the address of a loop
+variable (Go makes a new one each turn), a pointer to an array, an array inside a struct (where the struct is copied
+or the field is used), slices, arrays and maps of structs, of pointers or of errors, a field or method promoted from
+an embedded struct, unnamed struct types, `==` on structs, a `switch` on a pointer, conversions between pointer
+types and between struct types, method values and method expressions, a struct whose address is taken as a target of
+a parallel assignment, a composite literal whose keys are out of the order of the fields with a part that can fail.
+
+**Order.** A store through one local pointer (`p.f = e`, `*p = e`) runs `e` first and follows the pointer at the
+store: Go's specification says so (an assignment has two phases), gc does so, and the tree does so. A store through
+more than one step (`p.q.f = e`) follows `p` before `e` runs or after, and is refused if the two can fail in different
+ways. gc reads a struct (`*p`, `u.in` as a value) where it stands, left to right: measured, like arithmetic.
+
+**Not modelled, and stated:** what a cross-package callee does is unknown to the checker (its result is any value of
+its type, every record that was given away may have changed); the reference evaluator cannot run such a call, so the
+harness tests them only as far as the tree's shape (`REFUSED`, the `l_pkg` cases). Go's `unsafe` and cgo could make
+a pointer that breaks the alias classes; both are refused inside the subset and trusted not to be used around it.
 
 ### Order
 

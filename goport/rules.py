@@ -77,6 +77,9 @@ RULES = {
     "constants": "exact, worked out by go/types",
     "maps": "a missing key reads as the zero value; a store into a nil map panics",
     "arrays": "values: copied by assignment, call, return and range",
+    "structs": "values: copied by assignment, call, return and a value receiver; a struct inside a struct is part of it",
+    "pointers": "nil or the address of a variable; p.f and *p panic if p is nil; a call of a method with a pointer receiver on nil panics only where the method follows it; == is identity",
+    "errors": "an interface: here an opaque reference that may be nil, only compared with nil and passed on",
     "evaluation": "left to right, and a statement in which another order could be seen is refused",
 }
 

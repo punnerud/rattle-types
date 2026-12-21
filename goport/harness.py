@@ -313,6 +313,12 @@ EDGE = [
     ("nilmap2", "m map[int64]int64, a int64", ["int", "int64"], "m = nil; if a > 0 { m[1] = 2 }; return len(m), m[a]", [({1: 2}, 0), ({1: 2}, 1)]),
     ("nilret", "a int64", ["[]int64", "map[int64]int64", "*T", "error"], "if a > 0 { return nil, nil, nil, nil }; return []int64{a}, map[int64]int64{a: a}, &T{A: a}, nil", [(1,), (-1,)]),
     ("nilarg", "a int64", ["int64"], "x := sumnil(nil, a); return x", [(1,)]),
+    ("inner", "u *U, a int64", ["int64", "int64"], "p := &u.In; p.A = a; u.In.B = 7; return u.In.A, int64(p.B)", [(Box([1, [2, 3, False, None], None]), 5), (None, 5)]),
+    ("inner2", "w U, t T", ["int64", "int64", "int64"], "p := &w.In; w = U{In: t}; p.A++; x := w; w.In.A = 50; return p.A, x.In.A, w.In.A", [([1, [2, 3, False, None], None], [8, 9, True, None])]),
+    ("inner3", "u *U, a int64", ["int64", "bool"], "u.In.Bump(a); v := u.In.Sum(); p := &u.In; q := &u.In; return v, p == q", [(Box([1, [2, 3, False, None], None]), 5), (None, 5)]),
+    ("inner4", "u *U, v *U", ["int64"], "p := &u.In; v.In.A = 0; p.A = 1; return 10 / v.In.A", [(Box([1, [2, 3, False, None], None]), Box([1, [2, 3, False, None], None])), twice(Box([1, [2, 3, False, None], None]))]),
+    ("inner5", "u *U, t *T", ["int64"], "p := &u.In; *u = U{N: 1}; *p = *t; return u.In.A + int64(u.N)", [(Box([1, [2, 3, False, None], None]), t1(40))]),
+    ("arrassign", "arr [4]int32, b [4]int32", ["int32", "int32"], "c := arr; arr = b; arr[1] = 77; t := c[:]; return t[0], arr[1]", [([1, 2, 3, 4], [5, 6, 7, 8])]),
     ("orderp2", "p *T, a int64, b int64", ["int64"], "p.A += a / b; return 0", [(None, 1, 0), (None, 1, 1), (t1(), 1, 0)]),
     ("orderp3", "p *T, q *T", ["int64"], "p.A = q.A; return 0", [(None, t1()), (t1(), None), (None, None)]),
     ("orderp4", "p *T, xs []int64", ["int64"], "return p.A + xs[5]", [(None, A3), (t1(), A3)]),
@@ -388,6 +394,9 @@ func r_imethod(e error) int { return len(e.Error()) }
 func r_errcmp(e error, f error) bool { return e == f }
 func r_errconv(p *P) error { return p }
 func r_inner(p *P) *int64 { return &p.x }
+func l_inner(q *Q) *P { return &q.P }
+func r_arrlive(arr [4]int32, b [4]int32) int32 { t := arr[:]; arr = b; return t[0] }
+func r_arrlive2(xs [][4]int32, b [4]int32) int32 { xs[0] = b; return xs[0][0] }
 func r_inner2(xs []int64) *int64 { return &xs[0] }
 func r_arrfield(q *Q) int64 { return q.arr[0] }
 func r_arrcopy(q *Q) Q { return *q }
@@ -460,8 +469,8 @@ MUST_REFUSE = {"r_order": "more than one way", "r_call": "a call inside a larger
                "r_arrcopy": "an array inside a struct", "r_embed": "embedded struct", "r_ptrslice": "a slice of pointers",
                "r_structslice": "a slice of structs", "r_nilfunc": "function value", "r_loopaddr": "the address of a loop variable",
                "r_structcmp": "== on values", "r_swptr": "a switch on a pointer", "r_ptrarr": "an index into a value that is no slice",
-               "r_ptrconv": "conversion between types", "r_methodval": "function value", "r_keys2": "not in the order of the fields"}
-MUST_LOWER = ("sq2", "bump2", "D.Twice", "D.Set", "l_err", "l_ptr", "l_struct", "l_pkg", "l_pkg2", "l_method", "l_method2", "l_field", "l_store", "l_order", "r_keys", "P.Error", "P.Val")
+               "r_ptrconv": "conversion between types", "r_methodval": "function value", "r_keys2": "not in the order of the fields", "r_arrlive": "a slice of it may be in use"}
+MUST_LOWER = ("sq2", "bump2", "D.Twice", "D.Set", "l_err", "l_ptr", "l_struct", "l_pkg", "l_pkg2", "l_method", "l_method2", "l_field", "l_store", "l_inner", "l_order", "r_keys", "P.Error", "P.Val")
 
 
 def check_refusals(work):
