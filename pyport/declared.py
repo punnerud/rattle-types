@@ -450,7 +450,7 @@ class Unit:
 
     def returned(self, node):
         """The declared type of the result: the annotation, which every return of the body is then held to
-        (shared/boundary.py). Not of a generator or a coroutine, whose call gives something else, and not under a
+        (the border, shared/project.py). Not of a generator or a coroutine, whose call gives something else, and not under a
         decorator, which may put another function in its place."""
         if node.returns is None or "annotations" not in self.d.use or isinstance(node, ast.AsyncFunctionDef) or node.decorator_list:
             return None

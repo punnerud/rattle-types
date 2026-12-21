@@ -2,7 +2,7 @@
 or prover that says yes too easily. Each must be caught by a check of looser.py."""
 import dataclasses
 from pyport import declared as PD, lang, lock, mapkeys, project as PP
-from shared import boundary as B, check as K, demand, formulas, linear, prove as P, project as SP, tree as T
+from shared import project as B, check as K, demand, formulas, linear, prove as P, project as SP, tree as T
 
 real_forget, real_changed, real_escape, real_bound, real_havoc = K.State.forget, K.State.changed, K.State.escape, K.bound, K.Run.havoc
 real_index, real_fetch, real_made = K.Run.index, K.Run.fetch, K.Run.made

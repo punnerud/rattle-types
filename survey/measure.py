@@ -27,7 +27,8 @@ from sample import sites
 from survey import Library, units
 from pyport import declared, loose, project
 from pyport.index import LANGUAGE, VERSIONS
-from shared import assume, borrow, boundary, check, demand, prove, tree
+from shared import assume, borrow, check, demand, prove, tree
+from shared import project as boundary
 
 TYPED = "--typed" in sys.argv
 WHICH = ("typed-" if TYPED else "") + ("development" if "--dev" in sys.argv else "test" if TYPED else "sample")
@@ -87,7 +88,7 @@ PROJECT = "--alone" not in sys.argv            # --alone: each function by itsel
 
 
 def border(antt, number, name, plans, modules, ledger):
-    """What crosses the border of the function `name` (shared/boundary.py, DESIGN.md section 11.6): the type and
+    """What crosses the border of the function `name` (the border, shared/project.py, DESIGN.md section 11.6): the type and
     requirement obligations at its calls and returns; what it asks of its callers, and how each call that the
     project shows fared; and the same for its declared parameters. The callers are checked for this, each once: only
     their obligations at calls and returns, by the first step. Then the results of `name` that rest on a declaration

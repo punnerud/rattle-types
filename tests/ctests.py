@@ -14,7 +14,7 @@ import faults
 import looser
 from pyport import declared as D, lang, loose
 from pyport.project import Modules, translate
-from shared import assume, borrow, boundary as B, check as K, demand, formulas, prove as P
+from shared import assume, borrow, project as B, check as K, demand, formulas, prove as P
 
 LIB = """
 def unknown(): pass

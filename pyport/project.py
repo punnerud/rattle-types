@@ -294,7 +294,7 @@ class Modules:
     def module(self, fn):
         return fn.partition(":")[0]
 
-    # ---- what shared/boundary.py asks: how a call's arguments meet the parameters, and who calls a unit
+    # ---- what the border of shared/project.py asks: how a call's arguments meet the parameters, and who calls a unit
     def binding(self, unit, call):
         """{parameter of the callee: the index among the call's reads of the argument that it gets, or
         ("const", value) for a default that is a constant}, as Python binds them, for a Call node of the unit's tree.

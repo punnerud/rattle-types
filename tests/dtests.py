@@ -1,5 +1,5 @@
 """Milestone D: what a function asks of its callers. Requirements that are moved to the callers, declared types at the
-calls and at the returns, and when a declared type counts as checked (shared/boundary.py, DESIGN.md section 11.6).
+calls and at the returns, and when a declared type counts as checked (the border, shared/project.py, DESIGN.md section 11.6).
 
 Every planted case is run in CPython first: it must fail there. The checker must then not say that it is safe: the
 site in the callee is not proved, and if it is moved, some call that the project shows is not proved to meet it; a
@@ -10,7 +10,7 @@ import types
 import ctests
 from pyport import declared as D, lang, lock
 from pyport.project import Modules, translate
-from shared import assume, boundary as B, check as K, prove as P
+from shared import assume, project as B, check as K, prove as P
 
 ERRORS = (ZeroDivisionError, IndexError, KeyError, ValueError, TypeError)
 OWN = ("index", "divisor", "shift")

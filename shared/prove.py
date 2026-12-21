@@ -19,7 +19,7 @@ import os
 import subprocess
 import time
 from dataclasses import dataclass, field
-from . import boundary
+from . import project as boundary
 from .check import WEIGHT, check, weight
 from .linear import Lin, atoms, clash, core, follows, lin, negate
 

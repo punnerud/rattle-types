@@ -23,7 +23,7 @@ SIZED = {"text", "bytes", "tuple", "list", "range"}
 FACE_STEPS, TREE = 30_000, 90_000                            # nodes run for one interface, and for the interfaces below one
 ALWAYS = ("always",)
 ENTRY = ("entry",)                                           # a pseudo-key of a parameter's map: no key that it had at entry is gone.
-                                                             # It is lost wherever a key may be lost (boundary.py)
+                                                             # It is lost wherever a key may be lost (the border, project.py)
 OFF = set()                                                  # levers switched off, for measuring: templates, mapkeys, narrow
 
 
@@ -241,7 +241,7 @@ class Site:
     goals: list = field(default_factory=list)
     stuck: list = field(default_factory=list)    # reasons why no goal can be stated on some path
     void: list = field(default_factory=list)     # tags under which a path has no obligation here, such as formatting
-    about: tuple = ()          # of a site at a call or a return (boundary.py): what is asked there, and for which unit
+    about: tuple = ()          # of a site at a call or a return (the border, project.py): what is asked there, and for which unit
 
 
 class Out:
@@ -322,7 +322,7 @@ class Run:
         self.count, self.info, self.sites, self.invs = 0, {}, {}, {}
         self.mute, self.steps, self.depth, self.shared, self.entry = 0, 0, 0, f.shared, set()
         self.cache, self.loops, self.dyn = {}, 0, set()
-        self.entry_of, self.entry_obj, self.entry_key = {}, {}, {}      # boundary.py
+        self.entry_of, self.entry_obj, self.entry_key = {}, {}, {}      # the border, project.py
         self.seen_by = set()                        # the local names that a nested function made so far reads: it sees whatever
                                                    # the name is bound to when it runs, also a value that is stored later
 
@@ -2015,4 +2015,4 @@ def check(f, language, context=None, extra=None, face=False):
     return run
 
 
-from . import boundary      # at the end: boundary.py is written in terms of this module
+from . import project as boundary      # at the end: the border part of project.py is written in terms of this module
