@@ -261,5 +261,7 @@ FAULTS = [  # (what, the changes, the checks that may catch it)
     ("a caller's key leaves out what the callee asks", [(SP.Project, "contract", lambda self, fn: self.interface(fn).digest())]),
     ("a declaration counts as checked though another that reads the same is used", [(B, "rests", lambda tags: tuple(sorted({(t.of, t.cls, t.text) for t in tags if isinstance(t.of, tuple)}, key=repr)))]),
     ("the items of a list count as checked for good at the call", [(B, "settled_type", lambda ty: ty.known())]),
+    ("a value bound to a name after a nested function that reads the name was made stays the function's own",
+     [(K.Run, "later", (lambda real: lambda self, e: (real(self, e), self.seen_by.clear())[0])(K.Run.later))]),
     ("a check gives the caller's work budget back larger", [(K, "check", (lambda real: lambda f, language, context=None, extra=None, face=False: (real(f, language, context, extra, face), setattr(linear.Meter, "left", 10 ** 9))[0])(K.check))]),
 ]

@@ -7,6 +7,7 @@ listing the claim; the claim is WRONG ON PURPOSE, the program fails in CPython, 
 lists the claim that was wrong (that is all a claim can give); and what must never be proved, whatever is declared.
 """
 import ast
+import copy
 import sys
 import types
 import faults
@@ -163,6 +164,16 @@ def last(rs):
     return rs[max(rs, key=lambda k: (k[0] == "index", k[1]))]      # the read that the case is about
 
 
+def broken(r, params, args):
+    """Does the call f(args) break a precondition of the moved result r? Then the failure is the caller's."""
+    names = [p.split(":")[0].split("=")[0].strip() for p in params.split(",") if p.strip()]
+    try:
+        given = eval(f"(lambda {', '.join(names)}: locals())({args})", {})
+    except Exception:
+        return False
+    return not all(looser.asked(p, given) for p in r.preconditions)
+
+
 def declared(need):
     n = 0
     for mode, cases in (("true", TRUE), ("wrong", WRONG), ("excused", EXCUSED), ("never", NEVER)):
@@ -182,8 +193,8 @@ def declared(need):
                 need(last(bare).status != "proved" or "guess" in {c for c, _ in last(bare).assumptions}, what, "is proved the same with the declarations switched off")
             elif mode == "excused":
                 need(r.status != "proved" or cls[0] in classes, what, f"proved without the claim: {r}")
-            else:
-                need(r.status not in ("proved", "moved"), what, f"still {r.status}: {r}")
+            else:                                  # moved (milestone D): only a condition that this very call breaks
+                need(r.status != "proved" and (r.status != "moved" or broken(r, params, args)), what, f"still {r.status}: {r}")
             n += 1
     # a key that a declaration names rests on the declaration alone, also after operators on values of unknown type
     src = f"{HEAD}from typing import TypedDict\nclass TD(TypedDict):\n    k: int\ndef f(d: TD, p):\n p.x + p.y\n lib.unknown()\n return d['k']\n"
@@ -522,7 +533,7 @@ class Typed(looser.Programs):
 
     def make(self):
         src = super().make()
-        head = TYPED_HELPERS
+        head = TYPED_HELPERS + BORDER              # first, so that these functions stand on the same lines in every program
         if self.wrong == "declared":
             head = head.replace("return (a, a)\n", "return (a,)\n", 1)
         if self.changed:
@@ -530,7 +541,7 @@ class Typed(looser.Programs):
         else:
             head += "def gd(): return len(GD), GD.get('zz'), 'a' in GD\n"
         src = src.replace("(i1, i2, xs, ys, o):", "(i1: int, i2: int, xs: list[int], ys: list[int], o):")
-        return head + BORDER + src
+        return head + src
 
     def library(self):
         return LIB.replace("def pair(): return (1, 2)", "def pair(): return (1,)").replace("return (1, 2) if x else None", "return (1,) if x else None") if self.wrong == "stub" else LIB
@@ -613,6 +624,11 @@ class Bordered(looser.Watched):
             return ast.Return(self.call("_ret", ast.Constant(("type", self.place(n))), value, ast.Constant(self.inside[-1])))
         return self.generic_visit(n)
 
+    def visit_Continue(self, n):
+        """A `continue` passes the count of turns at the end of a loop's body: so it counts here, or a `while` whose
+        test stays true would never end. A run that is cut short is the start of a real run."""
+        return [ast.If(self.call("tick"), [ast.Return(None)], []), n]
+
     def visit_Call(self, n):
         at = self.place(n)
         n = self.generic_visit(n)
@@ -665,18 +681,28 @@ def typed_programs(need, r, size):
                  "calls charged": 0, "requirements proved": 0, "moved on": 0, "argument types": 0, "of them proved": 0, "return types": 0, "returns proved": 0,
                  "checked": 0, "runs with a charged call": 0, "runs across a typed border": 0, "failures in a callee": 0, "of them moved, the caller to blame": 0,
                  "failures of a type": 0})
-    for _ in range(size):
+    once = {}                                      # the declared functions are the same text on the same lines in every program (but for
+    for _ in range(size):                          # tup, when its claim is wrong on purpose): their results are worked out once
         prog = Typed(r)
         src = prog.make()
         unit = "m:K.f" if prog.method else "m:f"
         mods = project({"m": src}, STUBS)
         ledger, every = B.Ledger(mods.project), {}
-        for u in [unit] + [f"m:{name}" for name in DECLARED]:
+        known = once.get(prog.wrong == "declared")
+        if known is not None:
+            mods.project.reqs.update(known[0])
+        for u in [f"m:{name}" for name in DECLARED] + [unit]:
             info, node = mods.node(u)
-            run1 = K.check(translate(mods, info, node, u.partition(":")[2]), lang.PYTHON, mods.project.context(u), {"templates": True})
-            planner = P.Planner(run1)
-            every[u] = {key: planner.plan(s) for key, s in run1.sites.items()}, run1, (node.lineno, node.end_lineno)
+            if known is not None and u != unit:
+                every[u] = {key: copy.copy(x) for key, x in known[1][u][0].items()}, *known[1][u][1:]
+            else:
+                run1 = K.check(translate(mods, info, node, u.partition(":")[2]), lang.PYTHON, mods.project.context(u), {"templates": True})
+                planner = P.Planner(run1)
+                every[u] = {key: planner.plan(s) for key, s in run1.sites.items()}, run1, (node.lineno, node.end_lineno)
             ledger.add(u, every[u][0])
+        if known is None:
+            once[prog.wrong == "declared"] = ({u: mods.project.requirements(u) for u in every if u != unit},
+                                              {u: ({key: copy.copy(x) for key, x in x3[0].items()}, *x3[1:]) for u, x3 in every.items() if u != unit})
         ledger.settle({u: x[0] for u, x in every.items()})
         rs, run = every[unit][:2]
         tried = not any(getattr(x[1], "too_large", False) for x in every.values())
