@@ -342,6 +342,14 @@ and 6 inputs while the rules were built; every compared run agreed in the last r
 others: a store through a pointer follows the pointer after the right side has run; gc reads a struct where it
 stands; and the array assignment under "Found in what was there before".
 
+**After the merge of main (a433422) into this branch** (72528d5; only these were run again): `cli/build.py` pinned
+with the same sample hash; the stored index records 16876 the same; the whole `hashing.exact` of every lowered
+function, claims included, the same in two processes with different `PYTHONHASHSEED` (Go 366, C 335, Java 8216,
+Kotlin 166), and the hashes with the claims left out the same as before the merge and as at 7fcf212;
+`./run_tests.sh` and `./run_tests.sh --faults` (18 faults, 0 missed) as at 7fcf212; the Go harness at seed 7 with the
+same counts as before the merge (1868 of 1868 agree); 23 of 23 Go faults caught; the C harness at seed 7 with 1783
+runs and 0 disagreements; 15 of 15 C faults caught; the Java harness as at 7fcf212.
+
 ### Before records and references (7fcf212)
 
 All numbers in this section were measured on the final code (the files whose SHA-256 are in
