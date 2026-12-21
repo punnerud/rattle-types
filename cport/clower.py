@@ -11,6 +11,11 @@ them:
             the width; `(int) c + (int) d` on two chars cannot overflow and has neither
   order     side effects are statements. Operands are lowered left to right, the right side of an assignment to an
             array item before its index: the order of clang's code
+
+Two passes. A function is first lowered as it always was (structs of integers by value, one variable per field). Only
+if that is refused it is tried again with `records`: every struct is a record of the shared tree (Record, Field, Ref,
+NonNil), and pointers to structs are references. So nothing that was lowered before changes its tree. The rules of
+the second pass are in cport/rules.py (struct values, null, address, lifetime, alias classes, order).
 """
 import dataclasses
 import re
@@ -20,7 +25,7 @@ from shared import types as Y
 from .cdump import const_value, place
 from .planted import ACTIVE
 from .proposed import Fits, Wrap, function, number_sites
-from .rules import BOOL, VOID, int_types, limits, wrap
+from .rules import BOOL, VOID, alias_class, int_types, limits, wrap
 
 ARITH = {"+": "add", "-": "sub", "*": "mul", "&": "bitand", "|": "bitor", "^": "bitxor"}
 COMPARE = {"<": "lt", ">": "gt", "<=": "le", ">=": "ge", "==": "eq", "!=": "ne"}
@@ -37,6 +42,11 @@ class Claims:
 
     def member(self, cls, name):
         return None
+
+
+def ref_claim(text):
+    """A pointer to a struct, or a struct by value, as a claim of class `declared`: a reference to a record."""
+    return Y.Ty("ref"), (("declared", text),)
 
 
 def item_claim(item, text):
@@ -63,6 +73,37 @@ def again(t):
 
 def log2(n):
     return n.bit_length() - 1
+
+
+def is_ref(ty):
+    """A pointer to a struct."""
+    return ty[0] == "ptr" and ty[1][0] == "struct"
+
+
+def chain(t):
+    """(variable, (field, ..)) if t is a field of a field .. of a variable, with nothing else in it; else None."""
+    path = []
+    while isinstance(t, T.Field):
+        path.append(t.name)
+        t = t.e
+    return (t.id, tuple(reversed(path))) if isinstance(t, T.Name) else None
+
+
+def clone(t):
+    """A second tree for the same variable or field chain."""
+    return dataclasses.replace(t, e=clone(t.e)) if isinstance(t, T.Field) else dataclasses.replace(t)
+
+
+def safe(t):
+    """No obligation and no call in t: evaluating it cannot fail."""
+    return not any(isinstance(n, (Fits, T.NonNil, T.Item, T.Call)) or isinstance(n, T.Op) and n.op in T.DIVISIONS for n in T.walk(t))
+
+
+def bare(n):
+    """A clang expression without the parentheses and the casts that change no value."""
+    while n.get("kind") in ("ParenExpr", "ConstantExpr") or n.get("kind") == "ImplicitCastExpr" and n.get("castKind") in ("LValueToRValue", "NoOp"):
+        n = n["inner"][0]
+    return n
 
 
 class Types:
@@ -103,6 +144,9 @@ class Types:
         if "_Atomic" in words:
             raise Refused("an atomic type")
         if words and words[-1] == "*":
+            to = [w for w in words[:-1] if w not in ("const", "restrict", "__restrict")]
+            if len(to) == 2 and to[0] == "struct" and to[1] not in self.unit.records:
+                return ("ptr", ("struct", to[1]))        # a struct that is only named: a pointer to it can be held and compared
             return ("ptr", self.parse(" ".join(words[:-1]), depth + 1))
         words = [w for w in words if w not in ("const", "restrict", "__restrict")]
         name = " ".join(words)
@@ -156,6 +200,51 @@ class Types:
             out.append((fname, ty))
         return out
 
+    def field(self, name, fname):
+        """(field name, type, alias class, kind) of one field of a struct as a record. kind: int, bool, ref (a pointer
+        to a struct) or record (a struct by value). The other fields are not looked at: a read of `p->x` says nothing
+        of them."""
+        if name not in self.unit.records or self.unit.records[name][0] != "struct":
+            raise Refused("a struct that is not defined here")
+        for f, t, bitfield in self.unit.records[name][1]:
+            if f != fname:
+                continue
+            if bitfield:
+                raise Refused("a bit-field")
+            ty = self.parse(t.get("desugaredQualType") or t["qualType"])
+            if ty[0] == "arr":
+                raise Refused("an array inside a struct")
+            if ty[0] == "ptr" and ty[1][0] != "struct":
+                raise Refused({"void": "a void pointer", "ptr": "a pointer to a pointer"}.get(ty[1][0], "a pointer inside a struct that points to no struct"))
+            if ty[0] not in ("int", "bool", "ptr", "struct"):
+                raise Refused("a type outside the subset", str(ty))
+            kind = {"int": "int", "bool": "bool", "ptr": "ref", "struct": "record"}[ty[0]]
+            return f, ty, alias_class(ty, self.unit.target), kind
+        raise Refused("an unnamed field")
+
+    def layout(self, name):
+        """Every field of a struct, as `field` gives it: what a copy of the struct reads."""
+        if name not in self.unit.records or self.unit.records[name][0] != "struct":
+            raise Refused("a struct that is not defined here")
+        out = []
+        for f, t, bitfield in self.unit.records[name][1]:
+            if not f:
+                raise Refused("a bit-field" if bitfield else "an unnamed field")
+            out.append(self.field(name, f))
+            if out[-1][3] == "record":
+                self.layout(out[-1][1][1])
+        if not out:
+            raise Refused("a struct without fields")
+        return out
+
+    def leaves(self, name, path=()):
+        """The paths (field, ..) to every field of a struct that is no struct itself."""
+        out = []
+        for f, ty, _, kind in self.layout(name):
+            q = (*path, f"{name}.{f}")
+            out += self.leaves(ty[1], q) if kind == "record" else [q]
+        return out
+
     def sizeof(self, ty):
         if ty[0] == "int":
             return ty[1] // 8
@@ -170,13 +259,15 @@ class Types:
 
 
 class Lowering:
-    def __init__(self, unit):
+    def __init__(self, unit, records=False):
         self.unit, self.types = unit, Types(unit)
         self.int = self.types.ints["int"]
+        self.rec = records                    # the second pass: structs are records, pointers to them references
 
     # ---- a function
     def function(self, d):
         self.names, self.kinds, self.used, self.ntemp = {}, {}, set(), 0
+        self.parts, self.blank, self.keeps, self.flows, self.whole = {}, set(), set(), {}, set()
         if d.get("variadic"):
             raise Refused("varargs")
         m = re.fullmatch(r"(.*?)\((.*)\)", d["type"]["qualType"].strip(), re.S)
@@ -184,12 +275,15 @@ class Lowering:
         if self.result is None:
             raise Refused("a function pointer")
         if self.result[0] == "struct":
-            raise Refused("a struct as a result")
-        if self.result[0] in ("ptr", "arr"):
-            raise Refused("a pointer as a result")
+            if not self.rec:
+                raise Refused("a struct as a result")
+            self.types.layout(self.result[1])
+        if self.result[0] in ("ptr", "arr") and not (self.rec and is_ref(self.result)):
+            raise Refused("a void pointer" if self.rec and self.result[1] == VOID else "a pointer as a result")
         params, given, body, claims = [], [], None, Claims()
         at = self.at(d)
-        ints = []
+        ints, copies, mine = [], [], []
+        self.params = [c["id"] for c in d.get("inner", []) if c.get("kind") == "ParmVarDecl"]
         for i, p in enumerate(c for c in d.get("inner", []) if c.get("kind") == "ParmVarDecl"):
             ty = self.types.of(p)
             name = self.declare(p, ty, p.get("name") or f"$p{i}")
@@ -202,6 +296,14 @@ class Lowering:
                 ints.append((name, p))
             elif ty == BOOL:
                 params.append((name, "bool", "plain"))
+            elif self.rec and (is_ref(ty) or ty[0] == "struct"):
+                claims.params[name] = ref_claim(f"{name}: {p['type']['qualType']}, as declared")
+                params.append((name, "ref", "plain"))
+                if ty[0] == "struct":                    # the callee's own copy: no pointer of the caller reaches it
+                    self.parts[name] = self.types.leaves(ty[1])
+                    mine.append(name)
+                    if "by reference" not in ACTIVE:
+                        copies.append(T.Assign((T.Name(name, "local", at=at),), self.copy(T.Name(name, "local", at=at), ty[1], at), at=at))
             elif ty[0] == "ptr":
                 claims.params[name] = item_claim(self.pointee(ty), f"{name}: {p['type']['qualType']}, as declared")
                 params.append((name, "list", "plain"))
@@ -212,7 +314,7 @@ class Lowering:
                 raise Refused("a type outside the subset", str(ty))
         entry = []
         for p in (c for c in d.get("inner", []) if c.get("kind") == "ParmVarDecl"):
-            if self.kinds[p["id"]][0] == "ptr":
+            if self.kinds[p["id"]][0] == "ptr" and not is_ref(self.kinds[p["id"]]):
                 got = self.length(p, ints)
                 if got is not None:
                     given.append(got)
@@ -225,8 +327,10 @@ class Lowering:
                 body = c
             elif c.get("kind") not in ("ParmVarDecl", None) and not c["kind"].endswith("Attr") and not c["kind"].endswith("Comment"):
                 raise Refused("a function with a part that is not read", c["kind"])
-        out = (*entry, *self.block(body))
-        have = {p[0] for p in params}
+        if self.rec:
+            self.pointers(body)
+        out = (*copies, *entry, *self.block(body))
+        have = {p[0] for p in params} | {(n, q) for n in mine for q in self.parts[n]}
         end = self.flow(out, have, [])
         if end is not None and self.result != VOID:
             if d.get("name") == "main":
@@ -236,7 +340,153 @@ class Lowering:
         f = function(d.get("name", "?"), tuple(params), out, given, at)
         f.claims = claims
         f.ctype = {"result": self.result, "params": [self.kinds[p["id"]] for p in d.get("inner", []) if p.get("kind") == "ParmVarDecl"]}
+        f.mode = "records" if self.rec else "flat"       # flat: a struct parameter is one parameter per field
+        f.keeps = frozenset(self.keeps)                  # the pointer parameters (by position) that may outlive the call
         return number_sites(f)
+
+    # ---- records (the second pass): copies, and where pointers go
+    def copy(self, place, sname, at):
+        """A new Record of the fields read from the record that `place` is. A place that can fail (a dereference) is
+        evaluated once, where the first field is read."""
+        if chain(place) is not None:
+            return self.record_of(lambda: clone(place), sname, at)
+        t = self.temp()
+        first = [T.Walrus(t, place, at=at)]
+        return self.record_of(lambda: first.pop() if first else T.Name(t, "local", at=at), sname, at)
+
+    def record_of(self, base, sname, at):
+        fields, items = [], []
+        for f, fty, cls, kind in self.types.layout(sname):
+            q = f"{sname}.{f}"
+            fields.append((q, cls))
+            if kind == "record":
+                items.append(self.record_of(lambda q=q, cls=cls: T.Field(base(), q, cls, "record", at=at), fty[1], at))
+            else:
+                items.append(T.Field(base(), q, cls, kind, at=at))
+        return T.Record(sname, tuple(fields), tuple(items), at=at)
+
+    def zero(self, ty, at):
+        if ty[0] == "struct":
+            lay = self.types.layout(ty[1])
+            return T.Record(ty[1], tuple((f"{ty[1]}.{f}", cls) for f, _, cls, _ in lay), tuple(self.zero(fty, at) for _, fty, _, _ in lay), at=at)
+        return T.Const(None if ty[0] == "ptr" else False if ty == BOOL else 0, at=at)
+
+    def fieldwise(self, dst, src, sname, at):
+        """dst = src for two records that exist: a store into each field, the fields of a struct inside it too."""
+        out = []
+        for f, fty, cls, kind in self.types.layout(sname):
+            a, b = (T.Field(clone(x), f"{sname}.{f}", cls, kind, at=at) for x in (dst, src))
+            out += self.fieldwise(a, b, fty[1], at) if kind == "record" else [T.Assign((a,), b, at=at)]
+        return out
+
+    def struct_value(self, n, at):
+        """A struct expression as a value of its own: a new record."""
+        x = bare(n)
+        if x.get("kind") == "CallExpr":
+            return self.call(x, False, record=True)[0]
+        if x.get("kind") in ("InitListExpr", "CompoundLiteralExpr"):
+            raise Refused("a compound literal")
+        if x.get("kind") in ("ConditionalOperator", "BinaryConditionalOperator"):
+            raise Refused("a conditional that gives a struct")
+        place, sname = self.record_place(x)
+        return self.copy(place, sname, at)
+
+    def record_place(self, n):
+        """(tree, struct name) of the record that a struct lvalue is."""
+        n = bare(n)
+        if n.get("kind") == "ArraySubscriptExpr":
+            raise Refused("a pointer to a struct used as an array")
+        if n.get("kind") not in ("DeclRefExpr", "MemberExpr", "UnaryOperator"):
+            raise Refused("a struct as a value", n.get("kind", ""))
+        lv = self.lvalue(n)
+        if lv[0] != "rec":
+            raise Refused("a struct as a value", n.get("kind", ""))
+        return lv[1], lv[2][1]
+
+    def member(self, n):
+        """A field: `e.f`, or `p->f`, which dereferences p (NonNil)."""
+        at, x = self.at(n), n["inner"][0]
+        if n.get("isArrow"):
+            p, pty, _ = self.ex(x)
+            if not is_ref(pty):
+                raise Refused("a field of something that is no struct variable")
+            base, sname = p if "no nil" in ACTIVE else T.NonNil(p, at=at), pty[1][1]
+        else:
+            base, sname = self.record_place(x)
+        f, fty, cls, kind = self.types.field(sname, n.get("name"))
+        node = T.Field(base, f"{sname}.{f}", cls, kind, at=at)
+        return ("rec" if kind == "record" else "field"), node, fty
+
+    def address(self, x, at):
+        """&x: only of a struct variable that lives for the whole call."""
+        x = bare(x)
+        if x.get("kind") == "MemberExpr":
+            raise Refused("the address of a field")
+        if x.get("kind") != "DeclRefExpr" or x["referencedDecl"]["id"] not in self.names or self.kinds[x["referencedDecl"]["id"]][0] != "struct":
+            raise Refused("the address of a variable")
+        if x["referencedDecl"]["id"] not in self.whole:
+            raise Refused("the address of a variable that does not live for the whole call")
+        ty = self.kinds[x["referencedDecl"]["id"]]
+        return T.Ref(T.Name(self.names[x["referencedDecl"]["id"]], "local", at=at), at=at), ("ptr", ty), (0, 0)
+
+    def pointers(self, body):
+        """Before the body is lowered: which variables live for the whole call, and for every variable what flows
+        into it, in any order: other variables, and "local" for the address of a variable."""
+        self.whole = set(self.params) | {v["id"] for c in body.get("inner", []) if c.get("kind") == "DeclStmt"
+                                         for v in c.get("inner", []) if v.get("kind") == "VarDecl"}
+        stack = [body]
+        while stack:
+            x = stack.pop()
+            k = x.get("kind")
+            kids = [c for c in x.get("inner", []) if isinstance(c, dict)]
+            if k == "VarDecl":
+                for c in kids:
+                    if not c.get("kind", "").endswith("Attr"):
+                        self.flows.setdefault(x["id"], set()).update(self.origins(c))
+            elif k == "BinaryOperator" and x.get("opcode") == "=" and bare(kids[0]).get("kind") == "DeclRefExpr":
+                self.flows.setdefault(bare(kids[0])["referencedDecl"]["id"], set()).update(self.origins(kids[1]))
+            stack += kids
+
+    def origins(self, x):
+        k = x.get("kind")
+        kids = [c for c in x.get("inner", []) if isinstance(c, dict)]
+        if k in ("ParenExpr", "ImplicitCastExpr", "CStyleCastExpr", "ConstantExpr") and kids:
+            return self.origins(kids[0])
+        if k == "DeclRefExpr" and x["referencedDecl"].get("kind") in ("VarDecl", "ParmVarDecl"):
+            return {x["referencedDecl"]["id"]}
+        if k == "UnaryOperator" and x.get("opcode") == "&":
+            return {"local"}
+        if k in ("ConditionalOperator", "BinaryConditionalOperator") or k == "BinaryOperator" and x.get("opcode") == ",":
+            return set().union(*(self.origins(c) for c in kids[1:]))
+        return set()                               # a field, a call's result, NULL: never the address of a local
+
+    def held(self, x):
+        """What the pointer expression x may hold: parameters (by position) and "local"."""
+        seen, todo = set(), list(self.origins(x))
+        while todo:
+            v = todo.pop()
+            if v not in seen:
+                seen.add(v)
+                todo += self.flows.get(v, ())
+        return {"local"} & seen | {i for i, p in enumerate(self.params) if p in seen}
+
+    def outlives(self, x, how):
+        """The pointer x is returned or stored in a field: it must not be the address of a local."""
+        got = self.held(x)
+        if "local" in got:
+            raise Refused("the address of a local as a result" if how == "result" else "the address of a local stored in a field")
+        self.keeps |= got
+
+    def passed(self, x, name, position):
+        """The pointer x is an argument of a call: the address of a local only if the callee keeps it nowhere."""
+        got = self.held(x)
+        decl = self.unit.decls.get(name)
+        low = lowered(self.unit, decl) if decl is not None and any(c.get("kind") == "CompoundStmt" for c in decl.get("inner", [])) else None
+        kept = low is None or low[0] is None or position in low[0].keeps
+        if kept and "local" in got:
+            raise Refused("the address of a local passed to a call that may keep it", name)
+        if kept:
+            self.keeps |= got
 
     def pointee(self, ty):
         item = ty[1]
@@ -292,10 +542,39 @@ class Lowering:
 
     # ---- definite assignment, and whether the end can be reached
     def reads(self, x, have):
+        if self.rec:
+            return self.reads_records(x, have)
         for n in T.walk(x):
             if isinstance(n, T.Name) and n.where == "local" and n.id not in have and not n.id.startswith("$") \
                     and "uninitialised read" not in ACTIVE:
                 raise Refused("a local that may be read before it is assigned", n.id)
+
+    def reads_records(self, x, have):
+        """The same with records: a struct variable is assigned field by field. A read of a field needs that field
+        (every field under it, if it is a struct); a read of the variable itself needs them all."""
+        def need(name, prefix):
+            if name.startswith("$") or "uninitialised read" in ACTIVE:
+                return
+            if name not in have:
+                raise Refused("a local that may be read before it is assigned", name)
+            for q in self.parts.get(name, ()):
+                if q[:len(prefix)] == prefix and (name, q) not in have:
+                    raise Refused("a local that may be read before it is assigned", f"{name}: {q[-1]}")
+
+        def go(y):
+            if isinstance(y, T.Field) and chain(y) is not None:
+                need(*chain(y))
+            elif isinstance(y, T.Name):
+                if y.where == "local":
+                    need(y.id, ())
+            elif isinstance(y, T.Loose):
+                for f in dataclasses.fields(y):
+                    if f.name != "at":
+                        go(getattr(y, f.name))
+            elif isinstance(y, (tuple, list)):
+                for z in y:
+                    go(z)
+        go(x)
 
     def flow(self, body, have, loops):
         for s in body:
@@ -311,6 +590,13 @@ class Lowering:
             for t in s.targets:
                 if isinstance(t, T.Name):
                     new.add(t.id)
+                    if t.id in self.parts and id(s) not in self.blank:      # a whole struct; blank: `struct S s;`
+                        new |= {(t.id, q) for q in self.parts[t.id]}
+                elif self.rec and isinstance(t, T.Field) and chain(t) is not None and chain(t)[0] in self.parts:
+                    name, prefix = chain(t)
+                    if name not in have:
+                        raise Refused("a local that may be read before it is assigned", name)
+                    new |= {(name, q) for q in self.parts[name] if q[:len(prefix)] == prefix}
                 else:
                     self.reads(t, have)
             return have | new
@@ -380,6 +666,10 @@ class Lowering:
             if self.result == VOID:
                 raise Refused("a value returned from a void function")
             self.order(n["inner"][0])
+            if self.rec and self.result[0] == "struct":
+                return [T.Return(self.struct_value(n["inner"][0], at), at=at)]
+            if self.rec and self.result[0] == "ptr":
+                self.outlives(n["inner"][0], "result")
             return [T.Return(self.ex(n["inner"][0])[0], at=at)]
         if k == "IfStmt":
             c = n["inner"]
@@ -636,6 +926,31 @@ class Lowering:
             items += [T.Const(0 if ty[1] != BOOL else False, at=at) for _ in range(ty[2] - len(items))]
             made = T.Typed(T.Make("list", tuple(items), at=at), item_claim(ty[1], f"{d.get('name')}: {d['type']['qualType']}, as declared"), at=at)
             return [T.Assign((T.Name(self.declare(d, ty), "local", at=at),), made, at=at)]
+        if ty[0] == "struct" and self.rec:
+            lay = self.types.layout(ty[1])
+            if init is None:                     # a record whose fields count as unassigned (flow1): none is read
+                made = T.Assign((T.Name(self.declare(d, ty), "local", at=at),), self.zero(ty, at), at=at)
+                self.blank.add(id(made))
+            else:
+                self.order(init)
+                if init.get("kind") == "InitListExpr":
+                    v = self.init_record(init, ty[1], at)
+                elif "shared copy" in ACTIVE and bare(init).get("kind") != "CallExpr":
+                    v = self.record_place(init)[0]
+                else:
+                    v = self.struct_value(init, at)
+                made = T.Assign((T.Name(self.declare(d, ty), "local", at=at),), v, at=at)
+            self.parts[made.targets[0].id] = self.types.leaves(ty[1])
+            return [made]
+        if is_ref(ty) and self.rec:
+            if init is None:
+                self.declare(d, ty)
+                return []
+            self.order(init)
+            v, vty, _ = self.ex(init)
+            if not is_ref(vty):
+                raise Refused("a pointer set from something that is no pointer to a struct")
+            return [T.Assign((T.Name(self.declare(d, ty), "local", at=at),), v, at=at)]
         if ty[0] == "struct":
             fields = self.types.fields(ty[1])
             if init is None:
@@ -659,6 +974,26 @@ class Lowering:
         if ty[0] == "ptr":
             raise Refused("a local pointer")
         raise Refused("a type outside the subset", str(ty))
+
+    def init_record(self, init, sname, at):
+        """struct S s = {a, b, ..}: a new record. clang lists every field, the ones left out as zero."""
+        lay, given = self.types.layout(sname), init.get("inner", [])
+        if len(given) != len(lay) or "array_filler" in init:
+            raise Refused("a struct initialiser that does not list its fields")
+        items = []
+        for (f, fty, cls, kind), x in zip(lay, given):
+            if x.get("kind") == "ImplicitValueInitExpr":
+                items.append(self.zero(fty, at))
+            elif kind == "record":
+                items.append(self.init_record(x, fty[1], at) if x.get("kind") == "InitListExpr" else self.struct_value(x, at))
+            else:
+                v, vty, _ = self.ex(x)
+                if (vty[0] == "ptr") != (kind == "ref") or kind == "ref" and not is_ref(vty):
+                    raise Refused("a struct initialiser of another type than its field")
+                if kind == "ref":
+                    self.outlives(x, "field")
+                items.append(v)
+        return T.Record(sname, tuple((f"{sname}.{f}", cls) for f, _, cls, _ in lay), tuple(items), at=at)
 
     def struct_ref(self, n):
         """The name of the struct variable that n reads whole."""
@@ -692,7 +1027,11 @@ class Lowering:
         at = self.at(n)
         l, r = n["inner"]
         self.order(n, top=True)
+        if self.rec and self.types.of(l)[0] == "struct":
+            return self.assign_record(l, r, at)
         lv = self.lvalue(l)
+        if lv[0] == "field" and lv[2][0] == "ptr":
+            self.outlives(r, "field")
         if lv[0] == "struct":
             src = self.struct_ref(r)
             return [T.Assign((T.Name(f"{lv[1]}.{f}", "local", at=at),), T.Name(f"{src}.{f}", "local", at=at), at=at)
@@ -700,9 +1039,34 @@ class Lowering:
         v = self.ex(r)[0]
         return [T.Assign((self.target(lv, at),), v, at=at)]
 
+    def assign_record(self, l, r, at):
+        """s = t for structs: a store into every field of the record that s is, which exists already. The target is
+        found first, as clang does for a struct: in `*p = f()` p is checked before f is called."""
+        dst, sname = self.record_place(l)
+        out, r = [], bare(r)
+        if chain(dst) is None:
+            t = self.temp()
+            out.append(T.Assign((T.Name(t, "local", at=at),), dst, at=at))
+            dst = T.Name(t, "local", at=at)
+        if r.get("kind") == "CallExpr":
+            src = self.call(r, False, record=True)[0]
+        elif r.get("kind") in ("InitListExpr", "CompoundLiteralExpr"):
+            raise Refused("a compound literal")
+        elif r.get("kind") in ("ConditionalOperator", "BinaryConditionalOperator"):
+            raise Refused("a conditional that gives a struct")
+        else:
+            src = self.record_place(r)[0]
+        if chain(src) is None:
+            t = self.temp()
+            out.append(T.Assign((T.Name(t, "local", at=at),), src, at=at))
+            src = T.Name(t, "local", at=at)
+        return out + self.fieldwise(dst, src, sname, at)
+
     def target(self, lv, at):
         if lv[0] == "name":
             return T.Name(lv[1], "local", at=at)
+        if lv[0] == "field":
+            return lv[1]
         return T.Item(T.Name(lv[1], "local", at=at), lv[3], at=at)
 
     def compound(self, n, opc, rhs, cl, cr):
@@ -711,9 +1075,11 @@ class Lowering:
         at = self.at(n)
         self.order(n, top=True, reads_target=True)
         lv = self.lvalue(n["inner"][0])
-        if lv[0] == "struct":
+        if lv[0] in ("struct", "rec"):
             raise Refused("a struct as a value")
         ty = lv[2]
+        if ty[0] == "ptr":
+            raise Refused("pointer arithmetic")
         if ty == BOOL:
             raise Refused("++, -- or op= on a _Bool")
         out = []
@@ -722,7 +1088,7 @@ class Lowering:
             r, rty, rr = T.Const(1, at=at), cl, (1, 1)
         else:
             r, rty, rr = self.ex(rhs)
-            if lv[0] == "item" and not simple(r):
+            if lv[0] in ("item", "field") and not simple(r):
                 t = self.temp()
                 out.append(T.Assign((T.Name(t, "local", at=at),), r, at=at))
                 r = T.Name(t, "local", at=at)
@@ -730,7 +1096,11 @@ class Lowering:
             t = self.temp()
             out.append(T.Assign((T.Name(t, "local", at=at),), lv[3], at=at))
             lv = (*lv[:3], T.Name(t, "local", at=at))
-        cur = T.Name(lv[1], "local", at=at) if lv[0] == "name" else self.item(lv[1], again(lv[3]), ty, at)
+        if lv[0] == "field" and chain(lv[1]) is None:       # p->f op= e: p is dereferenced once, after e
+            t = self.temp()
+            out.append(T.Assign((T.Name(t, "local", at=at),), lv[1].e, at=at))
+            lv = ("field", dataclasses.replace(lv[1], e=T.Name(t, "local", at=at)), ty)
+        cur = T.Name(lv[1], "local", at=at) if lv[0] == "name" else clone(lv[1]) if lv[0] == "field" else self.item(lv[1], again(lv[3]), ty, at)
         l, lr = self.conv(cur, limits(ty), ty, cl, at)
         if rhs is not None and "no narrowing" in ACTIVE and ty[1] < self.int[1]:
             lr = limits(cl)
@@ -774,6 +1144,9 @@ class Lowering:
                 calls += 1
             if k == "ArraySubscriptExpr" or k == "UnaryOperator" and x.get("opcode") == "*":
                 mem += 1
+            elif self.rec and (k == "MemberExpr" or k == "ImplicitCastExpr" and x.get("castKind") == "LValueToRValue"
+                               and re.fullmatch(r"(const )?struct \w+", (x["type"].get("desugaredQualType") or x["type"]["qualType"]).strip())):
+                mem += 1                                           # a field, or a whole struct, is read from memory
             return calls, mem
         scan(n, top)
 
@@ -795,6 +1168,8 @@ class Lowering:
                 return self.ex(n["inner"][0])[0]
             return self.cond(n["inner"][0])
         t, ty, _ = self.ex(n)
+        if ty[0] == "ptr":
+            return T.Cmp(t, ("notsame",), (T.Const(None, at=at),), at=at)
         return t if ty == BOOL else self.nonzero(t, at)
 
     def nonzero(self, t, at):
@@ -810,6 +1185,10 @@ class Lowering:
         if "unsigned compare" in ACTIVE:
             l, r = (self.undo_unsigned(x) for x in (l, r))
         (a, aty, _), (b, bty, _) = self.ex(l), self.ex(r)
+        if is_ref(aty) and is_ref(bty):
+            if n["opcode"] not in ("==", "!="):
+                raise Refused("an ordered comparison of pointers")
+            return T.Cmp(a, ("same" if n["opcode"] == "==" else "notsame",), (b,), at=at)
         if aty[0] not in ("int", "bool") or bty[0] not in ("int", "bool"):
             raise Refused("a comparison of pointers")
         return T.Cmp(a, (COMPARE[n["opcode"]],), (b,), at=at)
@@ -858,8 +1237,8 @@ class Lowering:
         if k in ("ConditionalOperator",):
             c, a, b = n["inner"]
             ty = self.types.of(n)
-            if ty[0] not in ("int", "bool"):
-                raise Refused("a conditional that gives no integer")
+            if ty[0] not in ("int", "bool") and not (self.rec and is_ref(ty)):
+                raise Refused("a conditional that gives a struct" if self.rec and ty[0] == "struct" else "a conditional that gives no integer")
             (x, _, xr), (y, _, yr) = self.ex(a), self.ex(b)
             return T.Choose(self.cond(c), x, y, at=at), ty, (min(xr[0], yr[0]), max(xr[1], yr[1]))
         if k == "CallExpr":
@@ -893,9 +1272,13 @@ class Lowering:
             if got is not None:
                 return got
             lv = self.lvalue(x)
-            if lv[0] == "struct":
+            if lv[0] in ("struct", "rec"):
                 raise Refused("a struct as a value")
             ty = lv[2]
+            if ty[0] == "ptr":
+                return (T.Name(lv[1], "local", at=at) if lv[0] == "name" else lv[1]), ty, (0, 0)
+            if lv[0] == "field":
+                return lv[1], ty, limits(ty)
             return (T.Name(lv[1], "local", at=at) if lv[0] == "name" else self.item(lv[1], lv[3], ty, at)), ty, limits(ty)
         if ck == "NoOp":
             return self.ex(x)
@@ -908,8 +1291,18 @@ class Lowering:
             return t, to, rng
         if ck == "IntegralToBoolean":
             return self.cond(n), BOOL, (0, 1)
+        if ck == "BitCast" and self.rec and bare(x).get("castKind") == "NullToPointer" and is_ref(self.types.of(n)):
+            return T.Const(None, at=at), self.types.of(n), (0, 0)          # NULL, spelled ((void *) 0)
+        if ck == "BitCast" and self.rec and self.void_pointer(n, x):
+            raise Refused("a void pointer")
         if ck in ("BitCast", "LValueBitCast", "AddressSpaceConversion"):
             raise Refused("a cast between pointer types")
+        if ck == "NullToPointer" and self.rec and is_ref(self.types.of(n)):
+            return T.Const(None, at=at), self.types.of(n), (0, 0)
+        if ck == "PointerToBoolean" and self.rec:
+            t, ty, _ = self.ex(x)
+            if is_ref(ty):
+                return T.Cmp(t, ("notsame",), (T.Const(None, at=at),), at=at), BOOL, (0, 1)
         if ck in ("NullToPointer",):
             raise Refused("a null pointer constant")
         if ck in ("PointerToIntegral", "IntegralToPointer", "PointerToBoolean"):
@@ -921,6 +1314,10 @@ class Lowering:
         if ck == "ToVoid":
             raise Refused("a value cast to void inside an expression")
         raise Refused("a cast outside the subset", ck or "")
+
+    def void_pointer(self, n, x):
+        """Is this cast between pointer types one to or from `void *`?"""
+        return any(re.fullmatch(r"(const\s+)?void\s*\*.*", (y["type"].get("desugaredQualType") or y["type"]["qualType"]).strip()) for y in (n, x))
 
     def item(self, name, index, ty, at):
         """A read of an array item. Its type is the array's declared item type (Function.claims for a parameter,
@@ -971,11 +1368,18 @@ class Lowering:
                     raise Refused("a global variable")
                 raise Refused("a name used as no value", d.get("kind", ""))
             ty = self.kinds[d["id"]]
-            if ty[0] in ("int", "bool"):
+            if ty[0] in ("int", "bool") or self.rec and is_ref(ty):
                 return "name", self.names[d["id"]], ty
+            if ty[0] == "struct" and self.rec:
+                return "rec", T.Name(self.names[d["id"]], "local", at=self.at(n)), ty
             if ty[0] == "struct":
                 return "struct", self.names[d["id"]], ty
             raise Refused("a pointer or array as a value")
+        if k == "MemberExpr" and self.rec:
+            return self.member(n)
+        if k == "UnaryOperator" and n.get("opcode") == "*" and self.rec and self.types.of(n)[0] == "struct":
+            p, pty, _ = self.ex(n["inner"][0])
+            return "rec", (p if "no nil" in ACTIVE else T.NonNil(p, at=self.at(n))), pty[1]
         if k == "MemberExpr":
             if n.get("isArrow"):
                 raise Refused("a pointer to a struct")
@@ -1019,13 +1423,15 @@ class Lowering:
             if d["id"] not in self.names:
                 raise Refused("a global variable" if d.get("kind") == "VarDecl" else "a function used as a value")
             ty = self.kinds[d["id"]]
+            if self.rec and is_ref(ty):
+                raise Refused("a pointer to a struct used as an array")
             if ty[0] in ("ptr", "arr"):
                 return self.names[d["id"]], self.pointee(ty)
             raise Refused("pointer arithmetic")
         if k in ("ImplicitCastExpr", "CStyleCastExpr"):
             ck = n.get("castKind")
             if ck == "BitCast":
-                raise Refused("a cast between pointer types")
+                raise Refused("a void pointer" if self.rec and self.void_pointer(n, n["inner"][0]) else "a cast between pointer types")
             if ck == "NullToPointer":
                 raise Refused("a null pointer constant")
             if ck == "IntegralToPointer":
@@ -1034,16 +1440,18 @@ class Lowering:
         if k == "StringLiteral":
             raise Refused("a string literal")
         if k == "UnaryOperator" and n.get("opcode") == "&":
-            raise Refused("the address of a variable")
+            raise Refused("the address of a field" if self.rec and bare(n["inner"][0]).get("kind") == "MemberExpr" else "the address of a variable")
         if k == "MemberExpr":
-            raise Refused("a pointer to a struct" if n.get("isArrow") else "an array or pointer inside a struct")
+            raise Refused("a pointer to a struct" if n.get("isArrow") and not self.rec else "an array or pointer inside a struct")
         if k == "ArraySubscriptExpr":
             raise Refused("an array of arrays")
         if k == "CallExpr":
             raise Refused("a pointer as a result")
         raise Refused("pointer arithmetic", k or "")
 
-    def call(self, n, statement):
+    def call(self, n, statement, record=False):
+        """record: the call stands where a struct value is taken whole (an initialiser, an assignment, a result, an
+        argument)."""
         at = self.at(n)
         f = n["inner"][0]
         while f.get("kind") in ("ParenExpr", "ImplicitCastExpr"):
@@ -1063,26 +1471,46 @@ class Lowering:
         if decl is not None and decl.get("variadic") or "..." in f["type"]["qualType"]:
             raise Refused("a call of a variadic function")
         ty = self.types.of(n)
-        if ty[0] not in ("int", "bool", "void"):
-            raise Refused("a call that gives a struct or a pointer")
+        if ty[0] not in ("int", "bool", "void") and not (self.rec and (is_ref(ty) or ty[0] == "struct")):
+            raise Refused("a void pointer" if self.rec and ty == ("ptr", VOID) else "a call that gives a struct or a pointer")
+        if ty[0] == "struct" and not record and not statement:
+            raise Refused("a struct as a value", "CallExpr")
         if ty == VOID and not statement:
             raise Refused("a void call used as a value")
-        args = []
-        for a in n["inner"][1:]:
+        args, late = [], None
+        for i, a in enumerate(n["inner"][1:]):
             aty = self.types.of(a)
             if aty[0] in ("int", "bool"):
                 args.append(self.ex(a)[0])
+            elif self.rec and is_ref(aty):
+                args.append(self.ex(a)[0])
+                self.passed(a, name, i)
             elif aty[0] in ("ptr", "arr"):
                 args.append(T.Name(self.array(a)[0], "local", at=at))
+            elif self.rec and aty[0] == "struct":
+                if "by reference" in ACTIVE and bare(a).get("kind") != "CallExpr":
+                    args.append(self.record_place(a)[0])
+                else:
+                    args.append(self.struct_value(a, at))
+                if any(isinstance(x, T.NonNil) for x in T.walk(args[-1])) and late is None:
+                    late = i                     # clang loads `*p` when the call is made, after the arguments that follow
+                    continue
             else:
                 raise Refused("a struct passed to a call")
-        claim = None if ty == VOID else (Y.Ty("bool" if ty == BOOL else "int"), (("declared", f"{name}() gives {n['type']['qualType']}, as declared"),))
-        return T.Call(name, tuple(args), f"a call of {name}", f"{name}()", claim=claim, at=at), ty, limits(ty) if ty != VOID else (0, 0)
+            if late is not None and not safe(args[-1]):
+                raise Refused("a struct argument read through a pointer before an argument that can fail")
+        if ty[0] in ("ptr", "struct"):
+            claim = ref_claim(f"{name}() gives {n['type']['qualType']}, as declared")
+        else:
+            claim = None if ty == VOID else (Y.Ty("bool" if ty == BOOL else "int"), (("declared", f"{name}() gives {n['type']['qualType']}, as declared"),))
+        return T.Call(name, tuple(args), f"a call of {name}", f"{name}()", claim=claim, at=at), ty, limits(ty) if ty[0] in ("int", "bool") else (0, 0)
 
     def unary(self, n):
         op, at, x = n["opcode"], self.at(n), n["inner"][0]
         if op in ("++", "--"):
             raise Refused("a side effect inside an expression", op)
+        if op == "&" and self.rec:
+            return self.address(x, at)
         if op == "&":
             raise Refused("the address of a variable")
         if op == "*":
@@ -1265,11 +1693,22 @@ def fold(t):
 
 def functions(unit):
     """[(name, clang's FunctionDecl, tree or None, (reason, detail) or None)] of every function that the file defines."""
-    out = []
-    for d in unit.functions:
-        low = Lowering(unit)
+    return [(d.get("name"), d, *lowered(unit, d)) for d in unit.functions]
+
+
+def lowered(unit, d):
+    """(tree, None) or (None, (reason, detail)) for one function; None while it is being lowered (a call of itself, or
+    of a function that calls it). First as it always was; what that refuses, with structs as records. The reason
+    given for a function that both passes refuse is the second's: what the subset still lacks."""
+    done = unit.__dict__.setdefault("lowered", {})
+    if d["id"] not in done:
+        done[d["id"]] = None
         try:
-            out.append((d.get("name"), d, low.function(d), None))
-        except Refused as r:
-            out.append((d.get("name"), d, None, (r.reason, r.detail)))
-    return out
+            got = (Lowering(unit).function(d), None)
+        except Refused:
+            try:
+                got = (Lowering(unit, records=True).function(d), None)
+            except Refused as r:
+                got = (None, (r.reason, r.detail))
+        done[d["id"]] = got
+    return done[d["id"]]
