@@ -138,12 +138,42 @@ class State:
             return V("int", tags, self.fresh("z", tags, name), name=name)
         if kind in ("none", "float", "bool", "other"):
             return V(kind, tags, name=name)
+        if kind == "ref":
+            return self.ref(name, tags)
         self.run.count += 1
         v = V(kind, tags, obj=self.run.count, items=items, const=const, name=name)
         self.kind[v.obj] = kind
         if items is None and const is None:
             self.lens[v.obj] = self.fresh("n", tags, f"the length of {name}") if length is None else length
         return v
+
+    def ref(self, name="a reference", tags=(), fresh=False):
+        """A reference (kind ref): obj is the record that it points to, num its address, which is 0 for nil and for
+        nothing else. fresh: to a record made here, which is not nil and which nothing else refers to. Otherwise nothing
+        is known of it: it may be nil, and it may be any record that others hold."""
+        self.run.count += 1
+        obj = self.run.count
+        self.kind[obj] = "record"
+        t = self.fresh("n", tags, f"the address of {name}")
+        if fresh:
+            self.add("le", -t + 1, tags)
+        else:
+            self.escaped |= {obj}
+        return V("ref", tags, t, obj, name=name)
+
+    def written(self, cls=None, obj=None):
+        """A place of alias class cls was written through the record obj: what is known of any other place that it
+        may be is lost. cls None: an item of a list was written, which may be a place of any class in a record that
+        others hold. Kept: places of another class; other fields of the same record; and, since a record that was
+        made here and never given away is no other record, every field of such a record, and every field of others
+        when the store went into one."""
+        for key in [k for k in self.attrs if isinstance(k[1], tuple) and k[1][0] == "field"]:
+            other, (_, _, c) = key
+            if other == obj or cls is not None and c != cls and "?" not in (cls, c):
+                continue
+            if other not in self.escaped or obj is not None and obj not in self.escaped:
+                continue
+            del self.attrs[key]
 
     def escape(self, v):
         """Code that is not seen here may hold v from now on."""
@@ -195,6 +225,8 @@ class State:
                     self.keys.setdefault((obj, k), tags)
         for k, v in list(self.attrs.items()):
             if under is None:
+                if not everything and isinstance(k[1], tuple) and k[1][0] == "field" and k[0] not in self.escaped:
+                    continue                       # a field of a record that was made here and never given away
                 del self.attrs[k]
             else:
                 self.attrs[k] = self.under(v, under)
@@ -247,8 +279,12 @@ def show(e):
     match e:
         case T.Name(id=n):
             return n
-        case T.Attr(e=x, name=n):
+        case T.Attr(e=x, name=n) | T.Field(e=x, name=n):
             return f"{show(x)}.{n}"
+        case T.Ref(e=x) | T.NonNil(e=x):
+            return show(x)
+        case T.Record(type=n):
+            return f"a new {n}"
         case T.Item(seq=x):
             return f"an item of {show(x)}"
         case T.Cut(seq=x):
@@ -478,6 +514,11 @@ class Run:
     def join(self, s, name, vs, why="which differs between paths"):
         kinds, tags = {v.kind for v in vs}, frozenset().union(*(v.tags for v in vs))
         src = f"{name}, {why}"
+        if "ref" in kinds:                         # one name for what were several records: from here on none of them is
+            for v in vs:                           # known to be another record than the rest
+                s.escape(v)
+            if kinds <= {"ref", "none"}:
+                return s.ref(name, tags)
         if kinds <= {"int", "bool"}:
             return V("int", tags, s.fresh("z", tags.union(*(self.tags(v.num) for v in vs if v.num is not None)), src), name=name)
         ty = vs[0].ty if all(x.ty == vs[0].ty for x in vs) else None
@@ -661,6 +702,7 @@ class Run:
         if plan.get("all"):
             h.forget(everything=True)
             h.keys, h.attrs = {}, {}
+            h.escaped |= {obj for obj, kind in h.kind.items() if kind == "record"}
         h.escaped |= plan["escaped"]
         for n, how in plan["names"].items():
             old = s.env.get(n)
@@ -701,6 +743,9 @@ class Run:
                 v, top = b.env.get(n), h.env.get(n)
                 if n.startswith("#") or v is None or v is top:
                     continue
+                if v.kind == "ref" and v.obj in h.kind and v.obj not in h.escaped:
+                    plan["escaped"] |= {v.obj}         # at the top of a later turn the name may hold this record, under
+                    new = True                         # the head's own value: so it is not apart from the others there
                 guessed = top.num is not None and any(t.of == top.obj for t in self.tags(top.num))      # it claims nothing else
                 fits = top.kind == "any" and (top.num is None or guessed or v.num is not None and self.tags(v.num) <= self.tags(top.num)) or \
                     top.kind == v.kind and v.tags <= top.tags and (v.num is None or self.tags(v.num) <= self.tags(top.num)) or \
@@ -925,6 +970,15 @@ class Run:
                         a.attrs[o.obj, n] = v
                     out.append(a)
                 return out
+            case T.Field(e=e, name=n, cls=c):
+                out = []
+                for a, o in self.ev(s, e):
+                    a.escape(v)                    # whoever holds the record holds the value
+                    a.written(c, o.obj if o.kind == "ref" else None)
+                    if o.kind == "ref":
+                        a.attrs[o.obj, ("field", n, c)] = v
+                    out.append(a)
+                return out
             case T.Item(seq=e, i=i):
                 return [b for a, (o, j) in self.many(s, (e, i)) for b in self.put(a, t, o, j, v)]
             case T.Cut(seq=e, parts=ps):
@@ -973,6 +1027,7 @@ class Run:
             self.site("index", node).void.append(o.tags | {guess})
         else:
             self.index(s, node, o, j)
+        s.written()
         for obj in [obj for obj in s.lens if s.kind[obj] in ("map", "set") and obj in s.escaped]:
             s.lens[obj] = s.fresh("n", (), "the length of a map")      # o may be another name of it
         if o.kind == "any" and o.obj and j.key() and j.kind not in ("int", "bool", "any"):
@@ -1014,6 +1069,8 @@ class Run:
     def aug(self, s, x, t, op, e):
         """t op= e: t is read once, then e, then t is stored. A list that is added to changes in place."""
         out = []
+        if isinstance(t, T.Field):
+            raise T.Unsupported("an Aug on a Field: the adapter writes the read and the store")
         reads = (t.seq, t.i) if isinstance(t, T.Item) else (t.e,) if isinstance(t, T.Attr) else ()
         for a, vs in self.many(s, reads):
             if isinstance(t, T.Item):
@@ -1049,7 +1106,7 @@ class Run:
     # ---- unknown code that only an operand of unknown type can bring in
     def operator(self, s, *vs):
         """An operator, test, attribute or iteration meets these values. One of unknown type may run any code."""
-        if any(v.kind not in SCALAR and v.kind != "range" for v in vs):
+        if any(v.kind not in SCALAR and v.kind not in ("range", "ref") for v in vs):
             s.forget(under=frozenset({OPERATORS}))
 
     # ---- expressions: every way to evaluate, with the state after it
@@ -1129,6 +1186,14 @@ class Run:
                 return self.ev(s, x)
             case T.Attr(e=x):
                 return [(a, self.attr(a, v, e)) for a, v in self.ev(s, x)]
+            case T.Record(items=items):
+                return [(a, self.record(a, e, vs)) for a, vs in self.many(s, items)]
+            case T.Field(e=x):
+                return [(a, self.field(a, o, e)) for a, o in self.ev(s, x)]
+            case T.Ref(e=x):
+                return self.ev(s, x)
+            case T.NonNil(e=x):
+                return [(a, self.nonnil(a, e, v)) for a, v in self.ev(s, x)]
             case T.Prim():
                 return self.prim(s, e)
             case T.Apply(sig=sig, args=xs, shown=shown):
@@ -1303,6 +1368,47 @@ class Run:
         if o.obj and key not in s.attrs:
             s.attrs[key] = s.any(f"{o.name}.{e.name}")
         return s.attrs[key] if o.obj else s.any(show(e))
+
+    def record(self, s, e, vs):
+        """A new record. What its fields hold may be reached by whoever gets the record later: it escapes now."""
+        v = s.ref(show(e), fresh=True)
+        for (name, cls), x in zip(e.fields, vs, strict=True):
+            s.escape(x)
+            s.attrs[v.obj, ("field", name, cls)] = x
+        return v
+
+    def field(self, s, o, e):
+        """A read of a field. What it holds is known from the last store, or new: then nothing is known of it but its
+        kind, and the same again at the next read, until a store or unseen code may have changed it."""
+        if o.kind != "ref":
+            return self.content(s, o, e)
+        key = (o.obj, ("field", e.name, e.cls))
+        if key not in s.attrs:
+            s.attrs[key] = self.content(s, o, e)
+        return s.attrs[key]
+
+    def content(self, s, o, e):
+        name = show(e)
+        if e.kind == "record":                     # a record held by value inside another: never nil
+            v = s.ref(name, o.tags)
+            s.add("le", -v.num + 1, o.tags)
+            return v
+        v = s.new(e.kind, tags=o.tags, name=name)
+        s.escape(v)
+        return v
+
+    def nonnil(self, s, e, v):
+        """Obligation of kind nil: the reference v points to a record. The value is v; past this point it is not nil."""
+        if self.lang.errors.get("nil") is None:
+            raise T.Unsupported(f"a NonNil node in {self.lang.name}, where that never fails")
+        if v.kind == "ref":
+            self.goal(s, "nil", e, [("ne", v.num)], v.tags)
+            return v
+        if v.kind == "none":
+            self.goal(s, "nil", e, [("ne", Lin(0))], v.tags)
+            return s.ref(v.name, v.tags)
+        self.site("nil", e).stuck.append("the value is no reference")
+        return v
 
     def held(self, s, fact, name, tags):
         """A value of an attribute as the class's facts say; others may hold it too."""
@@ -1481,6 +1587,7 @@ class Run:
                 out.append((a, self.capacity(a, v)))
             elif op == "append":                             # a new list; what it shares with v is items, which are not followed
                 n, tags = a.length(v) if v.kind == "list" else None, v.tags
+                a.written()                                  # it may write into the room behind v, which others may hold
                 for x, w in zip(e.args[1:], vs[1:]):
                     a.escape(w)
                     more = Lin(1) if not isinstance(x, T.Star) else a.length(w) if w.kind in SIZED else None
@@ -1880,6 +1987,15 @@ class Run:
         if op in ("in", "notin"):
             out = self.member(s, a, b)
             return out if op == "in" else [(q, not ok) for q, ok in out]
+        if op in ("same", "notsame") and "ref" in (a.kind, b.kind) and {a.kind, b.kind} <= {"ref", "none"}:
+            p, q = (v.num if v.kind == "ref" else Lin(0) for v in (a, b))      # one record: one address; nil: 0
+            d, tags = p - q, a.tags | b.tags
+            if not d.parts:
+                return [(s, (d.const == 0) == (op == "same"))]
+            t, f = s, s.copy()
+            t.add("eq", d, tags)
+            f.add("ne", d, tags)
+            return [(t, op == "same"), (f, op != "same")]
         if op in ("same", "notsame"):
             if "none" in (a.kind, b.kind):
                 if a.kind == b.kind:
