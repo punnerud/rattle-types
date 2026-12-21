@@ -36,12 +36,15 @@ class Language:
                                  ("division", self.division, {"floor", "trunc"})):
             if got not in known:
                 raise Unsupported(f"{self.name}: {what} = {got!r} is not implemented, only {', '.join(map(str, sorted(known)))}")
-        if set(self.errors) != set(OBLIGATIONS):
-            raise Unsupported(f"{self.name}: an error for each of {', '.join(OBLIGATIONS)} is needed")
+        if not set(OBLIGATIONS) - set(LATER) <= set(self.errors) <= set(OBLIGATIONS):
+            raise Unsupported(f"{self.name}: an error for each of {', '.join(k for k in OBLIGATIONS if k not in LATER)} is needed")
 
 
-OBLIGATIONS = ("divisor", "shift", "index", "overflow")   # divisor != 0, shift >= 0, index in range; overflow: a Fits node,
-                                                # a value that must lie in its width (a language where leaving it is an error)
+OBLIGATIONS = ("divisor", "shift", "index", "overflow", "nil")   # divisor != 0, shift >= 0, index in range; overflow: a Fits
+                                                # node, a value that must lie in its width (a language where leaving it is an
+                                                # error); nil: a NonNil node, a reference that must point to a record
+LATER = ("nil",)                                # kinds that a language need not name: left out of Language.errors, a kind
+                                                # never fails there, as with None, and its node is refused
 KINDS = ("int", "bool", "float", "none", "text", "bytes", "tuple", "list", "map", "set", "range", "other", "any")
 SEQUENCES = ("text", "bytes", "tuple", "list", "range")
 FIXED = ("int", "bool", "float", "none", "text", "bytes", "tuple", "range", "other")       # no call changes such a value
@@ -178,6 +181,23 @@ class Fits(Loose):       # e, an unbounded integer that MUST lie in `bits` bits 
     e: object            # count in [0, width), a shifted value), index (the bound of a declared array). Refused in a
     kind: str = "overflow"   # language whose errors[kind] is None
 @node
+class Record(Loose):     # a new record (a struct value, or the box of a variable whose address is taken): its fields hold
+    type: str            # the items. Nothing else refers to it yet. A record is a value in the language: the adapter
+    fields: tuple        # writes every copy as a new Record of the fields read (assignment, argument, result), so two
+    items: tuple         # names hold one record only where the language shares it. fields: of (name, alias class)
+@node
+class Field(Loose):      # the field `name` of the record that e is: e is a record itself, a Ref, or a NonNil reference.
+    e: object            # An expression and a target. cls is the alias class of the place: a store through one reference
+    name: str            # may change a field of the same class reached through another, and never one of another class
+    cls: str             # ("?" is in every class). kind: what the field holds: one of KINDS, or ref (a reference that may
+    kind: str            # be nil), or record (a record held by value inside this one, never nil)
+@node
+class Ref(Loose):        # the reference to the record e (Go &x, C &x): the same record, shared from now on. nil / NULL
+    e: object            # is Const(None); references are compared with `same` and `notsame`, by identity
+@node
+class NonNil(Loose):     # e, a reference that MUST point to a record: an obligation of kind nil (Go: a panic; C: undefined
+    e: object            # behaviour), and the value is the record. Refused in a language whose errors have no nil
+@node
 class Unknown(Loose):    # any value, any effect
     reads: tuple
     why: str
@@ -198,7 +218,7 @@ class Typed(Loose):      # e, which a declaration says is of a type: claim = (ty
     claim: tuple
 
 
-# ---- statements. A target is a Name, Item, Cut, Attr, Make (list or tuple) or Star
+# ---- statements. A target is a Name, Item, Cut, Attr, Field, Make (list or tuple) or Star
 @node
 class Assign(Loose):
     targets: tuple

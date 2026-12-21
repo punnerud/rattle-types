@@ -57,7 +57,8 @@ PLATFORM = ("int", "uint", "uintptr")             # as wide as the platform says
 ERRORS = {"divisor": "runtime error: integer divide by zero",
           "shift": "runtime error: negative shift amount",
           "overflow": None,                       # signed arithmetic wraps in Go: no such obligation
-          "index": "runtime error: index out of range, or slice bounds out of range"}
+          "index": "runtime error: index out of range, or slice bounds out of range",
+          "nil": "runtime error: invalid memory address or nil pointer dereference"}
 MORE = {"nilmap": "assignment to entry in nil map", "size": "runtime error: makeslice: len out of range (or cap)",
         "panic": "a call of panic"}
 
@@ -76,6 +77,9 @@ RULES = {
     "constants": "exact, worked out by go/types",
     "maps": "a missing key reads as the zero value; a store into a nil map panics",
     "arrays": "values: copied by assignment, call, return and range",
+    "structs": "values: copied by assignment, call, return and a value receiver; a struct inside a struct is part of it",
+    "pointers": "nil or the address of a variable; p.f and *p panic if p is nil; a call of a method with a pointer receiver on nil panics only where the method follows it; == is identity",
+    "errors": "an interface: here an opaque reference that may be nil, only compared with nil and passed on",
     "evaluation": "left to right, and a statement in which another order could be seen is refused",
 }
 

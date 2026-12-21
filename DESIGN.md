@@ -1407,6 +1407,9 @@ literal default), properties, and objects other than the receiver (`b.x` where `
 | The stubs of typeshed, and the annotations in the code | **claims, never facts.** Each result that uses one lists it (`stub`, `declared`), and the reports count such results apart from those with no assumption |
 | `pyport/mapkeys.py`: that a module-level map is changed nowhere in the project | **not proved.** By syntax, and strict; rests on `closed` and `name`. Tested with 25 ways to change such a map, each run in CPython. A map reached by a computed name (`getattr`, `vars()`) is not seen: that is what `closed` says |
 | `shared/demand.py`, `borrow.py`, `templates.py`, `formulas.py` | **not trusted for a result.** They only choose what AnTT is asked. Trusted of them: that a result is recorded only with AnTT's yes for every theorem, and that the goals of a loop fact (it holds before the loop, a turn keeps it) are stated for every candidate, wherever it came from. Planted faults stand against both |
+| `shared/check.py`, records and references (13.1): that a fact about a field is dropped by every store that may write it | **not proved.** The rule is `State.written`, in one place. Stands against it: random Go and C programs with two pointers to one struct, run in the real language with every obligation watched; the planted fault "alias facts kept" (the rule removed) must show as a proved obligation that failed |
+| A reference that comes from outside a function (Go, C) | it is nil, or it points to a live record of its type: a C pointer that dangles, points into another object or was cast from another type is outside the claim, and so is Go's `unsafe`. A callee keeps no pointer to a caller's local beyond the call (C; Go's are collected). Lifetimes on the heap are not modelled |
+| `goport/gosrc/dump.go`: that go/types' resolution of a method call and of a call into another package is the unit that runs | go/types is Go's own checker; an interface method call is never resolved, it is refused by name |
 | `shared/project.py`, the border: that a value which `fits` says has a declared type has it (`fits`, `within`), that a requirement states the callee's condition over the right parameters and is put to the call with the right arguments, and that the entry keys of a parameter's map are dropped wherever a key can be lost | **not proved.** New trusted code of the same standing as `check.py`'s hypotheses: a "yes" of `fits` becomes a hypothesis that AnTT only passes on (`P -> P`). An answer of "not known" is never a yes. Stands against a mistake: 51 planted cases run in CPython, random programs in which every argument and returned value is compared with its annotation and every call of a function with a requirement is followed, 15 planted faults |
 | `pyport/project.py`: that the arguments of a call are matched to the parameters as Python binds them (`bind`), and that a unit which is not **open** is called nowhere in the project but at the calls that are listed (`callers`) | **not proved.** By syntax: every place that names the unit must be a call resolved to it. A call by a computed name is not seen, and that is listed as `closed` wherever a declaration counts as `checked`. Tested with keywords, defaults, stars, callbacks, stored functions, `globals()`, other modules, unknown receivers, subclasses |
 | `shared/project.py`, `Ledger`: that `checked` is given only where every call, or every return, was proved | **not proved.** It reads results that AnTT accepted and adds none; planted faults (one proved call is enough; a moved requirement counts as met; another module's calls are not counted; an open unit counts as closed) stand against it |
@@ -1417,7 +1420,8 @@ Nothing here is a proof about Python code as CPython runs it, and no Rattle code
 ## 13. A new language adapter
 
 The checking core, `forget`, the obligations, the proofs and the results are in `shared/`, which imports no adapter and
-no language's parser. Python is the first adapter. There is no second one yet.
+no language's parser. Python is the first adapter; `javaport/`, `goport/` and `cport/` followed, each with a README
+that states its subset and its rules.
 
 **An adapter supplies:**
 
@@ -1447,6 +1451,51 @@ no language's parser. Python is the first adapter. There is no second one yet.
 
 Only Python's values are implemented. All others raise `Unsupported`, and so does an operator that the core doesn't know.
 The name and version of the language are fields of every key, so results never cross between languages.
+
+### 13.1 Records and references (structs and pointers; used by Go and C)
+
+Four nodes of `shared/tree.py` and one kind of obligation. No older node changed, so no older hash did.
+
+| Node | Meaning |
+|---|---|
+| `Record(type, fields, items)` | a new record with these fields; nothing else refers to it yet. `fields` is `(name, alias class)` each |
+| `Field(e, name, cls, kind)` | the field `name` of the record that `e` is. An expression and a target. `cls` is the alias class of the place, `kind` what it holds (a kind of the checker, `ref` for a reference that may be nil, `record` for a struct inside this one) |
+| `Ref(e)` | the reference to the record `e` (`&x`): the same record, by another name |
+| `NonNil(e)` | `e`, a reference that MUST point to a record: the obligation of kind `nil`. Its value is the record |
+| `Const(None)` | nil / NULL; references are compared by identity with `Cmp` `same` / `notsame` |
+
+**A struct is a value, and the adapter says so.** The checker and the evaluators copy nothing by themselves: where the
+language copies a struct (assignment, argument, result), the adapter writes a new `Record` of the fields read. Where the
+language writes into a struct that others can see (a variable whose address is taken, `*p = v`, a struct inside a
+struct), the adapter writes one store per field. A variable that is no struct and whose address is taken is a record of
+one field, a box.
+
+**The obligation `nil`.** Following a nil pointer is a panic in Go and undefined behaviour in C; both are the
+obligation `NonNil`, with the address of a reference as a number in the checker's arithmetic (0 for nil only, so
+`p != nil` on a path is the hypothesis `address != 0`). A language that leaves `nil` out of `Language.errors` never
+gets the node. Python, Java and Kotlin leave it out: Java's null stays what it was (`Attr` on an unknown object,
+`NullPointerException` among the exceptions, no obligation).
+
+**The aliasing rule** (`State.written`, the one place):
+
+- A store to a field of alias class `c`, through the reference `r`, drops what is known of every field of class `c`
+  (or of class `?`) of every other record, unless one of the two records was **made in this function and never given
+  away**. Other fields of the record `r` itself are kept.
+- Given away (`State.escape`): passed to a call, stored in a field, a list or a module-level name, or joined with
+  another reference at the end of an `if` or at the top of a loop (one name for two records: from there on neither is
+  known to be apart from the other). A reference that arrives as a parameter, as a call's result or from a field read
+  was never the function's own.
+- A store into an item of a list drops every field fact of every record that was given away (a pointer to an `int`
+  may point into an array), and so does `append`. A call drops them too (`State.forget`); the fields of a record that
+  was never given away survive a call.
+- Different classes never alias. The classes are the adapter's, and must follow its language: Go's are the underlying
+  types (a `*int64` may point at any `int64` field), C's follow the effective-type rule with every character type in
+  class `?`.
+
+**How this differs from Java's objects.** Java has no struct values and no address of a local, so `Attr` needs no
+copy and no box; its field facts are dropped by name on every store to a field of that name (no classes of types, no
+"made here" exception across calls), and a null dereference is an exception that the evaluator raises, not an
+obligation. `Field` is not `Attr` with more fields: it is a new node, because `Attr`'s hash text may not change.
 
 **Acceptance test for an adapter:**
 

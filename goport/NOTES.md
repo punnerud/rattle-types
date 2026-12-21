@@ -72,3 +72,34 @@ Everything ran in `scratch/goport/`: `javapatched` is HEAD with javaport's patch
   and the two outputs are the same line for line once the timings are taken out (case counts and every counted
   result). The outputs are `scratch/goport/final/python-loose-javapatched.txt` and `python-loose-patched.txt`. The
   two checks that need AnTT were skipped in both ("SKIPPED: no AnTT"). `--faults` was not run.
+
+## Records and references (structs, pointers, nil), added later
+
+This is no patch any more: the nodes are in `shared/tree.py` and their meaning in `shared/check.py`, described in
+`DESIGN.md` 13.1. What follows is what Go needed of them, and what the shared part does not do.
+
+| In `shared/` | What Go uses it for |
+|---|---|
+| `Record`, `Field`, `Ref`, `NonNil` (new nodes; no older node changed) | structs, boxes of variables whose address is taken, `p.f`, `*p`, `&x`, `new` |
+| the obligation kind `nil` (`tree.OBLIGATIONS`, and `tree.LATER`: a kind that a language may leave out of its errors) | Go's "invalid memory address or nil pointer dereference". Python, Java and Kotlin do not name it, and `Language.check` accepts that |
+| a value of kind `ref` in the checker: a record's number and its address (0 for nil only) | `p == nil`, `p != q`, a path on which a pointer was tested |
+| `State.written`: the aliasing rule, and `State.forget` keeping the fields of a record that was never given away | two pointers to one struct; a local struct that survives a call |
+| `Run.join` and `Run.differ`: a reference joined with another is given away | `r := q; if c { r = p }; r.a = 0` |
+
+**What the checker does not know, on the safe side:**
+
+- A struct that arrives as a parameter or as a call's result is a reference that others may hold, and that may be
+  nil for all the checker knows. No obligation is stated on a struct value itself, so this costs no false alarm, only
+  facts: after `f(t T)` writes `t.a = 1` and calls anything, `t.a` is unknown again. A struct whose address the
+  function takes is copied into a record of its own at its declaration (and a parameter at entry), so a pointer to it
+  is known not to be nil.
+- Two references made in the function are never known to be different records by their addresses alone (`p != q`
+  is a test with two outcomes), only by the rule above.
+- A struct inside a struct, once the outer one is made, counts as given away: its fields lose their facts at any
+  store of their class through another pointer.
+- The alias classes are coarse: all pointers one class, all slices one class.
+- Nothing is known of what a method or function of another package does: its result is any value of its type.
+
+**Found on the way, not Go's:** `shared.hashing.exact` of a whole `Function` printed the adapter's `claims` object,
+and goport's and cport's `Claims` had no `repr`, so the exact hash of a Go or C function held a memory address and
+changed from run to run. Both classes now print by content. The shape hash and the reuse key never held it.

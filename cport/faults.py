@@ -7,6 +7,11 @@ Checks:
               under the sanitizers and as a plain -O2 build (harness.py), and the claims of the lowering against the
               true lengths of the arrays that the harness hands over
   refusals    the snippets that must be refused, each under its stated name, and those that must be lowered
+  checker     every lowered function through shared/check.py and the planner (patchtest.py): no obligation that is
+              called proved may fail in a run, and every failed obligation must be a site. This is the check that sees
+              a fault of the aliasing rule ("proved, and it failed") and a dereference without its obligation ("a
+              failed obligation without a site"). The fault "alias kept" is planted in the shared checker itself, for
+              the run only: State.written, which drops what is known of the places that a store may change, does nothing
 
     python3 -m cport.faults [--programs N] [--runs M]
 """
@@ -29,16 +34,25 @@ FAULTS = [  # (name, where it goes, what it breaks)
     ("bool as int", "clower.cond", "a conversion to _Bool keeps the value, without `!= 0`"),
     ("uninitialised read", "clower.reads", "a local that may be read before it is assigned is let through"),
     ("index before value", "evaluate.stmt", "a[i] = e checks the index before e is evaluated"),
+    ("alias kept", "shared.check.State.written", "a fact about a field is kept across a store through another pointer that may be the same struct"),
+    ("shared copy", "clower.local", "struct S c = s shares the record: C copies it"),
+    ("no nil", "clower.member", "p->f and *p without the obligation that p is not NULL (no NonNil)"),
+    ("by reference", "clower.call", "a struct passed by value is the caller's own record in the callee"),
 ]
 
 
 def all_checks(programs, runs, fault=None):
     """{check: problems} with this fault planted (None: nothing)."""
+    from shared import check as K
+    from . import patchtest
     from .harness import refusals, run
     from .rules import SCRATCH
     ACTIVE.clear()
     if fault:
         ACTIVE.add(fault)
+    written = K.State.written
+    if fault == "alias kept":
+        K.State.written = lambda self, cls=None, obj=None: None
     try:
         work = SCRATCH / "faults"
         got = run(programs, runs, 2, work=work)
@@ -46,7 +60,13 @@ def all_checks(programs, runs, fault=None):
         bad = got["disagreement count"]
         out = {"harness": [f"{bad} of {st['runs']} runs disagree; first: {got['disagreements'][:1]}"] if bad else [],
                "refusals": [str(x) for x in refusals(work / "refusals")] + [f"refused in the harness: {got['refused']}"] * bool(got["refused"])}
+        try:
+            checked = patchtest.programs(programs, runs, 2)
+            out["checker"] = [f"{checked['problem count']} problems; first: {checked['problems'][:1]}"] if checked["problem count"] else []
+        except Exception as e:                    # a planted fault may give a tree that the checker cannot read
+            out["checker"] = [f"the checker step crashed: {type(e).__name__}: {e}"[:300]]
     finally:
+        K.State.written = written
         ACTIVE.clear()
     return out
 

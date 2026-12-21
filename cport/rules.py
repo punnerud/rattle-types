@@ -37,6 +37,37 @@ is refused by name (clower.Refused). How each rule reaches the tree (shared/tree
   evaluation order  left to right for operands, and for `a[i] = e` and `a[i] op= e` the right side first: the order
                     clang's code has. C leaves it open; in the subset it only decides which of two failing
                     obligations is met first
+
+Structs and pointers to structs (the record model of shared/tree.py: Record, Field, Ref, NonNil). A function that the
+rules above lower is lowered exactly as before (a struct of integers by value is one variable per field); only a
+function that they refuse is tried again with every struct as a record:
+
+  struct values     a struct is a VALUE: a variable holds its own record, and every copy is a new `Record` of the
+                    fields read: an initialiser from another struct, an argument, a result, a by-value parameter
+                    at entry. An assignment to a struct that exists (`s = t`, `*p = *q`, `p->in = s`) is a store
+                    into each of its fields, since other pointers to it must see the change
+  fields            `Field(e, "S.f", class, kind)`; kind is int, bool, ref (a pointer to a struct) or record (a
+                    struct held by value inside this one)
+  null              `p->f` and `*p` are `NonNil(p)`: an obligation of kind `nil`. NULL is `Const(None)`;
+                    `p == q`, `p != NULL`, `!p`, `if (p)` are `same` / `notsame`
+  address           `&x` is `Ref(x)`, only of a struct variable that lives for the whole call (a parameter, or a
+                    local of the function's outermost block)
+  lifetime          a pointer that may hold the address of a local (tracked through the local pointer variables,
+                    without regard to order) is never returned, never stored in a field, and passed only to a
+                    function of the same file that is lowered and keeps that parameter nowhere (does not return
+                    it, store it in a field, or pass it on to a function that may). So no field ever holds the
+                    address of a local, and no pointer outlives what it points to
+  alias classes     C's effective-type rule (C17 6.5p7), which says what a store through one pointer may change
+                    behind another: integer fields by width, signed and unsigned together (`i16`, `i32`, `i64`);
+                    every character type `?` (a char lvalue may alias anything); `_Bool` is `bool`; every pointer is
+                    `ptr`; a struct held by value is `rec` (nothing is ever stored to that place as a whole: a
+                    struct assignment is a store to each field)
+  order             `p->f = e` and `p->f op= e`: e first, then p (clang's order). `*p = e` for a struct: p first.
+                    A struct argument read through a pointer is loaded when the call is made, after the other
+                    arguments (clang passes it uncopied), so it is refused before an argument that can fail, and a
+                    struct read counts as a memory read beside a call
+  uninitialised     `struct S s;` is a record whose fields count as unassigned one by one: reading a field, or the
+                    whole struct, before every field read is assigned is refused
 """
 import os
 import re
@@ -110,6 +141,7 @@ ERRORS = {  # what a failed obligation is in C: undefined behaviour. The text is
              "value or into the sign bit",
     "index": "undefined behaviour: access outside the array",
     "overflow": "undefined behaviour: signed integer overflow",
+    "nil": "undefined behaviour: a null pointer to a struct is dereferenced",
 }
 
 RULES = {
@@ -124,7 +156,30 @@ RULES = {
     "uninitialised": "refused: a local that may be read before it is assigned; a local array without an initialiser",
     "unsequenced": "refused: a side effect inside a larger expression",
     "evaluation": "operands left to right; the right side of an assignment to a[i] before a and i (clang's order)",
+    "structs": "a value: every copy is a new record of the fields read; an assignment to an existing struct stores each field",
+    "null": "p->f and *p on a pointer to a struct: an obligation of kind nil; NULL is none, pointers compare by identity",
+    "address": "&x only of a struct variable that lives for the whole call (a parameter or a local of the outermost block)",
+    "lifetime": "a pointer that may hold the address of a local is never returned or stored in a field, and is passed only "
+                "to a lowered function of the same file that keeps that parameter nowhere",
+    "alias classes": "C's effective-type rule: integers by width, signed and unsigned together (i16, i32, i64); every "
+                     "character type ? (aliases anything); _Bool bool; every pointer ptr; a struct held by value rec",
 }
+
+
+def alias_class(ty, target=()):
+    """The alias class of a place of this type (tree.Field.cls): which stores may change it. C17 6.5p7: an object is
+    accessed through its own type, the signed or unsigned version of it, or a character type. Integer types of one
+    width share a class (more than C asks: long and long long are apart in C), so nothing is kept that C lets a
+    store change."""
+    if ty == BOOL:
+        return "bool"
+    if ty[0] == "int":
+        return "?" if ty[1] == platform(target)["bits"]["char"] else f"i{ty[1]}"
+    if ty[0] == "ptr":
+        return "ptr"
+    if ty[0] == "struct":
+        return "rec"
+    raise ValueError(ty)
 
 
 def language():
@@ -141,7 +196,7 @@ def language():
 # ---- the reference implementation: what the nodes mean. Python ints are unbounded
 
 class Raised(Exception):
-    """An obligation failed: kind is divisor, shift, index or overflow."""
+    """An obligation failed: kind is divisor, shift, index, overflow or nil."""
 
     def __init__(self, kind):
         super().__init__(kind)

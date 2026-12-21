@@ -14,6 +14,12 @@ The two sides must agree on every input:
   the evaluator gives a value (and the arrays' contents)  <=>  san and plain print the same
 A trap ends the process, which is started again at the next stub: one process per trap, not per run.
 
+Structs: a run has a pool of structs that the stub builds (`Input.pool`); a pointer argument, and a pointer field, is
+NULL or the address of one of them, and two pointer parameters often get the same one. After the call the stub prints
+every field of every struct of the pool (a pointer as the number of the struct it points to), and the evaluator must
+agree on all of it. A run "exercised aliasing" if a field was read through another reference than the one it was last
+written through (evaluate.Run.alias).
+
     python3 -m cport.harness [--programs N] [--runs M] [--seed S] [--batch B] [--fault NAME]
 """
 import argparse
@@ -27,16 +33,37 @@ import time
 
 from .cdump import Unit
 from .clower import functions
-from .evaluate import Run
+from .evaluate import Rec, Run
 from .planted import ACTIVE
 from .rules import CLANG, SCRATCH, clang_env, int_types, limits, platform
 
 GUARD = 65536                    # bytes poisoned on each side of an array
 I32, I64 = 2**31, 2**63
-PRELUDE = "struct S { int x; unsigned char y; long z; };\nenum Tone { LOW, MID = 5, HIGH };\nstatic const int LIMIT = 7;\n"
+PRELUDE = "#include <stddef.h>\nstruct S { int x; unsigned char y; long z; };\nenum Tone { LOW, MID = 5, HIGH };\nstatic const int LIMIT = 7;\n" \
+          "struct N { int v; unsigned char tag; long w; _Bool on; struct N *next; };\n" \
+          "struct P { short a; struct S in; struct N *link; unsigned int u; };\n"
 STRUCT_S = [("x", "int"), ("y", "unsigned char"), ("z", "long")]
+RECORDS = {"S": STRUCT_S,                     # the structs of the prelude: a value is a tuple in this order, a struct
+           "N": [("v", "int"), ("tag", "unsigned char"), ("w", "long"), ("on", "_Bool"), ("next", "struct N *")],   # inside it a
+           "P": [("a", "short"), ("in", "struct S"), ("link", "struct N *"), ("u", "unsigned int")]}               # tuple, a pointer
+                                              # None or the number of a struct of the run's pool
 
-KINDS = (  # a sanitizer report -> the kind of obligation
+
+class Input(tuple):
+    """The arguments of one run. pool: the structs that exist for it, [(struct name, value)]."""
+    pool = ()
+
+
+def W(pool, *args):
+    x = Input(args)
+    x.pool = tuple(pool)
+    return x
+
+
+KINDS = (  # a sanitizer report -> the kind of obligation. The first that matches; a run stops at its first report
+    (re.compile(r"runtime error: member access within null pointer of type|runtime error: (load of|store to) null pointer of type '(const )?struct "
+                r"|AddressSanitizer: SEGV on unknown address 0x0+ \("), "nil"),      # a whole struct read through NULL has no
+                                                                                      # check of UBSan's: it faults at address 0
     (re.compile(r"runtime error: signed integer overflow|runtime error: negation of|runtime error: division of .* cannot be represented"), "overflow"),
     (re.compile(r"runtime error: division by zero"), "divisor"),
     (re.compile(r"runtime error: shift exponent|runtime error: left shift of"), "shift"),
@@ -167,7 +194,91 @@ EDGE = [
     ("expect", "int", "int a, int b", "if (__builtin_expect(b == 0, 0)) return -1; return a / b;", [(1, 0), (7, 2), (-I32, -1)]),
 ]
 
+
+def N(v=0, tag=0, w=0, on=0, nxt=None):
+    return ("N", (v, tag, w, on, nxt))
+
+
+def P(a=0, s=(0, 0, 0), link=None, u=0):
+    return ("P", (a, s, link, u))
+
+
+ONE, TWO = [N(5, 7, 9, 1)], [N(5, 7, 9, 1), N(3, 250, -4, 0)]
+LIST = [N(1, 0, 0, 0, 1), N(2, 0, 0, 1, 2), N(I32 - 4, 0, 0, 0, None)]
+# structs and pointers to structs. In an input a pointer is the number of a struct of the pool, or None for NULL
+EDGE += [
+    ("rget", "int", "struct N *p", "return p->v;", [W(ONE, 0), W(ONE, None)]),
+    ("rstar", "long", "struct N *p", "return (*p).w + (*p).tag;", [W(ONE, 0), W(ONE, None)]),
+    ("rset", "void", "struct N *p, int a, int b", "p->v = a / b;", [W(ONE, 0, 7, 2), W(ONE, None, 7, 0), W(ONE, None, 7, 2), W(ONE, 0, 7, 0), W(ONE, 0, -I32, -1)]),
+    ("rsetall", "void", "struct N *p, int a", "p->v = a; p->tag = a; p->w = a; p->on = a; p->next = p;", [W(ONE, 0, 300), W(ONE, 0, 0), W(ONE, None, 1)]),
+    ("rcompound", "int", "struct N *p, int a, int b", "p->v += a / b; p->tag += 200; p->w -= a; return p->v;",
+     [W(ONE, 0, 7, 2), W(ONE, None, 7, 0), W(ONE, None, 7, 1), W([N(I32 - 1)], 0, 7, 7), W(ONE, 0, I32 - 1, 1)]),
+    ("rshift", "long", "struct N *p, int b", "p->w <<= b; return p->w;", [W(ONE, 0, 2), W(ONE, None, 64), W(ONE, 0, 64), W(ONE, 0, -1), W([N(0, 0, -1)], 0, 1)]),
+    ("rdiv", "int", "struct N *p, int b", "p->v /= b; p->v %= b; return p->v;", [W(ONE, 0, 2), W(ONE, None, 0), W(ONE, 0, 0), W([N(-I32)], 0, -1)]),
+    ("rinc", "int", "struct N *p", "p->v++; --p->tag; p->w--; return p->v + p->tag;", [W(ONE, 0), W(ONE, None), W([N(I32 - 1)], 0), W([N(0, 0, -I64)], 0)]),
+    ("rbool", "int", "struct N *p, int a", "p->on = a; _Bool b = p->on; return b + p->on;", [W(ONE, 0, 256), W(ONE, 0, 0), W(ONE, None, 0)]),
+    ("rcopy", "int", "struct N *p", "struct N c = *p; c.v++; return c.v + p->v;", [W(ONE, 0), W(ONE, None), W([N(I32 - 1)], 0)]),
+    ("rassign", "int", "struct N *p, struct N *q", "*p = *q; p->v++; return q->v;",
+     [W(TWO, 0, 1), W(TWO, 0, 0), W(TWO, None, 1), W(TWO, 0, None), W(TWO, None, None), W([N(I32 - 1)], 0, 0)]),
+    ("rassign2", "int", "struct N *p, struct N *q", "struct N c; c = *p; *q = c; c.v = 9; return q->v + p->v;", [W(TWO, 0, 1), W(TWO, 1, 1), W(TWO, None, 1), W(TWO, 0, None)]),
+    ("probe", "int", "struct N *p, struct N *q", "p->v = 1; q->v = 0; return 10 / p->v;", [W(TWO, 0, 1), W(TWO, 0, 0), W(TWO, 1, 0), W(TWO, None, 0), W(TWO, 0, None)]),
+    ("probewidth", "int", "struct N *p, struct N *q", "p->v = 1; q->w = 0; return 10 / p->v;", [W(TWO, 0, 1), W(TWO, 0, 0)]),
+    ("probechar", "int", "struct N *p, struct N *q", "p->v = 1; q->tag = 0; return 10 / p->v;", [W(TWO, 0, 1), W(TWO, 0, 0)]),
+    ("probebool", "int", "struct N *p, struct N *q", "p->on = 1; q->on = 0; return 10 / p->on;", [W(TWO, 0, 1), W(TWO, 0, 0)]),
+    ("probelong", "long", "struct N *p, struct N *q", "p->w = 2; q->w = 0; return 10 / p->w;", [W(TWO, 0, 1), W(TWO, 0, 0)]),
+    ("probeptr", "int", "struct N *p, struct N *q", "if (p->next != NULL) { q->next = NULL; return p->next->v; } return -1;",
+     [W(LIST, 0, 1), W(LIST, 0, 0), W(LIST, 2, 0), W(LIST, 1, 1)]),
+    ("probelocal", "int", "struct N *p, int a", "struct N s = {a, 1, 2, 1, NULL}; struct N *t = a ? &s : p; s.v = 1; t->v = 0; return 10 / s.v;",
+     [W(ONE, 0, 0), W(ONE, 0, 1), W(ONE, None, 0), W(ONE, None, 5)]),
+    ("probecopy", "int", "struct N *p", "struct N c = *p; c.v = 1; p->v = 0; return 10 / c.v;", [W(ONE, 0), W(ONE, None)]),
+    ("probeitem", "int", "struct N *p, int n, int xs[static n]", "p->v = 1; xs[0] = 0; return 10 / p->v;", [W(ONE, 0, 2, [4, 5]), W(ONE, None, 1, [4])]),
+    ("localalias", "int", "struct N *p", "struct N *q = p; q->v = 0; p->v = 3; return q->v;", [W(ONE, 0), W(ONE, None)]),
+    ("nested", "long", "struct P *r, int a", "r->in.x += a; struct S s = r->in; s.y++; r->in = s; s.z = 77; return r->in.y + r->in.z;",
+     [W([P(1, (2, 255, 4), None, 5)], 0, 3), W([P()], None, 3), W([P(1, (I32 - 1, 0, 0))], 0, 1)]),
+    ("nestedlocal", "long", "struct P *r, int a", "struct P v = {a, {a, a, a}, NULL, a}; v.in.z *= 2; struct P w = v; w.in.x = 1; *r = w; return v.in.x + r->in.z + r->u;",
+     [W([P(1, (2, 255, 4), None, 5)], 0, 3), W([P()], None, 3), W([P()], 0, -1)]),
+    ("walk", "int", "struct N *p", "int n = 0; while (p) { n += p->v; p = p->next; } return n;", [W(LIST, 0), W(LIST, 1), W(LIST, None), W([N(I32 - 1, 0, 0, 0, 1), N(1)], 0)]),
+    ("link", "int", "struct N *p, struct N *q", "p->next = q; q->next = NULL; return (p->next == q) + (p->next->next == NULL) * 2;",
+     [W(TWO, 0, 1), W(TWO, 0, 0), W(TWO, 0, None), W(TWO, None, 1)]),
+    ("nulls", "int", "struct N *p, struct N *q", "_Bool b = p; return (p == NULL) + (q != 0) * 2 + !p * 4 + (p && q) * 8 + (p == q) * 16 + (p ? 32 : 0) + b * 64 + (p != q) * 128;",
+     [W(TWO, 0, 1), W(TWO, 0, 0), W(TWO, None, 1), W(TWO, None, None), W(TWO, 1, None)]),
+    ("rmk", "struct N", "int a, int b", "struct N r; r.v = a / b; r.tag = a; r.w = 2; r.on = a; r.next = NULL; return r;", [(7, 2), (7, 0), (300, 1), (-I32, -1)]),
+    ("rcp", "struct N", "struct N *p", "return *p;", [W(LIST, 0), W(LIST, None)]),
+    ("rself", "struct N", "struct N *p, int a", "struct N c = {a, 1, 2, 1, p}; return c;", [W(ONE, 0, 4), W(ONE, None, 4)]),
+    ("rnext", "struct N *", "struct N *p", "return p->next;", [W(LIST, 0), W(LIST, 2), W(LIST, None)]),
+    ("rpick", "struct N *", "struct N *p, struct N *q, int a", "if (a) return p; return q;", [W(TWO, 0, 1, 1), W(TWO, 0, 1, 0), W(TWO, None, 1, 1)]),
+    ("usepick", "int", "struct N *p, struct N *q, int a", "struct N *t = rpick(p, q, a); if (t == NULL) return -1; t->v = 9; return p->v;",
+     [W(TWO, 0, 1, 1), W(TWO, 0, 1, 0), W(TWO, None, 1, 1), W(TWO, None, 1, 0), W(TWO, 0, None, 0)]),
+    ("usemk", "long", "struct N *p, int a, int b", "struct N c = rmk(a, b); *p = rmk(a / b, 1); c = rmk(a, 1); return c.v + p->v + c.w;",
+     [W(ONE, 0, 8, 2), W(ONE, None, 8, 0), W(ONE, None, 8, 2), W(ONE, 0, 8, 0)]),
+    ("ordermk", "int", "struct N *p, int a, int b", "*p = rmk(a / b, 1); return p->v;", [W(ONE, 0, 8, 2), W(ONE, None, 8, 0), W(ONE, None, 8, 2), W(ONE, 0, 8, 0)]),
+    ("partialn", "int", "int a", "struct N s; s.v = a; s.w = 3; s.tag = s.v + 1; s.on = 1; s.next = NULL; struct N t; t = s; t.v++; return t.v + s.v + t.tag;",
+     [(3,), (I32 - 1,), (255,)]),
+    ("rbump", "int", "struct N a", "a.v += 1; a.tag = 0; return a.v;", [((5, 1, 2, 1, None),), ((I32 - 1, 1, 2, 1, None),)]),
+    ("usebump", "int", "struct N *p", "int r = rbump(*p); struct N s = *p; r += rbump(s); return r + p->v + s.v + p->tag + s.tag;", [W(ONE, 0), W(ONE, None), W([N(I32 // 2)], 0)]),
+    ("rtwo", "int", "struct N a, int k", "return a.v + k;", [((5, 1, 2, 1, None), 3)]),
+    ("usetwo", "int", "struct N *p, int a, int b", "int x = rtwo(*p, a); return x + rtwo(*p, 7);", [W(ONE, 0, 1, 1), W(ONE, None, 1, 0), W([N(I32 - 3)], 0, 1, 1)]),
+    ("usetwo2", "int", "struct N *p, struct N *q, int a, int b", "struct N s = *q; return rtwo(s, a / b);", [W(TWO, 0, 1, 2, 1), W(TWO, 0, None, 2, 0), W(TWO, 0, 1, 2, 0)]),
+    ("rsetv", "void", "struct N *p, int a", "if (p) p->v = a;", [W(ONE, 0, 4), W(ONE, None, 4)]),
+    ("address", "int", "int a", "struct N s = {a, 1, 2, 1, NULL}; struct N *t = &s; t->v += 1; rsetv(&s, t->v * 2); rsetv(t, s.v + 1); return s.v + (t == &s);",
+     [(3,), (I32 - 1,), (I32 // 2,)]),
+    ("addressparam", "int", "struct N s, struct N *p", "struct N *t = &s; if (p) t = p; t->v = 44; return s.v;", [W(ONE, (1, 2, 3, 0, None), 0), W(ONE, (1, 2, 3, 0, 0), None)]),
+    ("callwrite", "int", "struct N *p, struct N *q", "p->v = 1; rsetv(q, 0); return 10 / p->v;", [W(TWO, 0, 1), W(TWO, 0, 0), W(TWO, 0, None), W(TWO, None, 0)]),
+    ("byvalueptr", "int", "struct N a", "if (a.next) { a.next->v += 1; return a.next->v; } return a.v;", [W(ONE, (1, 2, 3, 0, 0)), W(ONE, (1, 2, 3, 0, None)), W([N(I32 - 1)], (1, 2, 3, 0, 0))]),
+    ("byvaluenested", "long", "struct P v, struct P *r", "v.in.x = 5; *r = v; v.u = 1; return r->in.x + (r->link == v.link) + r->u;",
+     [W([P(), N(4)], (1, (2, 3, 4), 1, 9), 0), W([P(), N(4)], (1, (2, 3, 4), None, 9), None)]),
+    ("toflat", "int", "struct P *r", "return structover(r->in);", [W([P(1, (2, 3, 4), None, 5)], 0), W([P()], None), W([P(1, (I32 - 1, 3, 4))], 0)]),
+    ("partial", "int", "int a", "struct S s; s.x = a; s.z = 3; s.y = s.x + 1; struct S t; t = s; t.x++; return t.x + s.x + t.y;", [(3,), (I32 - 1,), (255,)]),
+    ("fieldorder", "int", "struct N *p, struct N *q, int a, int b", "return p->v + a / b + q->v;",
+     [W(TWO, 0, 1, 4, 2), W(TWO, None, 1, 4, 0), W(TWO, 0, None, 4, 0), W(TWO, 0, None, 4, 2), W([N(I32 - 1), N(1)], 0, 1, 2, 2)]),
+    ("fieldorder2", "int", "struct N *p, int a, int b", "p->next->v = a / b; return 0;", [W(LIST, 0, 4, 2), W(LIST, 2, 4, 0), W(LIST, 2, 4, 2), W(LIST, None, 4, 0), W(LIST, None, 4, 1)]),
+    ("fieldindex", "int", "struct N *p, int n, int xs[static n]", "xs[p->v] = xs[p->tag] + 1; p->v = xs[0]; return xs[p->v];",
+     [W([N(1, 0)], 0, 2, [0, 5]), W([N(2, 0)], 0, 2, [0, 5]), W(ONE, None, 2, [0, 5]), W([N(0, 9)], 0, 2, [1, 5])]),
+]
+CALLEES = ("callee", "voidcall", "rmk", "rpick", "rbump", "rtwo", "rsetv", "structover")
+
 # what must be refused, and under which name: (the function, the reason)
+T_ = "#include <stddef.h>\nstruct T { int v; struct T *next; };\n"
 REFUSALS = [
     ("int f(int a) { int x; if (a) x = 1; return x; }", "a local that may be read before it is assigned"),
     ("int f(int a) { int x; while (a--) x = 1; return x; }", "a side effect inside an expression"),
@@ -208,7 +319,7 @@ REFUSALS = [
     ("int f(int a) { static int n; n += a; return n; }", "a static or extern local"),
     ("int f(const char *s) { return s == 0; }", "a pointer or array as a value"),
     ("int f(int a) { const char *s = \"ab\"; return s[a]; }", "a local pointer"),
-    ("struct T { int v; }; int f(struct T *t) { return t->v; }", "a pointer to a struct"),
+    ("struct T { int v; }; int f(struct T *t) { return t->v; }", None),
     ("int f(int a) { int b[a]; b[0] = 1; return b[0]; }", "a variable-length array"),
     ("int f(int a, int b) { return (a, b); }", "a comma inside an expression"),
     ("__int128 f(__int128 a) { return a; }", "a 128-bit integer"),
@@ -220,12 +331,80 @@ REFUSALS = [
     ("int f(int a) { _Bool b = a; b++; return b; }", "++, -- or op= on a _Bool"),
     ("#include <stdio.h>\nint f(int a) { printf(\"%d\", a); return a; }", "a call of a variadic function"),
     ("struct T { int v : 3; }; int f(struct T t) { return t.v; }", "a bit-field"),
-    ("typedef struct { int a; char *p; } LD; int f(LD d) { return d.a; }", "a struct with a field that is no integer"),
+    ("typedef struct { int a; char *p; } LD; int f(LD d) { return d.a; }", "a pointer inside a struct that points to no struct"),
     ("typedef struct { int a; unsigned char b; } LD; typedef enum { X1, X2 } EN; int f(LD d, EN k) { LD e = d; e.a += k; return e.a + e.b; }", None),
     ("int f(int a) { int x; int y = 0; do { x = a; } while (y); return x; }", None),
     ("int f(int a) { int x; for (;;) { x = a; break; } return x; }", None),
     ("int f(int a) { int x; switch (a) { case 1: x = 1; break; default: x = 2; } return x; }", None),
     ("void f(int n, int a[static n]) { a[0] = 1; }", None),
+    # structs as records, and pointers to them
+    (T_ + "int f(struct T *p) { return (p + 1)->v; }", "pointer arithmetic"),
+    (T_ + "int f(struct T *p) { p++; return p->v; }", "pointer arithmetic"),
+    (T_ + "int f(struct T *p) { p += 1; return p->v; }", "pointer arithmetic"),
+    (T_ + "long f(struct T *p, struct T *q) { return p - q; }", "pointer arithmetic"),
+    (T_ + "int f(struct T *p) { return p[1].v; }", "a pointer to a struct used as an array"),
+    (T_ + "struct U { int v; }; int f(struct U *p) { return ((struct T *) p)->v; }", "a cast between pointer types"),
+    (T_ + "int f(void *p) { return ((struct T *) p)->v; }", "a void pointer"),
+    (T_ + "void g(void *p); void f(struct T *p) { g(p); }", "a void pointer"),
+    (T_ + "void *f(struct T *p) { return p; }", "a void pointer"),
+    (T_ + "int f(struct T *p) { return (long) p == 0; }", "a cast between a pointer and an integer"),
+    (T_ + "int f(struct T *p, struct T *q) { return p < q; }", "an ordered comparison of pointers"),
+    (T_ + "int f(struct T *p) { int *q = &p->v; return q[0]; }", "a local pointer"),
+    (T_ + "int g(int *a); int f(struct T *p) { return g(&p->v); }", "the address of a field"),
+    (T_ + "int g(int *a); int f(int a) { return g(&a); }", "the address of a variable"),
+    (T_ + "struct T *f(int a) { struct T s = {a, 0}; return &s; }", "the address of a local as a result"),
+    (T_ + "struct T *f(int a) { struct T s = {a, 0}; struct T *t = &s; struct T *u = t; return u; }", "the address of a local as a result"),
+    (T_ + "struct T *f(struct T *p, int a) { struct T s = {a, 0}; struct T *t = p; if (a) return t; t = &s; return 0; }", "the address of a local as a result"),
+    (T_ + "void f(struct T *p, int a) { struct T s = {a, 0}; p->next = &s; }", "the address of a local stored in a field"),
+    (T_ + "void f(struct T *p, int a) { struct T s = {a, 0}; struct T t = {a, &s}; *p = t; }", "the address of a local stored in a field"),
+    (T_ + "void g(struct T *p); void f(int a) { struct T s = {a, 0}; g(&s); }", "the address of a local passed to a call that may keep it"),
+    (T_ + "void g(struct T *p, struct T *q) { p->next = q; } void f(struct T *p, int a) { struct T s = {a, 0}; g(p, &s); }",
+     "the address of a local passed to a call that may keep it"),
+    (T_ + "void g(struct T *p, struct T *q) { p->next = q; } int f(struct T *p, int a) { struct T s = {a, 0}; g(&s, p); return s.next == p; }", None),
+    (T_ + "struct T *g(struct T *p) { return p; } int f(int a) { struct T s = {a, 0}; return g(&s)->v; }", "the address of a local passed to a call that may keep it"),
+    (T_ + "void h(struct T *p, struct T *q) { p->next = q; } void g(struct T *p, struct T *q) { h(p, q); } void f(struct T *p, int a) { struct T s = {a, 0}; g(p, &s); }",
+     "the address of a local passed to a call that may keep it"),
+    (T_ + "void g(struct T *p, int a) { p->v = a; } int f(int a) { struct T s = {a, 0}; g(&s, 1); return s.v; }", None),
+    (T_ + "int f(int a) { struct T *t = 0; for (int i = 0; i < a; i++) { struct T s = {i, 0}; t = &s; } return t == 0; }",
+     "the address of a variable that does not live for the whole call"),
+    (T_ + "int f(int a) { struct T s; return s.v; }", "a local that may be read before it is assigned"),
+    (T_ + "int f(int a) { struct T s; s.v = a; struct T t = s; return t.v; }", "a local that may be read before it is assigned"),
+    (T_ + "int f(int a) { struct T s; if (a) s.v = 1; s.next = 0; return s.v; }", "a local that may be read before it is assigned"),
+    (T_ + "void g(struct T *p, int a) { p->v = a; } int f(int a) { struct T s; g(&s, 1); return s.v; }", "a local that may be read before it is assigned"),
+    (T_ + "int f(int a) { struct T s; s.v = a; s.next = 0; struct T t = s; return t.v; }", None),
+    (T_ + "int g(struct T t, int a); int f(struct T *p, int a, int b) { return g(*p, a / b); }",
+     "a struct argument read through a pointer before an argument that can fail"),
+    (T_ + "int g(struct T t, int a); int f(struct T *p, int a, int b) { return g(*p, a); }", None),
+    (T_ + "int g(int a, struct T t); int f(struct T *p, int a, int b) { return g(a / b, *p); }", None),
+    (T_ + "int g(struct T t, struct T u); int f(struct T *p, struct T *q) { return g(*p, *q); }",
+     "a struct argument read through a pointer before an argument that can fail"),
+    (T_ + "int g(struct T *p); int f(struct T *p) { return g(p) + p->v; }", "a call beside another call or a memory read in one expression"),
+    (T_ + "int h(struct T *p); int g(struct T t, int a); int f(struct T *p) { struct T s = *p; return g(s, h(&s)); }",
+     "a call beside another call or a memory read in one expression"),
+    (T_ + "int g(struct T *p); int f(struct T *p) { p->next->v = g(p); return 0; }", "a call beside another call or a memory read in one expression"),
+    (T_ + "int g(struct T *p); int f(struct T *p) { p->v = g(p); return 0; }", None),
+    (T_ + "struct T g(int a); int f(int a) { return g(a).v; }", "an expression outside the subset"),
+    (T_ + "int f(struct T *p, int a) { *p = (struct T){a, 0}; return 0; }", "a compound literal"),
+    (T_ + "int f(struct T *p, struct T *q, int a) { struct T s = a ? *p : *q; return s.v; }", "a conditional that gives a struct"),
+    (T_ + "int f(int a) { struct T b[2] = {{a, 0}, {a, 0}}; return b[0].v; }", "an array of structs or pointers"),
+    ("struct A { int n; int xs[4]; }; int f(struct A *p) { return p->xs[0]; }", "an array or pointer inside a struct"),
+    ("struct A { int n; int xs[4]; }; int f(struct A *p) { struct A c = *p; return c.n; }", "an array inside a struct"),
+    ("struct A { int n; int xs[4]; }; int f(struct A *p) { return p->n; }", None),
+    ("struct A { int n; int *xs; }; int f(struct A *p) { return p->xs[0]; }", "an array or pointer inside a struct"),
+    ("struct A { int n; int *xs; }; int f(struct A a) { return a.n; }", "a pointer inside a struct that points to no struct"),
+    ("struct A { int n; void *x; }; void f(struct A *p, struct A *q) { *p = *q; }", "a void pointer"),
+    ("struct A { int n; int (*g)(int); }; int f(struct A *p) { return p->g(p->n); }", "a call through a function pointer"),
+    ("struct A { int n; int (*g)(int); }; int f(struct A *p) { return p->n; }", None),
+    ("struct A { int n; union { int a; char b; } u; }; int f(struct A *p) { return p->u.a; }", "an unnamed struct, union or enum"),
+    ("union U { int a; char b; }; int f(union U *u) { return u->a; }", "a union"),
+    ("struct A { int n : 3; int m; }; int f(struct A *p) { return p->n; }", "a bit-field"),
+    ("struct A { int n; double d; }; double f(struct A *p) { return p->d; }", "floating point"),
+    ("struct A { int n; double d; }; int f(struct A *p) { return p->n; }", None),
+    ("struct O; int f(struct O *p, struct O *q) { return p == q; }", None),
+    ("struct O; struct O *g(void); int f(void) { struct O *p = g(); return p != 0; }", None),
+    (T_ + "struct T *f(struct T *p) { if (p && p->next) return p->next; return p; }", None),
+    (T_ + "typedef struct T TT; int f(TT *p, const TT *q) { TT c = *q; *p = c; return p->v; }", None),
+    (T_ + "struct T f(struct T a, struct T *p) { a.next = p; return a; }", None),
 ]
 
 
@@ -234,15 +413,20 @@ def ctypes():
 
 
 def parse_params(text):
-    """[("scalar", type, name) | ("array", item type, name, length name or number) | ("struct", "S", name)]."""
+    """[("scalar", type, name) | ("array", item type, name, length name or number) | ("struct", struct name, name)
+    | ("sptr", struct name, name): a pointer to a struct]."""
     out = []
     for part in [p.strip() for p in text.split(",") if p.strip()]:
         m = re.fullmatch(r"(.+?)\s*\b(\w+)\[\s*(?:static\s+)?(\w+)\s*\]", part)
         if m:
             out.append(("array", m.group(1).strip(), m.group(2), int(m.group(3)) if m.group(3).isdigit() else m.group(3)))
             continue
+        m = re.fullmatch(r"(?:const\s+)?struct (\w+)\s*(\*?)\s*(\w+)", part)
+        if m:
+            out.append(("sptr" if m.group(2) else "struct", m.group(1), m.group(3)))
+            continue
         ty, name = part.rsplit(None, 1)
-        out.append(("struct", "S", name) if ty == "struct S" else ("scalar", ty, name))
+        out.append(("scalar", ty, name))
     return out
 
 
@@ -262,52 +446,155 @@ def fmt(ty):
     return "%llu", "(unsigned long long)"
 
 
+def pointee(t):
+    """The struct that a field or result type `struct X *` points to, or None."""
+    m = re.fullmatch(r"(?:const\s+)?struct (\w+)\s*\*", t)
+    return m.group(1) if m else None
+
+
+def struct_lit(sname, v):
+    """A struct value as the braces of a C initialiser; a pointer is the address of a struct of the pool."""
+    parts = []
+    for (f, t), x in zip(RECORDS[sname], v, strict=True):
+        if pointee(t):
+            parts.append("0" if x is None else f"&g{x}")
+        elif t.startswith("struct "):
+            parts.append(struct_lit(t[7:], x))
+        else:
+            parts.append(lit(t, x))
+    return "{%s}" % ", ".join(parts)
+
+
+def which(e, sname, pool):
+    """C: the number of the pool's struct that the pointer e points to, -1 for NULL, -2 for anything else."""
+    text = "-2"
+    for j, (other, _) in reversed(list(enumerate(pool))):
+        if other == sname:
+            text = f"{e} == &g{j} ? {j} : {text}"
+    return f"({e} == 0 ? -1 : {text})"
+
+
+def show_struct(e, sname, pool):
+    """C: print every field of the struct e, the fields of a struct inside it in their place."""
+    out = []
+    for f, t in RECORDS[sname]:
+        if pointee(t):
+            out.append(f'printf(" %d", {which(f"{e}.{f}", pointee(t), pool)});')
+        elif t.startswith("struct "):
+            out.append(show_struct(f"{e}.{f}", t[7:], pool))
+        else:
+            form, cast = fmt(t)
+            out.append(f'printf(" {form}", {cast}{e}.{f});')
+    return " ".join(out)
+
+
+def records(pool):
+    """The pool as the evaluator's records."""
+    recs = [Rec(sname, {}) for sname, _ in pool]
+    for r, (sname, v) in zip(recs, pool):
+        record(sname, v, recs, r)
+    return recs
+
+
+def record(sname, v, recs, into=None):
+    r = into or Rec(sname, {})
+    for (f, t), x in zip(RECORDS[sname], v, strict=True):
+        r.f[f"{sname}.{f}"] = (None if x is None else recs[x]) if pointee(t) else record(t[7:], x, recs) if t.startswith("struct ") \
+            else bool(x) if t == "_Bool" else x
+    return r
+
+
+def number(r, recs):
+    return -1 if r is None else next((j for j, x in enumerate(recs) if x is r), -2)
+
+
+def leaves(r, recs):
+    """What show_struct prints for a record."""
+    out = []
+    for (f, t) in RECORDS[r.type]:
+        x = r.f[f"{r.type}.{f}"]
+        out += [number(x, recs)] if pointee(t) else leaves(x, recs) if t.startswith("struct ") else [int(x)]
+    return out
+
+
 class Case:
     """One function of a batch: its C text, how to call it, and its inputs."""
 
     def __init__(self, name, ret, params, body, inputs):
         self.name, self.ret, self.text, self.body, self.inputs = name, ret, params, body, inputs
         self.params = parse_params(params)
+        self.keeps = False               # the generator's: may a pointer parameter outlive the call?
 
     def source(self):
         return f"{self.ret} {self.name}({self.text or 'void'}) {{\n{self.body}\n}}\n"
 
     def stub(self, k, args):
-        """The C stub that makes this call and prints the result and the arrays."""
-        lines, call, shows = [], [], []
+        """The C stub that makes this call and prints the result, the arrays and the structs of the pool."""
+        pool = getattr(args, "pool", ())
+        lines, call, shows = [f"struct {sname} g{j};" for j, (sname, _) in enumerate(pool)], [], []
+        lines += [f"g{j} = (struct {sname}){struct_lit(sname, v)};" for j, (sname, v) in enumerate(pool)]
         for (kind, ty, name, *rest), a in zip(self.params, args):
             if kind == "scalar":
                 call.append(lit(ty, a))
             elif kind == "struct":
-                call.append("(struct S){%s}" % ", ".join(lit(t, v) for (_, t), v in zip(STRUCT_S, a)))
+                call.append(f"(struct {ty}){struct_lit(ty, a)}")
+            elif kind == "sptr":
+                call.append(f"(struct {ty} *) 0" if a is None else f"&g{a}")
             else:
                 v = f"x{len(lines)}"
                 lines.append(f"{ty} *{v} = mk({len(a)}, sizeof({ty}));" + "".join(f" {v}[{i}] = {lit(ty, x)};" for i, x in enumerate(a)))
                 call.append(v)
                 f, c = fmt(ty)
                 shows.append('printf(" ;");' + "".join(f' printf(" {f}", {c}{v}[{i}]);' for i in range(len(a))))
+        shows += ['printf(" ;"); ' + show_struct(f"g{j}", sname, pool) for j, (sname, _) in enumerate(pool)]
         f, c = fmt(self.ret)
         got = f"{self.name}({', '.join(call)})"
-        run = f'{got}; printf("R {k} 0");' if self.ret == "void" else f'printf("R {k} {f}", {c}{got});'
+        if self.ret == "void":
+            run = f'{got}; printf("R {k} 0");'
+        elif pointee(self.ret):
+            run = f'{self.ret}r_ = {got}; printf("R {k} %d", {which("r_", pointee(self.ret), pool)});'
+        elif self.ret.startswith("struct "):
+            run = f'{self.ret} r_ = {got}; printf("R {k}"); {show_struct("r_", self.ret[7:], pool)}'
+        else:
+            run = f'printf("R {k} {f}", {c}{got});'
         return f"static void c{k}(void) {{ {' '.join(lines)} {run} {' '.join(shows)} }}\n"
 
-    def flat(self, args):
-        """The arguments as the evaluator takes them: a struct as its fields, a _Bool as a bool."""
+    def flat(self, args, mode="flat", recs=()):
+        """The arguments as the evaluator takes them. A struct is its fields, one by one, for a function that was
+        lowered the old way (mode flat), and a record otherwise; a pointer is a record of the pool; a _Bool a bool."""
         out = []
         for (kind, ty, *_), a in zip(self.params, args):
-            if kind == "struct":
+            if kind == "struct" and mode == "flat":
                 out += list(a)
+            elif kind == "struct":
+                out.append(record(ty, a, recs))
+            elif kind == "sptr":
+                out.append(None if a is None else recs[a])
             elif kind == "array":
                 out.append(list(a))
             else:
                 out.append(bool(a) if ty == "_Bool" else a)
         return out
 
-    def expect(self, got, lists):
+    def expect(self, got, lists, recs=()):
         """What the driver prints for an evaluator result."""
         v = got[1]
-        text = "0" if v is None else str(int(v))
-        return " ".join([text] + [";" + "".join(f" {int(x)}" for x in xs) for xs in lists])
+        if pointee(self.ret):
+            text = str(number(v, recs))
+        elif isinstance(v, Rec):
+            text = " ".join(map(str, leaves(v, recs)))
+        else:
+            text = "0" if v is None else str(int(v))
+        return " ".join([text] + [";" + "".join(f" {int(x)}" for x in xs) for xs in lists] + [";" + "".join(f" {x}" for x in leaves(r, recs)) for r in recs])
+
+    def evaluate(self, table, args, watch=None):
+        """One run in the reference evaluator: (result, what the driver must print or None, the Run)."""
+        f = table[self.name]
+        recs = records(getattr(args, "pool", ()))
+        vals = self.flat(args, getattr(f, "mode", "flat"), recs)
+        ev = Run(f, table, watch=watch)
+        got = ev.call(vals)
+        return got, (self.expect(got, [a for a in vals if isinstance(a, list)], recs) if got[0] == "ok" else None), ev
 
 
 DRIVER = r"""
@@ -421,14 +708,15 @@ def check(work, cases):
     for k, (c, i) in enumerate(stubs):
         if c.name not in table:
             continue
-        args = c.flat(c.inputs[i])
-        ev = Run(table[c.name], table)
-        got = ev.call(args)
+        got, text, ev = c.evaluate(table, c.inputs[i])
         for kind, at, held, _ in ev.watch:
             obligations[kind] += 1
             if not held:
                 failed[kind] += 1
-        expect[k] = (got, c.expect(got, [a for a in args if isinstance(a, list)]) if got[0] == "ok" else None, ev.last, ev.claims)
+        expect[k] = (got, text, ev.last, ev.claims)
+        stats["runs with a struct"] += bool(getattr(c.inputs[i], "pool", ()) or any(p[0] == "struct" for p in c.params))
+        stats["runs that exercised aliasing (a field read through another reference than it was written through)"] += bool(ev.alias["same call"])
+        stats["runs where a field written in one call was read in another"] += bool(ev.alias["across calls"])
     san, starts = run_binary(work / "san", sorted(expect))
     plain, _ = run_binary(work / "plain", sorted(k for k, e in expect.items() if e[0][0] == "ok"))
     stats["processes started (san)"] = starts
@@ -478,12 +766,27 @@ class Gen:
             "18446744073709551615UL", "1U", "1L", "1UL", "'a'", "(-1)", "(-2)", "LIMIT", "MID", "(1L << 40)"]
     BIN = ["+"] * 5 + ["-"] * 4 + ["*"] * 3 + ["/"] * 2 + ["%"] * 2 + ["&", "|", "^", "<<", ">>", "<", ">", "<=", ">=", "==", "!=", "&&", "||"]
 
+    # the fields of the prelude's structs that hold a number, as the text after `s.` or `p->`
+    FIELDS = {"S": [("x", "int"), ("y", "unsigned char"), ("z", "long")],
+              "N": [("v", "int"), ("tag", "unsigned char"), ("w", "long"), ("on", "_Bool")],
+              "P": [("a", "short"), ("in.x", "int"), ("in.y", "unsigned char"), ("in.z", "long"), ("u", "unsigned int")]}
+
     def __init__(self, r):
         self.r, self.callable, self.nomem = r, [], False
+
+    def reset(self):
+        """A new file: a call reaches only functions of its own file."""
+        self.callable = []
 
     def program(self, k):
         r = self.r
         self.vars, self.ro, self.arrays, self.structs, self.n, self.calls, self.bounds = {}, {}, {}, [], 0, False, {}
+        # records: ptrs: pointer variable -> struct; clean: those that never hold the address of a local; live: those
+        # that the program takes as not NULL (their fields are in mems); recs: struct variable -> struct; mems: the
+        # fields that can be read and written, as C text -> type; addr: struct variables whose address may be taken
+        self.rec = r.random() < 0.55
+        self.ptrs, self.clean, self.live, self.recs, self.mems, self.addr = {}, set(), set(), {}, {}, set()
+        self.level, self.keeps = 0, False
         params = []
         for i in range(r.randint(1, 3)):
             t = r.choice(self.SCALARS)
@@ -499,31 +802,241 @@ class Gen:
                 c = r.randint(1, 5)
                 params.append(f"{item} a{i}[static {c}]")
                 self.arrays[f"a{i}"] = (item, str(c), c, True)
-        if r.random() < 0.15:
+        ret, body = r.choice(self.SCALARS), []
+        if self.rec:
+            for i in range(r.choice([1, 2, 2, 2, 3])):
+                sn = "N" if r.random() < 0.8 else "P"
+                params.append(f"struct {sn} *r{i}")
+                self.pointer(f"r{i}", sn, r.random() < 0.85, True)
+            if r.random() < 0.3:
+                sn = r.choice(["N", "N", "P", "S"])
+                params.append(f"struct {sn} v0")
+                self.record("v0", sn)
+                self.addr.add("v0")
+            x = r.random()
+            ret = "struct N" if x < 0.1 else "struct S" if x < 0.15 else "struct N *" if x < 0.28 else ret
+        elif r.random() < 0.15:
             params.append("struct S q")
             self.struct("q")
-        ret = r.choice(self.SCALARS)
-        body = self.block(3, r.randint(2, 6), False, False) + [f"return {self.expr(3)};"]
+        self.ret = ret
+        for p in [p for p in sorted(self.live) if r.random() < 0.35]:
+            live, mems = set(self.live), dict(self.mems)            # inside the guard p is NULL: nothing reads through it
+            self.live.discard(p)
+            self.mems = {m: t for m, t in mems.items() if not m.startswith(p + "->")}
+            body += [f"if ({p} == NULL) {{"] + self.result() + ["}"]
+            self.live, self.mems = live, mems
+        if self.rec and r.random() < 0.5:                           # early, before another statement ends the run
+            self.level = 1
+            body += self.record_stmt("probe", 0, False, False) or []
+            self.level = 0
+        body += self.block(3, r.randint(2, 6), False, False) + self.result()
         case = Case(f"f{k}", ret, ", ".join(params), "\n".join("    " + x for x in body), [])
-        if not self.calls and not any(p[0] == "struct" for p in case.params):
+        case.keeps = self.keeps
+        if not self.calls and (self.rec or not any(p[0] == "struct" for p in case.params)):
             self.callable.append(case)
         return case
 
     def struct(self, name):
+        if self.rec:
+            return self.record(name, "S")
         self.structs.append(name)
         for f, t in STRUCT_S:
             self.vars[f"{name}.{f}"] = t
+
+    # ---- records
+    def pointer(self, name, sn, live, clean):
+        self.ptrs[name] = sn
+        if clean:
+            self.clean.add(name)
+        if live:
+            self.open(name)
+
+    def open(self, name):
+        self.live.add(name)
+        for f, t in self.FIELDS[self.ptrs[name]]:
+            self.mems[f"{name}->{f}"] = t
+
+    def record(self, name, sn):
+        self.recs[name] = sn
+        for f, t in self.FIELDS[sn]:
+            self.mems[f"{name}.{f}"] = t
+        if self.level <= 1:                          # a local of the outermost block lives for the whole call
+            self.addr.add(name)
+
+    def psrc(self, sn, clean, plain=False):
+        """A pointer to a struct sn. clean: never the address of a local. plain: a name, NULL or an address only."""
+        r, opts = self.r, ["NULL"]
+        opts += [p for p, t in self.ptrs.items() if t == sn and (not clean or p in self.clean)] * 3
+        if sn == "N" and not plain:
+            opts += [f"{p}->{'next' if self.ptrs[p] == 'N' else 'link'}" for p in sorted(self.live)] * 2
+            opts += [f"{s}.{'next' if t == 'N' else 'link'}" for s, t in self.recs.items() if t != "S"]
+        if not clean:
+            opts += [f"&{s}" for s in sorted(self.addr) if self.recs.get(s) == sn] * 3
+        return r.choice(opts)
+
+    def is_live(self, src):
+        return src.startswith("&") or src in self.live
+
+    def places(self, sn):
+        """C texts of the structs of type sn that can be read: `s`, `*p`, and the S inside a P."""
+        out = [s for s, t in self.recs.items() if t == sn] + [f"*{p}" for p in sorted(self.live) if self.ptrs[p] == sn]
+        if sn == "S":
+            out += [f"{s}.in" for s, t in self.recs.items() if t == "P"] + [f"{p}->in" for p in sorted(self.live) if self.ptrs[p] == "P"]
+        return out
+
+    def braces(self, sn):
+        """An initialiser list for a struct sn."""
+        e = lambda: self.expr(1)
+        if sn == "S":
+            return f"{{{e()}, {e()}, {e()}}}"
+        ptr = self.psrc("N", True)
+        self.keeps = self.keeps or ptr in self.ptrs
+        if sn == "N":
+            return f"{{{e()}, {e()}, {e()}, {e()}, {ptr}}}"
+        inner = self.r.choice(self.places("S")) if self.places("S") and self.r.random() < 0.4 else self.braces("S")
+        return f"{{{e()}, {inner}, {ptr}, {e()}}}"
+
+    def makers(self, ret):
+        return [c for c in self.callable if c.ret == ret]
+
+    def svalue(self, sn):
+        """A struct value of type sn, or None: a variable, `*p`, or a call."""
+        opts = self.places(sn) * 2 + [c for c in self.makers(f"struct {sn}")]
+        got = self.r.choice(opts) if opts else None
+        if isinstance(got, Case):
+            got = self.call(got)
+            self.calls = self.calls or got is not None
+        return got
+
+    def result(self):
+        """The statements that return a value of the function's type."""
+        if pointee(self.ret):
+            src = self.psrc(pointee(self.ret), True)
+            self.keeps = self.keeps or src in self.ptrs
+            return [f"return {src};"]
+        if self.ret.startswith("struct "):
+            src = self.r.choice(self.places(self.ret[7:]) or [None])
+            if src is None:
+                z = self.fresh("z")
+                return [f"struct {self.ret[7:]} {z} = {self.braces(self.ret[7:])};", f"return {z};"]
+            return [f"return {src};"]
+        return [f"return {self.expr(3)};"]
+
+    def record_stmt(self, k, depth, can_break, can_continue):
+        """A statement about structs and pointers, or None if this program has nothing for it."""
+        r = self.r
+        if k == "pdecl" or k == "passign":
+            old = [p for p in self.ptrs] if k == "passign" else []
+            if old:
+                t = r.choice(old)
+                sn, clean = self.ptrs[t], t in self.clean
+            else:
+                t, sn, clean = self.fresh("t"), r.choice(["N"] * 4 + ["P"] * ("P" in self.ptrs.values())), r.random() < 0.6
+            picks = self.makers(f"struct {sn} *")
+            if t in self.live:                       # it stays a pointer that is not NULL
+                srcs = [p for p in self.live if self.ptrs[p] == sn and (not clean or p in self.clean) and p != t]
+                srcs += [] if clean else [f"&{s}" for s in sorted(self.addr) if self.recs.get(s) == sn]
+                if not srcs:
+                    return None
+                src = r.choice(srcs)
+            elif picks and r.random() < 0.3:
+                src = self.call(r.choice(picks))
+                self.calls = self.calls or src is not None
+                src = src or "NULL"
+            else:
+                src = self.psrc(sn, clean)
+            if old:
+                return [f"{t} = {src};"]
+            self.pointer(t, sn, self.is_live(src), clean)
+            return [f"struct {sn} *{t} = {src};"]
+        if k == "ifptr" and depth > 0:
+            maybe = [p for p in self.ptrs if p not in self.live]
+            if not maybe:
+                return None
+            t = r.choice(maybe)
+            return [f"if ({t}{r.choice([' != NULL', '', ' != 0'])}) {{"] + self.block(depth - 1, r.randint(1, 3), can_break, can_continue, t) + ["}"]
+        if k == "walk" and depth > 0:
+            maybe = [p for p in self.ptrs if p not in self.live and self.ptrs[p] == "N"]
+            if not maybe:
+                return None
+            t, w = r.choice(maybe), self.fresh("w")
+            saved = dict(self.ro)
+            self.ro[w] = "int"
+            out = [f"int {w} = 0;", f"while ({w} < 3 && {t} != NULL) {{", f"{w}++;"] + self.block(depth - 1, r.randint(1, 2), True, True, t) \
+                + [f"{t} = {t}->next;", "}"]
+            self.ro = saved
+            self.ro[w] = "int"
+            return out
+        if k == "pstore":
+            to = [f"{p}->{'next' if self.ptrs[p] == 'N' else 'link'}" for p in sorted(self.live)] \
+                + [f"{s}.{'next' if t == 'N' else 'link'}" for s, t in self.recs.items() if t != "S"]
+            if not to:
+                return None
+            src = self.psrc("N", True)
+            self.keeps = self.keeps or src in self.ptrs
+            return [f"{r.choice(to)} = {src};"]
+        if k == "sdecl":
+            sn, s = r.choice(["N"] * 4 + ["S"] * 2 + ["P"] * 2), self.fresh("s")
+            x = r.random()
+            if x < 0.35:
+                out = [f"struct {sn} {s} = {self.braces(sn)};"]
+            elif x < 0.5:
+                out = [f"struct {sn} {s};"] + [f"{s}.{f} = {self.expr(1)};" for f, _ in self.FIELDS[sn]]
+                if sn != "S":
+                    ptr = self.psrc("N", True)
+                    self.keeps = self.keeps or ptr in self.ptrs
+                    out.append(f"{s}.{'next' if sn == 'N' else 'link'} = {ptr};")
+                tail = out[1:]
+                r.shuffle(tail)
+                out = out[:1] + tail
+            else:
+                src = self.svalue(sn)
+                out = [f"struct {sn} {s} = {src};"] if src else [f"struct {sn} {s} = {self.braces(sn)};"]
+            self.record(s, sn)
+            return out
+        if k == "sassign":
+            sn = r.choice(["N"] * 4 + ["S"] * 2 + ["P"] * 2)
+            if not self.places(sn):
+                return None
+            dst = r.choice(self.places(sn))
+            src = self.svalue(sn)
+            return [f"{dst} = {src};"] if src else None
+        if k == "probe":
+            sn = r.choice(["N"] * 5 + ["P", "S"])
+            at = [f"{s}." for s, t in self.recs.items() if t == sn] + [f"{p}->" for p in sorted(self.live) if self.ptrs[p] == sn]
+            ints = [v for v, t in self.vars.items() if t != "_Bool"]
+            if len(at) < 2 or not ints:
+                return None
+            a, b = r.sample(at, 2)
+            t = r.choice(ints)
+            if sn == "N" and a.endswith("->") and r.random() < 0.25:      # a fact about a pointer, and a store that may undo it
+                return [f"if ({a}next != NULL) {{", f"{b}next = NULL;", f"{t} = {a}next->v;", "}"]
+            fa = r.choice(self.FIELDS[sn])[0]
+            fb = fa if r.random() < 0.7 else r.choice(self.FIELDS[sn])[0]
+            mid = [f"{b}{fb} = 0;"]
+            if self.arrays and r.random() < 0.15:
+                arr = r.choice(list(self.arrays))
+                mid = [f"{arr}[{self.index(arr)}] = 0;"]
+            return [f"{a}{fa} = {r.choice(['1', '2', '7'])};"] + mid + [f"{t} = {r.choice(['10', '100', '(-7)'])} / {a}{fa};"]
+        return None
 
     def fresh(self, prefix):
         self.n += 1
         return f"{prefix}{self.n}"
 
-    def block(self, depth, count, can_break, can_continue):
+    def block(self, depth, count, can_break, can_continue, opened=None):
+        """opened: a pointer that is not NULL inside this block."""
         saved = dict(self.vars), dict(self.ro), dict(self.arrays), list(self.structs)
+        mine = dict(self.ptrs), set(self.live), dict(self.recs), dict(self.mems)
+        self.level += 1
+        if opened:
+            self.open(opened)
         out = []
         for _ in range(count):
             out += self.stmt(depth, can_break, can_continue)
         self.vars, self.ro, self.arrays, self.structs = saved
+        self.ptrs, self.live, self.recs, self.mems = mine
+        self.level -= 1
         return out
 
     def stmt(self, depth, can_break, can_continue):
@@ -539,9 +1052,22 @@ class Gen:
             kinds += ["break"]
         if can_continue:
             kinds += ["continue"]
+        if self.rec:
+            kinds += ["pdecl"] * 2 + ["passign"] * 2 + ["ifptr"] * 3 + ["pstore"] * 3 + ["sdecl"] * 3 + ["sassign"] * 3 + ["probe"] * 5 + ["walk"]
         k = r.choice(kinds)
-        targets = [v for v, t in self.vars.items()]
-        numeric = [v for v, t in self.vars.items() if t != "_Bool"]
+        if k == "struct" and self.rec:
+            k = "sdecl"
+        if k in ("pdecl", "passign", "ifptr", "pstore", "sdecl", "sassign", "probe", "walk"):
+            got = self.record_stmt(k, depth, can_break, can_continue)
+            if got is not None:
+                return got
+        targets = [v for v, t in self.vars.items()] + list(self.mems)
+        numeric = [v for v, t in self.vars.items() if t != "_Bool"] + [v for v, t in self.mems.items() if t != "_Bool"]
+        if not targets:                              # nothing to assign to yet
+            t, v = r.choice(self.SCALARS), self.fresh("v")
+            line = f"{t} {v} = {self.expr(2)};"
+            self.vars[v] = t
+            return [line]
         if k == "decl":
             t, v = r.choice(self.SCALARS), self.fresh("v")
             line = f"{t} {v} = {self.expr(2)};"
@@ -642,24 +1168,37 @@ class Gen:
             self.struct(s)
             return [line]
         if k == "return":
-            return [f"if ({self.cond()}) {{ return {self.expr(2)}; }}"]
+            return [f"if ({self.cond()}) {{"] + self.result() + ["}"]
         if k == "break":
             return [f"if ({self.cond()}) {{ break; }}"]
         if k == "continue":
             return [f"if ({self.cond()}) {{ continue; }}"]
         if k == "call":
-            got = self.call()
+            scalar = [c for c in self.callable if not c.ret.startswith("struct ") and (self.rec or not any(p[0] in ("struct", "sptr") for p in c.params))]
+            got = self.call(r.choice(scalar), True) if scalar else None
             if got:
                 self.calls = True
-                return [f"{r.choice(targets)} = {got};"]
+                # the target is found after the call: nothing in it may be read from memory (clower.order)
+                return [f"{r.choice([t for t in targets if t.count('.') + t.count('->') < 2])} = {got};"]
         return [f"{r.choice(targets)} = {self.expr(2)};"]
 
-    def call(self):
+    def call(self, c, wrap=False):
         """A call of an earlier function with arguments that keep its claims true, or None."""
         r = self.r
-        c = r.choice(self.callable)
         args = {}
+        star = False
         for kind, ty, name, *rest in c.params:
+            if kind == "sptr":                      # the address of a local only where the callee keeps no pointer
+                args[name] = self.psrc(ty, c.keeps, plain=True)
+                self.keeps = self.keeps or c.keeps and args[name] in self.ptrs
+            elif kind == "struct":
+                fit = self.places(ty)
+                if star:                             # only one struct argument is read through a pointer (clower.call)
+                    fit = [x for x in fit if x in self.recs]
+                if not fit:
+                    return None
+                args[name] = r.choice(fit)
+                star = star or args[name] not in self.recs
             if kind != "array":
                 continue
             fit = [a for a, (item, n, const, param) in self.arrays.items()
@@ -671,13 +1210,18 @@ class Gen:
             if isinstance(rest[0], str):
                 args[rest[0]] = self.arrays[a][1]
         self.nomem = True                           # beside a call, no memory read: C leaves their order open
-        text = f"{c.name}({', '.join(args.get(p[2]) or self.expr(1) for p in c.params)})"
-        text = text if r.random() < 0.6 else f"({text} {r.choice(['+', '-', '^', '<'])} {self.expr(1)})"
+        plain = [v for v in list(self.vars) + list(self.ro)] + ["3"]    # after `*p` as an argument, nothing that can fail
+        text = f"{c.name}({', '.join(args.get(p[2]) or (r.choice(plain) if star else self.expr(1)) for p in c.params)})"
+        text = text if not wrap or r.random() < 0.6 else f"({text} {r.choice(['+', '-', '^', '<'])} {self.expr(1)})"
         self.nomem = False
         return text
 
     def cond(self):
         r = self.r
+        if self.ptrs and r.random() < 0.2:
+            p = r.choice(list(self.ptrs))
+            q = r.choice([x for x, t in self.ptrs.items() if t == self.ptrs[p]])
+            return r.choice([f"{p} != NULL", f"{p} == NULL", f"!{p}", p, f"{p} == {q}", f"{p} != {q}"])
         if r.random() < 0.6:
             return f"{self.expr(1)} {r.choice(['<', '>', '<=', '>=', '==', '!='])} {self.expr(1)}"
         return self.expr(2)
@@ -722,6 +1266,8 @@ class Gen:
         if depth <= 0 or r.random() < 0.25:
             x = r.random()
             names = list(self.vars) + list(self.ro)
+            if mem and self.mems and r.random() < 0.3:
+                return r.choice(list(self.mems))
             if names and x < 0.55:
                 return r.choice(names)
             if mem and self.arrays and x < 0.7:
@@ -757,20 +1303,45 @@ class Gen:
             if kind == "array" and isinstance(rest[0], str):
                 x = r.random()
                 lengths[rest[0]] = r.randint(1, 5) if x < 0.93 else 0 if x < 0.97 else -1
+        pool, given = [], {}
+        if any(kind in ("sptr", "struct") and ty != "S" for kind, ty, *_ in case.params):
+            ns = range(r.randint(1, 4))
+            pool = [("N", (value("int"), value("unsigned char"), value("long"), r.randint(0, 1), r.choice(ns) if r.random() < 0.55 else None)) for _ in ns]
+            if any(ty == "P" for kind, ty, *_ in case.params if kind in ("sptr", "struct")):
+                pool += [("P", self.value("P", value, pool)) for _ in range(r.randint(1, 2))]
         for kind, ty, name, *rest in case.params:
             if kind == "scalar":
                 out.append(lengths[name] if name in lengths else value(ty))
             elif kind == "struct":
-                out.append(tuple(value(t) for _, t in STRUCT_S))
+                out.append(self.value(ty, value, pool))
+            elif kind == "sptr":                     # NULL now and then; often the struct that another parameter has
+                if r.random() < 0.08:
+                    out.append(None)
+                elif ty in given and r.random() < 0.5:
+                    out.append(given[ty])
+                else:
+                    out.append(r.choice([j for j, (sn, _) in enumerate(pool) if sn == ty]))
+                    given[ty] = out[-1]
             else:
                 n = rest[0] if isinstance(rest[0], int) else max(lengths[rest[0]], 0)
                 out.append([value(ty) for _ in range(n)])
+        return W(pool, *out)
+
+    def value(self, sn, value, pool):
+        """A value of a struct of the prelude; a pointer in it is NULL or a struct of the pool."""
+        out = []
+        for f, t in RECORDS[sn]:
+            if pointee(t):
+                fit = [j for j, (other, _) in enumerate(pool) if other == pointee(t)]
+                out.append(self.r.choice(fit) if fit and self.r.random() < 0.7 else None)
+            else:
+                out.append(self.value(t[7:], value, pool) if t.startswith("struct ") else value(t))
         return tuple(out)
 
 
 def edge_cases():
     """The edge cases, each named e_<name> (div, switch and others are taken in C)."""
-    return [Case("e_" + name, ret, params, re.sub(r"\b(callee|voidcall)\(", r"e_\1(", body), inputs)
+    return [Case("e_" + name, ret, params, re.sub(r"\b(%s)\(" % "|".join(CALLEES), r"e_\1(", body), inputs)
             for name, ret, params, body, inputs in EDGE]
 
 
@@ -805,7 +1376,7 @@ def run(n_programs, runs, seed, batch=100, edges=True, work=None):
         if len(programs) == batch or k == n_programs - 1:
             batches.append(programs)
             programs = []
-            g.callable = []                       # a call reaches only functions of its own file
+            g.reset()
     for i, cases in enumerate(batches):
         got = check(work / f"b{i}", cases)
         total.update(got["stats"])

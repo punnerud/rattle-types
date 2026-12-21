@@ -4,7 +4,9 @@ anyway would seem to catch every fault.
 
 Checks:
   harness   edge cases and random programs: the lowered tree in the reference evaluator against the Go binary, and
-            the list of Go that must be refused by name (harness.py)
+            the list of Go that must be refused by name (harness.py). With nothing planted, and for the faults that
+            only the shared checker can show (CHECKED), also the checker's part: no obligation that it calls proved
+            fails in a run, and none fails that it has no site for
   rules     the stated rules: the Language fields, the width of int that the dumper reports, the kind and the type
             that each parameter gets
 
@@ -37,13 +39,22 @@ FAULTS = [  # (name, where it goes, what it breaks)
     ("append always copies", "evaluate", "append never writes into the spare room of its first argument"),
     ("evaluation order ignored", "golower", "a statement that can fail in two ways lowered left to right, where gc does otherwise"),
     ("string as text", "golower", "a string parameter given the kind text (code points), not bytes"),
+    ("alias facts kept", "shared checker", "a store through a pointer loses nothing that is known of the other places it may be"),
+    ("struct shared", "golower", "a struct assigned, passed or returned without the copy: two names for one record"),
+    ("pointer receiver by value", "golower", "x.M() with a pointer receiver given a copy of x: what the method writes is lost"),
+    ("nil dereference unchecked", "golower", "p.f and *p lowered with no obligation that p is not nil"),
+    ("method of another type", "golower", "x.M() resolved to the method M of another type than x's"),
 ]
+CHECKED = {None, "alias facts kept", "nil dereference unchecked"}      # None: nothing planted
 
 SNIPPET = """package main
 
-func f(a int, b uint8, c bool, xs []int32, s string, m map[string]int64, arr [3]int16, u uint) int { return a }
+type T struct{ x int }
+
+func f(a int, b uint8, c bool, xs []int32, s string, m map[string]int64, arr [3]int16, u uint, p *T, t T, e error, ip *int) int { return a }
 """
-EXPECT_KINDS = {"a": "int", "b": "int", "c": "bool", "xs": "list", "s": "bytes", "m": "map", "arr": "list", "u": "int"}
+EXPECT_KINDS = {"a": "int", "b": "int", "c": "bool", "xs": "list", "s": "bytes", "m": "map", "arr": "list", "u": "int",
+                "p": "ref", "t": "ref", "e": "ref", "ip": "ref"}
 
 
 def check_rules():
@@ -64,20 +75,32 @@ def check_rules():
     fields = (L.ints, L.index, L.bool_is_int, L.text_mod, getattr(L, "division", "trunc"))
     if fields != ("wrap", "from_start", False, "error", "trunc"):
         problems.append(f"Language fields {fields}")
-    if not all(L.errors.get(k) for k in ("divisor", "index", "shift")):
+    if not all(L.errors.get(k) for k in ("divisor", "index", "shift", "nil")):
         problems.append(f"a kind of obligation that Go is said not to panic on: {L.errors}")
     if f"int{dump['header']['int_bits']}" not in L.version:
         problems.append(f"the width of int is not in the version: {L.version}")
     return problems
 
 
+# A listed disagreement that is one of these is a side effect of a fault more often than its direct evidence, so
+# the direct kind (a run that differs, a proved obligation that failed) is shown first where there is one.
+WHAT = ("'refused'", "lowered, and it is outside the subset", "the checker crashed", "('stuck'", "a failed obligation without a site",
+        "PROVED, and it failed")
+
+
 def check_harness(programs, runs, seed):
     from .harness import check, generate
-    got = check(*generate(programs, runs, seed), tag="faults", checker=False)
+    got = check(*generate(programs, runs, seed), tag="faults", checker=next(iter(ACTIVE), None) in CHECKED)
     st = got["stats"]
     n = len(got["disagreements"])
-    return [f"{st.get('disagree', 0)} of {st.get('compared', 0)} runs disagree, {st.get('model stuck', 0)} stuck; "
-            f"first of {n} listed: {got['disagreements'][:1]}"[:600]] if n else []
+    kinds = {}
+    for d in got["disagreements"]:          # what the listed ones are, so that a fault is not counted as caught by a side effect only
+        k = next((w for w in WHAT if w in d), "the evaluator and Go differ")
+        kinds[k] = kinds.get(k, 0) + 1
+    first = sorted(got["disagreements"], key=lambda d: next((len(WHAT) - i for i, w in enumerate(WHAT) if w in d), -1))[:1]
+    return [f"{st.get('disagree', 0)} of {st.get('compared', 0)} runs disagree, {st.get('model stuck', 0)} stuck, "
+            f"{st.get('PROVED, and it failed', 0)} proved and failed, {st.get('failed obligations without a site', 0)} failed without a site; "
+            f"the {n} listed: {sorted(kinds.items())}; first: {first}"[:900]] if n else []
 
 
 def run_checks(a):
@@ -116,7 +139,7 @@ def main(argv=None):
         finally:
             ACTIVE.clear()
         by = [k for k, v in got.items() if v]
-        out["faults"][name] = {"where": where, "what": what, "caught by": by, "first": next((v[0][:300] for v in got.values() if v), None)}
+        out["faults"][name] = {"where": where, "what": what, "caught by": by, "first": next((v[0][:900] for v in got.values() if v), None)}
         if not by:
             out["not caught"].append(name)
     out["caught"] = f"{sum(1 for v in out['faults'].values() if v['caught by'])} of {len(out['faults'])}"

@@ -42,18 +42,20 @@ Lowered:
   conditions (with `break`), `break`, `continue`, `return` with several and with named results, `make` as a whole
   right side, `delete`, `panic` of a constant string, and a call of a function of the same package where no other
   order of evaluation could be seen.
-- **Functions:** plain functions, and methods whose receiver is a value of a subset type (the receiver becomes the
-  first parameter). Calls of methods are refused.
+- **Functions:** plain functions, and methods with a value or a pointer receiver (the receiver becomes the first
+  parameter).
+- **Structs, pointers, nil, methods, errors:** see the next section.
 
 Refused, each by name: goroutines, channels, `select`, `defer`, `recover`, function values and literals, interfaces
-(so every `error`), type switches and assertions, generics, pointers and `&`, pointer receivers, structs, floats and
-complex numbers, `unsafe`, cgo (the dumper runs with cgo off), package-level variables, calls into other packages,
-calls of methods, variadic functions, labels and `goto`, `fallthrough`, `range` over a string, a map, a channel or a
-function, comparisons with `nil`, `string(x)`, `copy`, `clear`, `new`, `print`, `make` inside a larger expression.
+other than `error`, calls of interface methods, type switches and assertions, generics, floats and complex numbers,
+`unsafe`, cgo (the dumper runs with cgo off), package-level variables, variadic functions, labels and `goto`,
+`fallthrough`, `range` over a string, a map, a channel or a function, comparisons of a slice, map or function with
+`nil`, `string(x)`, `copy`, `clear`, `print`, `make` inside a larger expression.
 
 Refused as well, though every part is in the subset: **a statement in which the order of evaluation could be seen and
-Go does not fix it.** See "order" below. `harness.py` holds a file of Go (`REFUSED`) with 40 functions
-outside the subset, each of which must be refused for the reason written beside it, and 3 inside it, which must not.
+Go does not fix it.** See "order" below. `harness.py` holds a file of Go (`REFUSED`) with 60 functions
+outside the subset, each of which must be refused for the reason written beside it, and some inside it, which must
+not (the counts are under "Measured").
 
 ## The rules of Go that were chosen
 
@@ -95,6 +97,66 @@ errors for all three obligations. The version is e.g. `go1.27.5 darwin/arm64 int
   huge size (`size`), `panic("...")` itself (`panic`). The harness compares them like the others; the checker states
   no site for them.
 
+### Structs, pointers, nil, methods and errors
+
+These use the shared model of records and references (`DESIGN.md` 13.1: `Record`, `Field`, `Ref`, `NonNil`).
+
+| Go | The tree |
+|---|---|
+| a struct value `T{a: 1}`, `var t T` | `Record("pkg.T", fields, items)`: a new record; fields left out hold their zero value |
+| `t.f`, `p.f` (p a pointer) | `Field(t, "pkg.T.f", class, kind)`, `Field(NonNil(p), ...)`: following a nil pointer is the obligation `nil` (Go panics) |
+| `u := t`, `f(t)`, `return t`, `t.M()` with a value receiver, `*p` as a value | a new `Record` of the fields read, one per field, also for structs inside: **Go copies, and the tree says so** |
+| `t = u` where `&t` is taken, `*p = u`, `x.inner = u` | one store per field into the record that is there, from a temporary: whoever holds a pointer to it sees the new values |
+| `&t`, `&T{...}`, `new(T)` | `Ref(t)`: the same record. `t` is then a record made in this function, so the pointer is known not to be nil |
+| `&x`, `new(int64)`, `*p` for a pointer to anything but a struct | `x` lives in a box, a record of the one field `*`, from its declaration on: every read and store of `x` goes through it |
+| `nil`, `p == nil`, `p == q`, `p != q` | `Const(None)`, `Cmp` with `same` / `notsame`: identity |
+| `x.M(a)` | a `Call` of the one unit `pkg.T.M` that go/types resolved, with the receiver first: `x` itself for a pointer receiver and a pointer `x` (no nil check: Go has none), `Ref(x)` for a pointer receiver and a variable `x`, a copy for a value receiver (of what `x` points to, with the obligation, if `x` is a pointer) |
+| `strconv.Itoa(n)`, `b.Len()` on a type of another package | a `Call` of the unit by its full name (`strconv.Itoa`, `bytes.Buffer.Len`): the callee's interface, never its body, as for a call inside the package |
+| `error` | an opaque reference that may be nil: compared with `nil`, assigned, passed, returned; `v, err := f()` |
+| `xs = nil`, `return nil` for a slice or a map | the zero value (an empty slice of capacity 0, the nil map), which is what `var xs []T` already was |
+
+**The alias classes** (`cls_of`), which say which stores may change which fields: the underlying type of the place,
+since a Go pointer conversion keeps it. `int64` fields, `*int64` boxes and fields of a named type over `int64` are one
+class (`int` and `uint` are in the class of their width); all pointers are one class; all slices one; strings, bools,
+maps and errors each one. A store through one pointer drops what the checker knows of every other place of that class,
+unless one of the two records was made in the function and never given away (`shared/check.py`, `State.written`).
+
+**What `error` is not.** Nothing of an error is ever read. Refused by name: a call of `err.Error()` (a method of an
+interface), `err == other` for two errors (Go compares what they hold, and that can panic), and a concrete value
+stored or returned as an `error` (`return &MyErr{}`): an implicit conversion to an interface. So a function can test
+and pass on an error, and get one from a call; it cannot make one except through a call into another package
+(`errors.New`), and `fmt.Errorf` is variadic and so refused.
+
+**Also lowered:** slices and arrays of pointers and of errors; `&x.f` and `x.f.M()` with a pointer receiver where the
+field `f` holds a struct (the record inside the outer one is one object for as long as the outer one lives, because
+every store into a struct writes field by field); an array inside a struct, read, sliced, written item by item and
+copied with the struct.
+
+**Refused by name in this part:** `&x.f` for a field that is no struct and `&xs[i]` (a pointer to a field or to an
+element: it would need a box inside the record or the slice), the address of a loop variable (Go makes a new one each
+turn), a pointer to an array, an array inside a struct that is assigned as a whole, by itself or with its struct
+(`x.arr = a`, `*p = t`: Go writes the items in place and a slice of the array would see it; the tree has no such
+store), slices, arrays and maps of structs, maps of pointers or of errors, a field or method promoted from an
+embedded struct, unnamed struct types, `==` on structs, a `switch` on a pointer, conversions between pointer
+types and between struct types, method values and method expressions, a struct whose address is taken as a target of
+a parallel assignment, a composite literal whose keys are out of the order of the fields with a part that can fail.
+
+**Found in what was there before, and now refused:** `t := arr[:]; arr = b` (an array assigned as a whole while a
+slice of it is in use) was lowered as a new list for the name `arr`, so `t` kept the old items; Go assigns an array in
+place, and `t` sees `b`'s. The random programs never assigned an array as a whole, so no run had shown it. Such an
+assignment is refused if the function slices that array anywhere, and a whole-array store into an item of a slice of
+arrays (`xs[i] = b`) always. No function of the fixed samples is affected (the hash comparison says so).
+
+**Order.** A store through one local pointer (`p.f = e`, `*p = e`) runs `e` first and follows the pointer at the
+store: Go's specification says so (an assignment has two phases), gc does so, and the tree does so. A store through
+more than one step (`p.q.f = e`) follows `p` before `e` runs or after, and is refused if the two can fail in different
+ways. gc reads a struct (`*p`, `u.in` as a value) where it stands, left to right: measured, like arithmetic.
+
+**Not modelled, and stated:** what a cross-package callee does is unknown to the checker (its result is any value of
+its type, every record that was given away may have changed); the reference evaluator cannot run such a call, so the
+harness tests them only as far as the tree's shape (`REFUSED`, the `l_pkg` cases). Go's `unsafe` and cgo could make
+a pointer that breaks the alias classes; both are refused inside the subset and trusted not to be used around it.
+
 ### Order
 
 Go fixes the order of function calls, method calls, receive operations and the logical operators among themselves,
@@ -114,7 +176,14 @@ The tree is evaluated left to right, and a store checks its target last. So the 
 no other order could be told apart, and refuses the rest with a reason that ends in "Go leaves the order of
 evaluation open":
 
-- a call (and `append`, which writes) only where everything beside it is a constant or a scalar local;
+- a call (and `append`, which writes) only where everything beside it is a constant, `nil`, or a local that holds a
+  number, a bool, a string, a pointer or an error and whose address is not taken (no callee can change such a value);
+  a call may stand inside another call, among the results of a `return`, or among the fields of a struct literal, if
+  it is the only call there and the parts beside it are constants and locals (`return f(x), nil`, `g(a, f(x))`,
+  `f(x).M()`, `&T{a: f(x), b: b}`): Go runs calls in the order of the text, and nothing else there can fail or change;
+  "constants and locals" includes arithmetic on them that cannot panic (`a + 1`, `a*2 > b`); two calls on the two
+  sides of an operator run in the order of the text; and the operands of `&&` and `||` run one after the other by
+  Go's own rule, so a call in one of them is beside nothing in the others;
 - an assignment through an index, a parallel assignment, and a return with named results only if everything in it
   that can fail fails in one and the same way;
 - any other statement only if no part other than plain arithmetic, indexing, comparisons, `len` and `cap` can fail
@@ -147,6 +216,141 @@ by these commands with their defaults, the harness with seeds 1, 2 and 3 (the sc
 `scratch/goport/final/`, which git ignores).
 
 ## Measured
+
+### With records and references (branch `structs`)
+
+Measured on 2026-12-21 on go1.27.5 darwin/arm64, every run under `taskpolicy -b`, on the code of this branch as it is
+committed (the harness and coverage runs on the commit before the last change to `faults.py`, which changed only what
+the fault report prints; the fault run after it). The sections after this one were measured at 7fcf212, before structs
+and pointers, and are kept as the "before".
+
+**Harness** (`python3 -I goport/run.py harness --programs P --runs R --seed S`):
+
+| | seed 7 (200 programs, 6 inputs) | seed 1 (400 programs, 12 inputs) |
+|---|---|---|
+| random programs kept / dropped by Go's type checker | 194 / 6 | 393 / 7 |
+| random programs refused by the lowering: order of evaluation open | 10 | 25 |
+| functions outside the subset refused for the stated reason (of 60) | 60 | 60 |
+| runs (edge cases + random) | 1868 (764 + 1104) | 5180 (764 + 4416) |
+| runs with a struct, a pointer or an error among the arguments or results | 919 | 2839 |
+| **runs that exercised aliasing** (a record written through one name and read through another) | 157 | 381 |
+|   within one call / across a call (a run can be both) | 67 / 99 | 203 / 224 |
+| not compared: Go leaves the answer open (append's room) | 0 | 10 |
+| evaluator stuck (a failure) | 0 | 0 |
+| **runs compared with the Go binary** | 1868 | 5170 |
+| **agree** | 1868 | 5170 |
+| **disagree** | 0 | 0 |
+| runs in which Go panicked on a nil pointer | 178 | 474 |
+| obligations watched / failed in a run | 8380 / 752 | 33619 / 2323 |
+| obligation `nil`: held / failed | 3359 / 159 | 12779 / 431 |
+| functions through the shared checker (too large for it) | 483 (0) | 665 (2) |
+| obligations by the helper's opinion: proved / moved / unknown / none | 1407 / 616 / 837 / 31 | 2525 / 1092 / 1407 / 39 |
+| **proved, and failed in a run** | 0 | 0 |
+| **failed in a run without a site** | 0 | 0 |
+| failed in a run; the checker had said moved / unknown | 292 / 460 | 663 / 1648 |
+| entries in the list of disagreements | 0 | 0 |
+| seconds (at background priority) | 182.2 | 425.0 |
+
+Together: **7038 runs compared, 7038 agree, 0 disagree; aliasing exercised in
+538 runs.** A run counts as one that exercised aliasing when the evaluator saw a record written through
+one access path and later read through another (two names in one function, or the caller's and the callee's). The
+inputs are made for it: pointer arguments are drawn from a small pool per call, so two parameters often hold the same
+record, and nil is among them.
+
+**Planted faults** (`python3 -I goport/run.py faults`, the edge cases and 120 random programs with 8 inputs, seed 2):
+nothing planted passes (harness and rules); **23 of 23 faults caught**, not caught: none; 315.6 s. The
+18 faults from before are all still caught (shift masked, floor for trunc, int is 32 bits, unsigned as signed, slice bound against len, conversion without wrap, unbounded, constants not exact, negative index, nil map write ok, map read fails, shadow merged, array shared, range array live, tuple assign in sequence, append always copies, evaluation order ignored, string as text). The five new ones:
+
+| Fault | Where | What it breaks | Caught by | Evidence |
+|---|---|---|---|---|
+| alias facts kept | shared checker | a store through a pointer loses nothing that is known of the other places it may be | harness | 0 of 1604 runs disagree, 0 stuck, 4 proved and failed, 0 failed without a site; the 4 listed: [('PROVED, and it failed', 4)]; first: ["('palias', [{'&0': [3, 4, True, None]}, '&0'], 'PROVED, and it failed', 'divisor', (145, 60, 12), ())"] |
+| struct shared | golower | a struct assigned, passed or returned without the copy: two names for one record | harness | 14 of 1604 runs disagree, 0 stuck, 0 proved and failed, 0 failed without a site; the 12 listed: [('the evaluator and Go differ', 12)]; first: ["('pcopy', [{'&0': [3, 4, True, None]}], ('ok', [9, 9]), [{'id': 0, 'v': [9, 4, True, None]}], {'r': [3, 9], 'p': '', 'a': [{'id': 0, 'v': [3, 4, True, None]}]})"] |
+| pointer receiver by value | golower | x.M() with a pointer receiver given a copy of x: what the method writes is lost | harness | 33 of 1589 runs disagree, 2 stuck, 0 proved and failed, 0 failed without a site; the 12 listed: [("'refused'", 4), ("('stuck'", 2), ('the evaluator and Go differ', 6)]; first: ["('mptr', [[1, 2, True, None]], ('ok', [1]), [[1, 2, True, None]], {'r': [6], 'p': '', 'a': [[1, 2, True, None]]})"] |
+| nil dereference unchecked | golower | p.f and *p lowered with no obligation that p is not nil | harness | 0 of 1612 runs disagree, 0 stuck, 0 proved and failed, 154 failed without a site; the 12 listed: [('a failed obligation without a site', 9), ('lowered, and it is outside the subset', 3)]; first: ["('pfield', [None], 'a failed obligation without a site', 'nil', (143, 49, 2))"] |
+| method of another type | golower | x.M() resolved to the method M of another type than x's | harness | 0 of 1461 runs disagree, 57 stuck, 0 proved and failed, 0 failed without a site; the 12 listed: [("('stuck'", 12)]; first: ["('mval', [[1, 2, True, None]], ('stuck', 'the field main.V.A of a main.T'), None)"] |
+
+"alias facts kept" and "nil dereference unchecked" run with the checker step on: the first makes `State.written` in
+`shared/check.py` a no-op (a fact about `p.f` survives a store through `q.f`), and nothing but a proved obligation
+that then fails in a run can show it; the second leaves out `NonNil`, and the evaluator then meets a failed `nil`
+obligation that has no site.
+
+**Coverage on Go's standard library** (`python3 -I goport/run.py coverage`, the same sample: 3000 of 20450 functions,
+seed 20261221, 278 packages):
+
+| | before (7fcf212) | now |
+|---|---|---|
+| lowered | 182 of 3000 = 6.1% | **904 of 3000 = 30.1%** |
+| functions lowered (of 1358) | 152 | 369 |
+| methods lowered (of 1642) | 30 | 535 |
+| crashes of the lowering | 0 | 0 |
+| lowered functions through the checker: crashes / too large | 0 / 0 | 0 / 0 |
+| obligations: proved / moved / unknown / none | 131 / 7 / 123 / 0 | 1092 / 362 / 464 / 5 |
+
+Reasons of the "before" table that no function has any more: struct (1579), pointer (1403), pointer receiver (1382), call of a method (1377), nil (944), error value (an interface) (828), call into another package (726), select (13), builtin println (13), complex number (11), builtin clear (10), range over a string (it decodes UTF-8) (8), fallthrough (8), channels (8), builtin close (7), unsafe (6), a name that is no variable or constant (3).
+Why the other 2096 are refused now (a function counts once for every different reason it has; the last
+column counts the functions for which it is the only reason, for the 15 most common single reasons):
+
+| Reason | functions | share of the sample | the only reason |
+|---|---|---|---|
+| interface value | 748 | 24.9% | 153 |
+| a call inside a larger expression: Go leaves the order of evaluation open | 505 | 16.8% | 47 |
+| package-level variable | 434 | 14.5% | 102 |
+| function value | 276 | 9.2% | 41 |
+| call of a variadic function | 271 | 9.0% | 30 |
+| unsafe.Pointer | 252 | 8.4% | 62 |
+| call of a method of an interface | 235 | 7.8% | 22 |
+| a slice of structs | 191 | 6.4% | 32 |
+| generics | 184 | 6.1% | 42 |
+| a field or method of an embedded struct | 148 | 4.9% | 31 |
+| defer | 130 | 4.3% | 22 |
+| a pointer to a field or to an element | 124 | 4.1% | 33 |
+| function literal | 113 | 3.8% |  |
+| call of a function value | 111 | 3.7% |  |
+| type assertion | 96 | 3.2% |  |
+| interface value: a concrete value stored as an error | 82 | 2.7% | 19 |
+| floating point | 77 | 2.6% | 32 |
+| an unnamed struct type | 73 | 2.4% |  |
+| type switch | 67 | 2.2% |  |
+| builtin copy | 56 | 1.9% |  |
+| variadic parameters | 55 | 1.8% |  |
+| panic of a value that is no constant string | 52 | 1.7% |  |
+| conversion to a string | 50 | 1.7% | 18 |
+| conversion between types that are no integers | 46 | 1.5% |  |
+| nil: a comparison of a slice, map or function with nil | 45 | 1.5% |  |
+| a map of pointers | 44 | 1.5% |  |
+| channel | 41 | 1.4% |  |
+| map with a key that is no int, bool or string | 28 | 0.9% |  |
+
+Unknown obligations in the lowered functions, why: a number or length that a loop changes (127); an attribute or its length (101); the result of a call (99); a length that an unknown call may change (44); a value that differs between paths (43); the value is no reference (22); nothing is known of an argument or its length, and the condition could not be moved (8); an item or slice of a container (8); a part of a value that is no list, bytes or text, or a bound that is no number (7); no sequence or map of the language itself (3).
+
+**No hash moved.** Every function of the fixed sources (the cross-check samples and the harness programs of the
+baseline at fixed seeds) lowered at 7fcf212 and on this branch, hashed over name, parameters, body, generator, shared
+and given: Go 358 the same, 0 moved, 0 no longer lowered, 7 refused before and lowered now; C 335 the same; Java 8216
+the same; Kotlin 166 the same. `python3 -I cli/build.py`: pinned, the sample hash unchanged. The stored index records:
+16876 the same, 0 different. (`hashing.exact` of a Go or C function was never the same twice before: `Claims` printed
+its address. It has a `repr` by content now; the comparison above leaves the claims out so that both sides can be
+compared at all.)
+
+**Python's results are as before** (each output compared with the same run at 7fcf212, timings aside):
+`./run_tests.sh`, `--faults` (18 faults, 0 missed), `--loose` (30368 cases, 0 checks failed), the three
+`--loose --faults --part=K/3` (18, 18 and 17 faults, 0 missed), `antt/check.sh --no-cache` (419 declarations admitted,
+0 not), `python3 -I index/run.py test` (all passed) and `python3 -m javaport.harness --programs 100 --runs 12 --seed 5`
+(the same counts, the 12 Kotlin disagreements that were there before included).
+
+**Runs on earlier code of this branch** (not the final files): the harness at seeds 3 to 16 with 30 to 100 programs
+and 6 inputs while the rules were built; every compared run agreed in the last run of each seed. They found, among
+others: a store through a pointer follows the pointer after the right side has run; gc reads a struct where it
+stands; and the array assignment under "Found in what was there before".
+
+**After the merge of main (a433422) into this branch** (72528d5; only these were run again): `cli/build.py` pinned
+with the same sample hash; the stored index records 16876 the same; the whole `hashing.exact` of every lowered
+function, claims included, the same in two processes with different `PYTHONHASHSEED` (Go 366, C 335, Java 8216,
+Kotlin 166), and the hashes with the claims left out the same as before the merge and as at 7fcf212;
+`./run_tests.sh` and `./run_tests.sh --faults` (18 faults, 0 missed) as at 7fcf212; the Go harness at seed 7 with the
+same counts as before the merge (1868 of 1868 agree); 23 of 23 Go faults caught; the C harness at seed 7 with 1783
+runs and 0 disagreements; 15 of 15 C faults caught; the Java harness as at 7fcf212.
+
+### Before records and references (7fcf212)
 
 All numbers in this section were measured on the final code (the files whose SHA-256 are in
 `scratch/goport/final/code.sha256`), by `scratch/goport/final/run.sh`, on go1.27.5 darwin/arm64, on 2026-12-21, every
@@ -423,16 +627,22 @@ was uploaded (`GOPROXY=off`, and Go uploads only after an opt-in). Every scripte
 
 ## What is not done
 
-- **Structs, pointers, methods on pointers, interfaces.** They are why most real functions are refused (see the
-  coverage table). Simple structs were in the task as "if cheap"; they are not cheap to do exactly (a struct is a
-  value that is copied, `&` makes it shared), so they are refused.
-- **`copy`, `string(x)`, `range` over a string or a map, comparisons with `nil`, `clear`, labels, `fallthrough`,
-  variadic functions, calls of methods, package-level variables and constants of other packages' types.** Each is
-  refused by name.
-- **Calls are narrow.** Only same-package functions of the subset, and only where the order cannot be seen. In the
-  checker a call is a `Call` with the result's declared type and no interface: the callee's obligations are its
-  own, and nothing about its result is known beyond the kind. No project context (`shared` milestone B) is built
-  for Go.
+- **What is still refused around structs and pointers** (each by name; the coverage table says how often):
+  interfaces other than `error` and calls of their methods, a concrete value stored as an `error`, package-level
+  variables, slices, arrays and maps of structs, maps of pointers, fields and methods promoted from an embedded
+  struct, unnamed struct types, `&x.f` for a field that is no struct and `&xs[i]`, pointers to arrays, a whole-array
+  store into a struct field, `==` on structs, method values, variadic calls.
+- **`copy`, `string(x)`, `range` over a string or a map, comparisons of a slice or a map with `nil`, `clear`, labels,
+  `fallthrough`, generics, function values.** Each is refused by name.
+- **A call inside a larger expression is still often refused**: it is lowered only in the shapes listed under
+  "Order", where no other order of evaluation could be seen.
+- **Calls into other packages are tested only as far as the tree's shape.** The lowering writes a `Call` of the unit
+  that go/types resolved; the reference evaluator cannot run a callee it has no tree for, so no run compares such a
+  function with the Go binary. In the checker a call is a `Call` with the result's declared type and no interface:
+  nothing about its result is known beyond the kind, and every record that was given away may have changed. No
+  project context (`shared` milestone B) is built for Go.
+- **Nothing is known of a pointer parameter**: it may be nil and it may alias every other one of its class, so most
+  `nil` obligations on parameters are moved to the caller or stay unknown.
 - **Bounds of `int` parameters and of lengths, and lemmas for truncating division**: not in shared; see NOTES.md.
   They are why many obligations in real code stay unknown.
 - **AnTT was not run.** "Proved" below is the helper's opinion (`shared/prove.py`), as in javaport.

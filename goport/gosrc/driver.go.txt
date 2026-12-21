@@ -1,11 +1,14 @@
-// The harness's driver: reads "name<TAB>[arguments as JSON]" lines, calls the function, and prints one JSON line:
-// {"r": results} or {"p": kind of panic}, and "a": the arguments after the call. goport/harness.py writes the table
+// The harness's driver: reads "name<TAB>[arguments as JSON]<TAB>[heap as JSON]" lines, calls the function, and prints
+// one JSON line: {"r": results} or {"p": kind of panic}, and "a": the arguments after the call. A pointer argument is
+// null or the number of an object of the heap; a pointer in the output is null, or {"id": n, "v": what it points to}
+// where it is met first and {"id": n} after that, counted over the arguments and then the results. goport/harness.py writes the table
 // of functions after this text and compiles it with the functions under test. Standard library only.
 package main
 
 import (
 	"bufio"
 	"encoding/json"
+	"errors"
 	"os"
 	"reflect"
 	"runtime"
@@ -71,10 +74,110 @@ func mapping[K comparable, V any](v any, fk func(any) K, fv func(any) V) map[K]V
 	return out
 }
 
-func o(x any) any { return out(reflect.ValueOf(x)) }
+// heap: the objects that the pointers among a call's arguments point to.
+type heap struct {
+	raw  []any
+	made map[int]reflect.Value
+}
 
-func out(v reflect.Value) any {
+func decv[X any](v any, h *heap) X {
+	var x X
+	reflect.ValueOf(&x).Elem().Set(dec(reflect.TypeOf(&x).Elem(), v, h))
+	return x
+}
+
+func dec(t reflect.Type, v any, h *heap) reflect.Value {
+	out := reflect.New(t).Elem()
+	switch t.Kind() {
+	case reflect.Bool:
+		out.SetBool(v.(bool))
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+		out.SetInt(num[int64](v))
+	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
+		out.SetUint(num[uint64](v))
+	case reflect.String:
+		out.SetString(str(v))
+	case reflect.Struct:
+		xs := v.([]any)
+		for i := 0; i < t.NumField(); i++ {
+			out.Field(i).Set(dec(t.Field(i).Type, xs[i], h))
+		}
+	case reflect.Ptr:
+		if v == nil {
+			return out
+		}
+		id := num[int](v)
+		if p, ok := h.made[id]; ok {
+			return p
+		}
+		p := reflect.New(t.Elem())
+		h.made[id] = p // before it is filled: a struct may point to itself
+		p.Elem().Set(dec(t.Elem(), h.raw[id], h))
+		return p
+	case reflect.Interface:
+		if v != nil {
+			out.Set(reflect.ValueOf(errors.New("an error")))
+		}
+	case reflect.Slice, reflect.Array:
+		extra := 0
+		if m, ok := v.(map[string]any); ok {
+			extra, v = num[int](m["c"]), m["s"]
+		}
+		xs := v.([]any)
+		if t.Kind() == reflect.Slice {
+			out.Set(reflect.MakeSlice(t, len(xs), len(xs)+extra))
+		}
+		for i, x := range xs {
+			out.Index(i).Set(dec(t.Elem(), x, h))
+		}
+	default:
+		panic("driver: an argument of kind " + t.Kind().String())
+	}
+	return out
+}
+
+type key struct {
+	p uintptr
+	t reflect.Type
+}
+
+type enc struct{ ids map[key]int }
+
+func newEnc() *enc { return &enc{map[key]int{}} }
+
+func oerr(e error) any {
+	if e == nil {
+		return nil
+	}
+	return "error"
+}
+
+func (e *enc) o(x any) any { return e.out(reflect.ValueOf(x)) }
+
+func (e *enc) out(v reflect.Value) any {
 	switch v.Kind() {
+	case reflect.Interface:
+		if v.IsNil() {
+			return nil
+		}
+		return "error"
+	case reflect.Ptr:
+		if v.IsNil() {
+			return nil
+		}
+		k := key{v.Pointer(), v.Type()}
+		if id, ok := e.ids[k]; ok {
+			return map[string]any{"id": id}
+		}
+		id := len(e.ids)
+		e.ids[k] = id
+		return map[string]any{"id": id, "v": e.out(v.Elem())}
+	case reflect.Struct:
+		r := make([]any, v.NumField())
+		for i := 0; i < v.NumField(); i++ {
+			r[i] = e.out(v.Field(i))
+		}
+		return r
 	case reflect.Bool:
 		return v.Bool()
 	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
@@ -91,7 +194,7 @@ func out(v reflect.Value) any {
 	case reflect.Slice, reflect.Array:
 		r := make([]any, v.Len())
 		for i := 0; i < v.Len(); i++ {
-			r[i] = out(v.Index(i))
+			r[i] = e.out(v.Index(i))
 		}
 		return r
 	case reflect.Map:
@@ -100,7 +203,7 @@ func out(v reflect.Value) any {
 		}
 		texts := []string{}
 		for it := v.MapRange(); it.Next(); {
-			b, _ := json.Marshal([]any{out(it.Key()), out(it.Value())})
+			b, _ := json.Marshal([]any{e.out(it.Key()), e.out(it.Value())})
 			texts = append(texts, string(b))
 		}
 		sort.Strings(texts)
@@ -120,7 +223,8 @@ func classify(e any) string {
 	}
 	msg := err.Error()
 	for _, p := range [][2]string{{"integer divide by zero", "divisor"}, {"index out of range", "index"}, {"slice bounds out of range", "slice"},
-		{"negative shift amount", "shift"}, {"assignment to entry in nil map", "nilmap"}, {"makeslice", "size"}} {
+		{"negative shift amount", "shift"}, {"assignment to entry in nil map", "nilmap"}, {"makeslice", "size"},
+		{"nil pointer dereference", "nil"}} {
 		if strings.Contains(msg, p[0]) {
 			return p[1]
 		}
@@ -138,23 +242,33 @@ func main() {
 	in := bufio.NewReaderSize(os.Stdin, 1<<20)
 	w := bufio.NewWriterSize(os.Stdout, 1<<20)
 	defer w.Flush()
-	enc := json.NewEncoder(w)
+	jw := json.NewEncoder(w)
 	for {
 		line, err := in.ReadString('\n')
 		if line == "" && err != nil {
 			return
 		}
 		name, raw, _ := strings.Cut(strings.TrimRight(line, "\n"), "\t")
-		d := json.NewDecoder(strings.NewReader(raw))
-		d.UseNumber()
+		raw, objects, _ := strings.Cut(raw, "\t")
 		var args []any
-		if err := d.Decode(&args); err != nil {
-			panic(err)
+		h := &heap{made: map[int]reflect.Value{}}
+		for _, p := range []struct {
+			text string
+			to   *[]any
+		}{{raw, &args}, {objects, &h.raw}} {
+			if p.text == "" {
+				continue
+			}
+			d := json.NewDecoder(strings.NewReader(p.text))
+			d.UseNumber()
+			if err := d.Decode(p.to); err != nil {
+				panic(err)
+			}
 		}
 		f, ok := table[name]
 		if !ok {
 			panic("driver: no function " + name)
 		}
-		enc.Encode(f(args))
+		jw.Encode(f(args, h))
 	}
 }

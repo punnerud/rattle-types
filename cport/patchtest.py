@@ -1,7 +1,12 @@
-"""The C lowering through the shared checker WITH cport/shared-changes.patch applied (DESIGN.md section 13,
-acceptance 2): the harness's edge cases and random programs, each run in the reference evaluator (which harness.py
-holds against compiled C) with every obligation watched. No obligation that the checker would prove may fail in a
-run, and every failed obligation must be a site that the checker found.
+"""The C lowering through the shared checker (DESIGN.md section 13, acceptance 2): the harness's edge cases and
+random programs, each run in the reference evaluator (which harness.py holds against compiled C) with every
+obligation watched. No obligation that the checker would prove may fail in a run, and every failed obligation must
+be a site that the checker found.
+
+This is what tests the aliasing rule of the record model (shared/check.py State.written): the programs write a field
+through one pointer and read it through another, in runs where the two are one struct and in runs where they are
+not, so a fact that the checker wrongly keeps across the write shows as "PROVED, and it failed". A dereference that
+the lowering left without its obligation shows as "a failed obligation without a site".
 
 "Proved" here is the helper's opinion (shared/prove.py Planner), as in tests/looser.py and javaport/patchtest.py:
 more than AnTT accepts, so this is harder on the checker than the results need. AnTT is not run.
@@ -9,8 +14,7 @@ more than AnTT accepts, so this is harder on the checker than the results need. 
 It also checks the patch's own border: a `Fits` node in a language where that kind never fails is refused, a
 `given` fact enters a proof only with its assumption, and a false claim proves nothing true.
 
-Run it against a copy of the repository with the patch in (scratch/cport/patched), never the shared part in place:
-    cd scratch/cport/patched && PYTHONPATH=.:../../.. python3 -m cport.patchtest [--programs N] [--runs M]
+    python3 -B -m cport.patchtest [--programs N] [--runs M] [--seed S] [--antt N]
 """
 import argparse
 import collections
@@ -48,7 +52,8 @@ def programs(n_programs, runs, seed, batch=100):
         cur.append(c)
         if len(cur) == batch or k == n_programs - 1:
             batches.append(cur)
-            cur, g.callable = [], []
+            cur = []
+            g.reset()
     L = language()
     L.check()
     seen, status, grades, kinds, problems, times, why = (collections.Counter(), collections.Counter(), collections.Counter(),
@@ -89,9 +94,9 @@ def programs(n_programs, runs, seed, batch=100):
                 elif x.status == "unknown":
                     why[x.reason[:70]] += 1
             for args in c.inputs:
-                ev = Run(f, table)
-                ev.call(c.flat(args))
+                _, _, ev = c.evaluate(table, args)
                 seen["runs"] += 1
+                seen["runs that exercised aliasing"] += bool(ev.alias["same call"])
                 for kind, at, held, fn in ev.watch:
                     if held:
                         continue
