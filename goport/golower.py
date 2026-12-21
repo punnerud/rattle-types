@@ -999,13 +999,16 @@ class Lowering:
             if et[0] != "tuple" and len(self.result_types) == 1 and self.result_types[0] is not BAD:
                 e = self.value(e, self.result_types[0], et)
             return self.flush([T.Return(e, at=at)])
-        if any(find(rs, is_call)):
-            self.no(CALL_ORDER)
-            return []
+        if any(find(rs, is_call)):               # return f(x), nil: one call, and the rest constants and locals
+            if not self.one_call(rs):
+                self.no(CALL_ORDER)
+                return []
+            self.calls_ok = True
         out = []
         for r, rt in zip(rs, self.result_types):
             e, et = self.ex(r)
             out.append(self.value(e, rt, et) if rt is not BAD else e)
+        self.calls_ok = False
         if self.results and len(failures(tuple(out))) > 1:
             if self.no(ORDER)[1] is BAD:                       # with named results this is a parallel assignment to them (see assign)
                 return []
@@ -1214,17 +1217,29 @@ class Lowering:
             return e
         return T.Prim("truth", (e,), at=e.at)
 
-    def leaf(self, x, scalar=True):
-        """A constant, or a local variable (scalar: of an int, bool or string type, which no call can change)."""
+    def leaf(self, x, scalar=True, copied=False):
+        """A constant, nil, or a local variable (scalar: of an int, bool or string type, a pointer or an error: a
+        value that no call can change, whatever it does to what a pointer points to)."""
         x = unparen(x)
         if x.get("v"):
             return True
         o = x.get("o") if x["k"] == "Ident" else None
+        if o and o["k"] == "nil":
+            return True
         if not o or o["k"] != "var" or o["where"] != "local":
             return False
         if o["id"] in self.boxed:                 # a callee that has its address can change it
             return False
-        return not scalar or self.types.get(o["t"])[0] in ("int", "bool", "string")
+        if copied and o["id"] in self.sliced:     # an array that is read as a whole, and a callee may hold a slice of it
+            return False
+        return not scalar or self.types.get(o["t"])[0] in ("int", "bool", "string", "ptr", "error")
+
+    def one_call(self, parts):
+        """Parts that run one after the other: at most one holds a call, that one is tame, and the others are
+        constants and locals (of any type: what a local holds is the same before and after the call)."""
+        calls = [p for p in parts if any(find(p, is_call))]
+        return len(calls) <= 1 and all(self.leaf(p, scalar=False, copied=True) for p in parts if not any(find(p, is_call))) \
+            and all(self.tame(p) for p in calls)
 
     def tame(self, x):
         """An expression with one call in it, where no order of evaluation shows: whatever stands beside the call is a
@@ -1232,9 +1247,23 @@ class Lowering:
         The call's own arguments are free of calls."""
         x = unparen(x)
         if is_call(x):
-            return not any(find(x["Args"], is_call)) and not any(find(x["Fun"], is_call))
+            fun = unparen(x["Fun"])
+            if not any(find(x["Args"], is_call)) and not any(find(fun, is_call)):
+                return True
+            # f(a, g(b)) and g(b).M(a): one call among the receiver and the arguments, the rest constants and locals.
+            # Go runs calls in the order of the text, and nothing else here can fail or change
+            recv = [fun["X"]] if fun["k"] == "SelectorExpr" and fun.get("sel") == "method" else []
+            if any(find(fun, is_call)) and not recv:
+                return False
+            return self.one_call([*recv, *x["Args"]])
         if x["k"] == "UnaryExpr" and x["Op"] in ("-", "+", "^", "!"):
             return self.tame(x["X"])
+        if x["k"] == "UnaryExpr" and x["Op"] == "&" and unparen(x["X"])["k"] == "CompositeLit":
+            return self.tame(x["X"])
+        if x["k"] == "CompositeLit" and self.types.get(x.get("t"))[0] == "struct":
+            return self.one_call([e["Value"] if e["k"] == "KeyValueExpr" else e for e in x["Elts"]])
+        if x["k"] == "CallExpr" and unparen(x["Fun"]).get("mode") == "builtin" and unparen(x["Fun"]).get("Name") in ("len", "cap") and len(x["Args"]) == 1:
+            return self.tame(x["Args"][0])
         if x["k"] == "BinaryExpr":
             a, b = x["X"], x["Y"]
             if any(find(a, is_call)):
@@ -1567,9 +1596,8 @@ class Lowering:
             return self.no({"recover": "recover", "panic": "panic inside an expression"}.get(name, f"builtin {name}"))
         got = self.callee(x)
         name, recv, sig, what = got or (None, None, None, None)
-        for a in args:
-            if any(find(a, is_call)):
-                self.no(CALL_ORDER)
+        if any(find(args, is_call)) and not self.tame(x):
+            self.no(CALL_ORDER)
         reads = [self.receiver(recv, sig)] if recv is not None else []
         wants = [self.types.get(i) for i in sig["params"]] if sig is not None and len(sig["params"]) == len(args) else [None] * len(args)
         for a, want in zip(args, wants):

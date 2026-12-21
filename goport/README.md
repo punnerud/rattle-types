@@ -163,7 +163,11 @@ The tree is evaluated left to right, and a store checks its target last. So the 
 no other order could be told apart, and refuses the rest with a reason that ends in "Go leaves the order of
 evaluation open":
 
-- a call (and `append`, which writes) only where everything beside it is a constant or a scalar local;
+- a call (and `append`, which writes) only where everything beside it is a constant, `nil`, or a local that holds a
+  number, a bool, a string, a pointer or an error and whose address is not taken (no callee can change such a value);
+  a call may stand inside another call, among the results of a `return`, or among the fields of a struct literal, if
+  it is the only call there and the parts beside it are constants and locals (`return f(x), nil`, `g(a, f(x))`,
+  `f(x).M()`, `&T{a: f(x), b: b}`): Go runs calls in the order of the text, and nothing else there can fail or change;
 - an assignment through an index, a parallel assignment, and a return with named results only if everything in it
   that can fail fails in one and the same way;
 - any other statement only if no part other than plain arithmetic, indexing, comparisons, `len` and `cap` can fail

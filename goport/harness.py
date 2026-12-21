@@ -81,6 +81,7 @@ func quo(a int64, b int64) int64 { return a / b }
 func mkt(a int64, t T) T { t.A += a; return t }
 func tmk(t T, a int64) T { t.A += a; return t }
 func sumnil(xs []int64, a int64) int64 { for _, x := range xs { a += x }; return a + int64(len(xs)) }
+func tail(xs []int64, i int) []int64 { return xs[i:] }
 func setA(p *T, v int64) { p.A = v }
 func swapT(p *T, q *T) { t := *p; *p = *q; *q = t }
 func pick(p *T, q *T, c bool) *T { if c { return p }; return q }
@@ -319,6 +320,20 @@ EDGE = [
     ("inner4", "u *U, v *U", ["int64"], "p := &u.In; v.In.A = 0; p.A = 1; return 10 / v.In.A", [(Box([1, [2, 3, False, None], None]), Box([1, [2, 3, False, None], None])), twice(Box([1, [2, 3, False, None], None]))]),
     ("inner5", "u *U, t *T", ["int64"], "p := &u.In; *u = U{N: 1}; *p = *t; return u.In.A + int64(u.N)", [(Box([1, [2, 3, False, None], None]), t1(40))]),
     ("arrassign", "arr [4]int32, b [4]int32", ["int32", "int32"], "c := arr; arr = b; arr[1] = 77; t := c[:]; return t[0], arr[1]", [([1, 2, 3, 4], [5, 6, 7, 8])]),
+    ("callret2", "a int64, b int64", ["int64", "bool", "error"], "return quo(a, b), true, nil", [(7, 2), (1, 0)]),
+    ("callret3", "p *T, a int64, b int64", ["*T", "int64"], "return p, quo(a, b)", [(t1(), 7, 2), (None, 1, 0)]),
+    ("callret4", "t T, a int64", ["T", "int64"], "return t, t.Add(a)", [([1, 2, True, None], 7)]),
+    ("callnest", "a int64, b int64", ["int64"], "x := sq(quo(a, b)); return x", [(7, 2), (1, 0)]),
+    ("callnest2", "xs []int64, a int64, b int64", ["int", "int64"], "ys := make([]int64, 1, 3); ys = append(ys, quo(a, b)); return len(ys), ys[len(ys)-1]", [(A3, 7, 2), (A3, 1, 0)]),
+    ("callnest3", "p *T, a int64, b int64", ["int64"], "setA(p, quo(a, b)); return p.A", [(t1(), 7, 2), (None, 1, 0), (None, 1, 1)]),
+    ("callnest4", "p *T, a int64, b int64", ["int64"], "p.Bump(two(a, quo(a, b))); return p.A", [(t1(), 7, 2), (None, 1, 0), (None, 1, 1)]),
+    ("callnil", "p *T", ["bool"], "if p.Last() != nil { return true }; return false", [(t1(),), (None,)]),
+    ("callnil2", "p *T, q *T, c bool", ["bool"], "return pick(p, q, c) == q", [(t1(), t1(), True), twice(t1(), True), (None, None, False)]),
+    ("calllit", "a int64, b int64", ["int64", "int32"], "t := T{A: quo(a, b), B: 1}; return t.A, t.B", [(7, 2), (1, 0)]),
+    ("calllit2", "p *T, a int64, b int64", ["int64", "bool"], "q := &T{A: quo(a, b), Next: p}; return q.A, q.Next == p", [(t1(), 7, 2), (None, 1, 0)]),
+    ("callchain", "p *T", ["int64"], "v := p.Last().Get(); return v", [(t1(),), (None,), (t1(1, 2, True, t1(9)),)]),
+    ("callchain2", "p *T, a int64", ["bool"], "ok := p.Last().Last() == p; return ok", [(t1(), 5), (None, 5), (loop1(3), 1)]),
+    ("calllen", "xs []int64, i int", ["int"], "return len(tail(xs, i))", [(A3, 1), (A3, 4), ([], 0)]),
     ("orderp2", "p *T, a int64, b int64", ["int64"], "p.A += a / b; return 0", [(None, 1, 0), (None, 1, 1), (t1(), 1, 0)]),
     ("orderp3", "p *T, q *T", ["int64"], "p.A = q.A; return 0", [(None, t1()), (t1(), None), (None, None)]),
     ("orderp4", "p *T, xs []int64", ["int64"], "return p.A + xs[5]", [(None, A3), (t1(), A3)]),
@@ -429,7 +444,11 @@ func r_order5(xs []int64, a int, b int64) int64 { g := [][]int64{xs}; g[a][0] = 
 func r_order6(xs []int64, ys []int64, a int64, b int64) int64 { xs[ys[9]] = a / b; return 0 }
 func r_order7(xs []int64, a int64, b int64) int64 { xs[5], xs[a/b] = 1, 2; return 0 }
 func r_call1(a int64, xs []int64) int64 { return sq2(a) + xs[0] }
-func r_call2(a int64) int64 { return sq2(sq2(a)) }
+func r_call2(a int64, xs []int64) int64 { return two2(sq2(a), sq2(xs[0])) }
+func two2(a int64, b int64) int64 { return a + b }
+func r_call5(a int64, xs []int64) (int64, int64) { return sq2(a), xs[0] }
+func r_call6(a int64, xs []int64) int64 { return two2(xs[0], sq2(a)) }
+func l_call(a int64) int64 { return sq2(sq2(a)) }
 func r_call3(a int64, xs []int64) int64 { xs[a] += sq2(a); return 0 }
 func r_go(xs []int64) int64 { go bump2(xs); return 0 }
 func r_defer(xs []int64) int64 { defer bump2(xs); return 0 }
@@ -470,7 +489,7 @@ MUST_REFUSE = {"r_order": "more than one way", "r_call": "a call inside a larger
                "r_structslice": "a slice of structs", "r_nilfunc": "function value", "r_loopaddr": "the address of a loop variable",
                "r_structcmp": "== on values", "r_swptr": "a switch on a pointer", "r_ptrarr": "an index into a value that is no slice",
                "r_ptrconv": "conversion between types", "r_methodval": "function value", "r_keys2": "not in the order of the fields", "r_arrlive": "a slice of it may be in use"}
-MUST_LOWER = ("sq2", "bump2", "D.Twice", "D.Set", "l_err", "l_ptr", "l_struct", "l_pkg", "l_pkg2", "l_method", "l_method2", "l_field", "l_store", "l_inner", "l_order", "r_keys", "P.Error", "P.Val")
+MUST_LOWER = ("sq2", "bump2", "D.Twice", "D.Set", "l_err", "l_ptr", "l_struct", "l_pkg", "l_pkg2", "l_method", "l_method2", "l_field", "l_store", "l_inner", "l_call", "two2", "l_order", "r_keys", "P.Error", "P.Val")
 
 
 def check_refusals(work):
