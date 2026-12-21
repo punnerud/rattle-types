@@ -1,0 +1,43 @@
+-- Claims that are FALSE, each with the proof that its true neighbour in Rules.antt has. AnTT must refuse every
+-- theorem here: check.sh runs this file in a second pass and fails unless all of them are rejected. That a proof
+-- attempt is refused does not show that the claim is false; it shows that the checker does not accept just anything.
+from Prim.Native.Nat use suc, zero, ℕ
+from std.Bool use Bool, false, true
+from std.List use List, [], ◌∷◌
+from std.Path use ap, refl, ◌≡◌
+from sqlport.Rules use V3, holds, keep, left_join, missing, found, Pad, no3, null3, put, take, yes3
+
+-- LIMIT pushed below a filter
+limit-below-filter : {A : Type 0} (p : A → Bool) (n : ℕ) (xs : List A) → take n (keep p xs) ≡ keep p (take n xs)
+unfolding take keep put
+limit-below-filter p zero xs = refl
+limit-below-filter p (suc n) [] = refl
+limit-below-filter p (suc n) (x ∷ xs) = ap (λ r. put (p x) x r) (limit-below-filter p n xs)
+
+-- NOT as in two-valued logic: a row that `NOT c` keeps is a row that c drops, and the other way round
+not3 : V3 → V3
+not3 yes3 = no3
+not3 no3 = yes3
+not3 null3 = null3
+
+flip : Bool → Bool
+flip true = false
+flip false = true
+
+not-is-two-valued : (a : V3) → holds (not3 a) ≡ flip (holds a)
+unfolding not3 holds flip
+not-is-two-valued yes3 = refl
+not-is-two-valued no3 = refl
+not-is-two-valued null3 = refl
+
+-- a filter on the RIGHT side's columns pushed through a LEFT join (a row whose right side is missing passes `p`
+-- as a NULL test would not; here p is asked only about found rows, and the padded row is dropped by the filter)
+on-found : {B : Type 0} → (B → Bool) → Pad B → Bool
+on-found p missing = false
+on-found p (found y) = p y
+
+right-through-left : {A B : Type 0} (p : B → Bool) (on : A → B → Bool) (xs : List A) (ys : List B)
+    → keep (λ r. on-found p r.1) (left_join on xs ys) ≡ left_join on xs (keep p ys)
+unfolding left_join keep
+right-through-left p on [] ys = refl
+right-through-left p on (x ∷ xs) ys = refl

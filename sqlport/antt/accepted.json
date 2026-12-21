@@ -1,0 +1,24 @@
+{
+ "verdict": "accepted",
+ "checker": "antt 0.0.0 (build src-3634ee2af1f811e3cf1f23e993f4b8101778bc00b0e1cd3ed79713360ffaf5e6.bid-89b52ef3685d3259ae31a10cafcdd670)",
+ "source": "src/Rules.antt",
+ "sha256": "d29802edb1a4ef06c415e28b16fcc2f33738496f393cca3f027550d4183ff4be",
+ "theorems": [
+  "keep-keep",
+  "keep-all",
+  "keep-map",
+  "map-map",
+  "map-id",
+  "take-map",
+  "take-take",
+  "and3-true",
+  "and3-false",
+  "or3-true",
+  "keep-same",
+  "where-where",
+  "in3-single",
+  "keep-join-left",
+  "keep-join-right",
+  "keep-left_join-left"
+ ]
+}

@@ -1,0 +1,334 @@
+-- A small model of the relational tree, and the planner's simplest rules as theorems about it.
+--
+--   a relation   a list of rows (List A); equal lists are equal bags, so every theorem here also holds for bags
+--   a row        any type A
+--   an expression, a predicate: a function on rows. SQL's three truth values are V3, and a filter keeps a row
+--                when `holds` of the predicate's value is true (true only; NULL and false both drop the row)
+--   Filter = keep, Project = each, Limit = take, inner join = join, left join = left_join (nested loops)
+--
+-- What is NOT proved: that sqlport/evaluate.py is this model. That step is tested (harness.py, ruletest.py).
+from Prim.Native.Nat use suc, zero, ℕ
+from std.Bool use Bool, false, true
+from std.List use List, [], ◌∷◌
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+-- ── the model
+unfoldable pub put : {A : Type 0} → Bool → A → List A → List A
+put true x r = x ∷ r
+put false x r = r
+
+unfoldable pub both : Bool → Bool → Bool
+both true b = b
+both false b = false
+
+unfoldable pub keep : {A : Type 0} → (A → Bool) → List A → List A
+keep p [] = []
+keep p (x ∷ xs) = put (p x) x (keep p xs)
+
+unfoldable pub each : {A B : Type 0} → (A → B) → List A → List B
+each f [] = []
+each f (x ∷ xs) = f x ∷ each f xs
+
+unfoldable pub take : {A : Type 0} → ℕ → List A → List A
+take zero xs = []
+take (suc n) [] = []
+take (suc n) (x ∷ xs) = x ∷ take n xs
+
+unfoldable pub least : ℕ → ℕ → ℕ
+least zero m = zero
+least (suc n) zero = zero
+least (suc n) (suc m) = suc (least n m)
+
+-- ── filter merge and split: Filter(p, Filter(q, X)) = Filter(q AND p, X)
+keep-put : {A : Type 0} (p : A → Bool) (b : Bool) (x : A) (r : List A)
+    → keep p (put b x r) ≡ put (both b (p x)) x (keep p r)
+unfolding keep put both
+keep-put p true x r = refl
+keep-put p false x r = refl
+
+pub keep-keep : {A : Type 0} (p q : A → Bool) (xs : List A)
+    → keep p (keep q xs) ≡ keep (λ x. both (q x) (p x)) xs
+unfolding keep
+keep-keep p q [] = refl
+keep-keep p q (x ∷ xs) =
+    keep-put p (q x) x (keep q xs) ∙ ap (λ r. put (both (q x) (p x)) x r) (keep-keep p q xs)
+
+-- ── Filter(c, X) = X for a condition that is true on every row
+pub keep-all : {A : Type 0} (xs : List A) → keep (λ x. true) xs ≡ xs
+unfolding keep put
+keep-all [] = refl
+keep-all (x ∷ xs) = ap (λ r. x ∷ r) (keep-all xs)
+
+-- ── filter through project: Filter(p, Project(f, X)) = Project(f, Filter(p after f, X))
+each-put : {A B : Type 0} (f : A → B) (b : Bool) (x : A) (r : List A)
+    → each f (put b x r) ≡ put b (f x) (each f r)
+unfolding each put
+each-put f true x r = refl
+each-put f false x r = refl
+
+pub keep-map : {A B : Type 0} (p : B → Bool) (f : A → B) (xs : List A)
+    → keep p (each f xs) ≡ each f (keep (λ x. p (f x)) xs)
+unfolding keep each
+keep-map p f [] = refl
+keep-map p f (x ∷ xs) =
+    ap (λ r. put (p (f x)) (f x) r) (keep-map p f xs)
+    ∙ sym (each-put f (p (f x)) x (keep (λ y. p (f y)) xs))
+
+-- ── project merge and the identity projection
+pub map-map : {A B C : Type 0} (g : B → C) (f : A → B) (xs : List A)
+    → each g (each f xs) ≡ each (λ x. g (f x)) xs
+unfolding each
+map-map g f [] = refl
+map-map g f (x ∷ xs) = ap (λ r. g (f x) ∷ r) (map-map g f xs)
+
+pub map-id : {A : Type 0} (xs : List A) → each (λ x. x) xs ≡ xs
+unfolding each
+map-id [] = refl
+map-id (x ∷ xs) = ap (λ r. x ∷ r) (map-id xs)
+
+-- ── LIMIT through a projection, and LIMIT of a LIMIT
+pub take-map : {A B : Type 0} (f : A → B) (n : ℕ) (xs : List A)
+    → take n (each f xs) ≡ each f (take n xs)
+unfolding take each
+take-map f zero xs = refl
+take-map f (suc n) [] = refl
+take-map f (suc n) (x ∷ xs) = ap (λ r. f x ∷ r) (take-map f n xs)
+
+pub take-take : {A : Type 0} (n m : ℕ) (xs : List A)
+    → take n (take m xs) ≡ take (least n m) xs
+unfolding take least
+take-take zero m xs = refl
+take-take (suc n) zero xs = refl
+take-take (suc n) (suc m) [] = refl
+take-take (suc n) (suc m) (x ∷ xs) = ap (λ r. x ∷ r) (take-take n m xs)
+
+-- ── three-valued logic: what WHERE does with AND
+pub data V3 : Type 0 where
+  yes3 no3 null3 : V3
+
+unfoldable pub and3 : V3 → V3 → V3
+and3 no3 b = no3
+and3 yes3 b = b
+and3 null3 no3 = no3
+and3 null3 yes3 = null3
+and3 null3 null3 = null3
+
+unfoldable pub or3 : V3 → V3 → V3
+or3 yes3 b = yes3
+or3 no3 b = b
+or3 null3 yes3 = yes3
+or3 null3 no3 = null3
+or3 null3 null3 = null3
+
+unfoldable pub holds : V3 → Bool
+holds yes3 = true
+holds no3 = false
+holds null3 = false
+
+pub and3-true : (a b : V3) → holds (and3 a b) ≡ both (holds a) (holds b)
+unfolding and3 holds both
+and3-true yes3 yes3 = refl
+and3-true yes3 no3 = refl
+and3-true yes3 null3 = refl
+and3-true no3 b = refl
+and3-true null3 yes3 = refl
+and3-true null3 no3 = refl
+and3-true null3 null3 = refl
+
+-- constant folding: 0 AND x = 0 and 1 OR x = 1, on either side, also for x NULL
+pub and3-false : (a : V3) → (and3 no3 a ≡ no3) × (and3 a no3 ≡ no3)
+unfolding and3
+and3-false yes3 = (refl, refl)
+and3-false no3 = (refl, refl)
+and3-false null3 = (refl, refl)
+
+pub or3-true : (a : V3) → (or3 yes3 a ≡ yes3) × (or3 a yes3 ≡ yes3)
+unfolding or3
+or3-true yes3 = (refl, refl)
+or3-true no3 = (refl, refl)
+or3-true null3 = (refl, refl)
+
+-- a predicate that agrees with another on every row keeps the same rows
+pub keep-same : {A : Type 0} (p q : A → Bool) → ((x : A) → p x ≡ q x) → (xs : List A) → keep p xs ≡ keep q xs
+unfolding keep
+keep-same p q h [] = refl
+keep-same p q h (x ∷ xs) =
+    ap (λ b. put b x (keep p xs)) (h x) ∙ ap (λ r. put (q x) x r) (keep-same p q h xs)
+
+-- filter merge as SQL has it: two WHEREs in a row keep what one WHERE with the three-valued AND keeps
+pub where-where : {A : Type 0} (p q : A → V3) (xs : List A)
+    → keep (λ x. holds (p x)) (keep (λ x. holds (q x)) xs) ≡ keep (λ x. holds (and3 (q x) (p x))) xs
+where-where p q xs =
+    keep-keep (λ x. holds (p x)) (λ x. holds (q x)) xs
+    ∙ keep-same (λ x. both (holds (q x)) (holds (p x))) (λ x. holds (and3 (q x) (p x)))
+        (λ x. sym (and3-true (q x) (p x))) xs
+
+-- ── a IN (x) is a = x. IN over a list is the three-valued OR of the comparisons (false for no item)
+unfoldable pub in3 : List V3 → V3
+in3 [] = no3
+in3 (v ∷ vs) = or3 v (in3 vs)
+
+pub in3-single : (v : V3) → in3 [ v ] ≡ v
+unfolding in3 or3
+in3-single yes3 = refl
+in3-single no3 = refl
+in3-single null3 = refl
+
+-- ── joins, as nested loops: for each left row, the right rows that the ON accepts
+unfoldable pub app : {A : Type 0} → List A → List A → List A
+app [] b = b
+app (x ∷ a) b = x ∷ app a b
+
+unfoldable pub only : {A : Type 0} → Bool → List A → List A
+only true l = l
+only false l = []
+
+unfoldable pub matches : {A B : Type 0} → (A → B → Bool) → A → List B → List (A × B)
+matches on x [] = []
+matches on x (y ∷ ys) = put (on x y) (x, y) (matches on x ys)
+
+unfoldable pub join : {A B : Type 0} → (A → B → Bool) → List A → List B → List (A × B)
+join on [] ys = []
+join on (x ∷ xs) ys = app (matches on x ys) (join on xs ys)
+
+app-put : {A : Type 0} (c : Bool) (x : A) (r s : List A) → app (put c x r) s ≡ put c x (app r s)
+unfolding app put
+app-put true x r s = refl
+app-put false x r s = refl
+
+keep-app : {A : Type 0} (p : A → Bool) (a b : List A) → keep p (app a b) ≡ app (keep p a) (keep p b)
+unfolding keep app
+keep-app p [] b = refl
+keep-app p (x ∷ a) b =
+    ap (λ r. put (p x) x r) (keep-app p a b) ∙ sym (app-put (p x) x (keep p a) (keep p b))
+
+only-put : {A : Type 0} (c b : Bool) (x : A) (r : List A) → put (both b c) x (only c r) ≡ only c (put b x r)
+unfolding put both only
+only-put true true x r = refl
+only-put true false x r = refl
+only-put false true x r = refl
+only-put false false x r = refl
+
+only-nil : {A : Type 0} (c : Bool) → only {A = A} c [] ≡ []
+unfolding only
+only-nil true = refl
+only-nil false = refl
+
+-- a filter on the left row keeps all of that row's matches, or none
+keep-matches : {A B : Type 0} (p : A → Bool) (on : A → B → Bool) (x : A) (ys : List B)
+    → keep (λ r. p r.0) (matches on x ys) ≡ only (p x) (matches on x ys)
+unfolding keep matches
+keep-matches p on x [] = sym (only-nil (p x))
+keep-matches p on x (y ∷ ys) =
+    keep-put (λ r. p r.0) (on x y) (x, y) (matches on x ys)
+    ∙ ap (λ r. put (both (on x y) (p x)) (x, y) r) (keep-matches p on x ys)
+    ∙ only-put (p x) (on x y) (x, y) (matches on x ys)
+
+join-put : {A B : Type 0} (on : A → B → Bool) (c : Bool) (x : A) (r : List A) (ys : List B)
+    → join on (put c x r) ys ≡ app (only c (matches on x ys)) (join on r ys)
+unfolding join put only app
+join-put on true x r ys = refl
+join-put on false x r ys = refl
+
+-- predicate pushdown through an inner join, into the left side:
+-- Filter(p on L's columns, Join(L, R, on)) = Join(Filter(p, L), R, on)
+pub keep-join-left : {A B : Type 0} (p : A → Bool) (on : A → B → Bool) (xs : List A) (ys : List B)
+    → keep (λ r. p r.0) (join on xs ys) ≡ join on (keep p xs) ys
+unfolding join keep
+keep-join-left p on [] ys = refl
+keep-join-left p on (x ∷ xs) ys =
+    keep-app (λ r. p r.0) (matches on x ys) (join on xs ys)
+    ∙ ap (λ l. app l (keep (λ r. p r.0) (join on xs ys))) (keep-matches p on x ys)
+    ∙ ap (λ l. app (only (p x) (matches on x ys)) l) (keep-join-left p on xs ys)
+    ∙ sym (join-put on (p x) x (keep p xs) ys)
+
+-- ... and into the right side, for the INNER join only:
+-- Filter(p on R's columns, Join(L, R, on)) = Join(L, Filter(p, R), on)
+both-comm : (a b : Bool) → both a b ≡ both b a
+unfolding both
+both-comm true true = refl
+both-comm true false = refl
+both-comm false true = refl
+both-comm false false = refl
+
+matches-put : {A B : Type 0} (on : A → B → Bool) (x : A) (c : Bool) (y : B) (r : List B)
+    → matches on x (put c y r) ≡ put (both c (on x y)) (x, y) (matches on x r)
+unfolding matches put both
+matches-put on x true y r = refl
+matches-put on x false y r = refl
+
+keep-matches-right : {A B : Type 0} (p : B → Bool) (on : A → B → Bool) (x : A) (ys : List B)
+    → keep (λ r. p r.1) (matches on x ys) ≡ matches on x (keep p ys)
+unfolding keep matches
+keep-matches-right p on x [] = refl
+keep-matches-right p on x (y ∷ ys) =
+    keep-put (λ r. p r.1) (on x y) (x, y) (matches on x ys)
+    ∙ ap (λ r. put (both (on x y) (p y)) (x, y) r) (keep-matches-right p on x ys)
+    ∙ ap (λ c. put c (x, y) (matches on x (keep p ys))) (both-comm (on x y) (p y))
+    ∙ sym (matches-put on x (p y) y (keep p ys))
+
+pub keep-join-right : {A B : Type 0} (p : B → Bool) (on : A → B → Bool) (xs : List A) (ys : List B)
+    → keep (λ r. p r.1) (join on xs ys) ≡ join on xs (keep p ys)
+unfolding join keep
+keep-join-right p on [] ys = refl
+keep-join-right p on (x ∷ xs) ys =
+    keep-app (λ r. p r.1) (matches on x ys) (join on xs ys)
+    ∙ ap (λ l. app l (keep (λ r. p r.1) (join on xs ys))) (keep-matches-right p on x ys)
+    ∙ ap (λ l. app (matches on x (keep p ys)) l) (keep-join-right p on xs ys)
+
+-- ── the left join: a left row without a match comes once, with `missing` for the right row (the NULLs)
+pub data Pad (B : Type 0) : Type 0 where
+  missing : Pad B
+  found : B → Pad B
+
+unfoldable pub found_matches : {A B : Type 0} → (A → B → Bool) → A → List B → List (A × Pad B)
+found_matches on x [] = []
+found_matches on x (y ∷ ys) = put (on x y) (x, found y) (found_matches on x ys)
+
+unfoldable pub padded : {A B : Type 0} → A → List (A × Pad B) → List (A × Pad B)
+padded x [] = [ (x, missing) ]
+padded x (r ∷ rs) = r ∷ rs
+
+unfoldable pub left_join : {A B : Type 0} → (A → B → Bool) → List A → List B → List (A × Pad B)
+left_join on [] ys = []
+left_join on (x ∷ xs) ys = app (padded x (found_matches on x ys)) (left_join on xs ys)
+
+keep-found : {A B : Type 0} (p : A → Bool) (on : A → B → Bool) (x : A) (ys : List B)
+    → keep (λ r. p r.0) (found_matches on x ys) ≡ only (p x) (found_matches on x ys)
+unfolding keep found_matches
+keep-found p on x [] = sym (only-nil (p x))
+keep-found p on x (y ∷ ys) =
+    keep-put (λ r. p r.0) (on x y) (x, found y) (found_matches on x ys)
+    ∙ ap (λ r. put (both (on x y) (p x)) (x, found y) r) (keep-found p on x ys)
+    ∙ only-put (p x) (on x y) (x, found y) (found_matches on x ys)
+
+put-only : {A : Type 0} (c : Bool) (v : A) → put c v [] ≡ only c [ v ]
+unfolding put only
+put-only true v = refl
+put-only false v = refl
+
+keep-padded : {A B : Type 0} (p : A → Bool) (x : A) (l : List (A × Pad B))
+    → keep (λ r. p r.0) l ≡ only (p x) l
+    → keep (λ r. p r.0) (padded x l) ≡ only (p x) (padded x l)
+unfolding keep padded
+keep-padded p x [] h = put-only (p x) (x, missing)
+keep-padded p x (r ∷ rs) h = h
+
+left_join-put : {A B : Type 0} (on : A → B → Bool) (c : Bool) (x : A) (r : List A) (ys : List B)
+    → left_join on (put c x r) ys ≡ app (only c (padded x (found_matches on x ys))) (left_join on r ys)
+unfolding left_join put only app
+left_join-put on true x r ys = refl
+left_join-put on false x r ys = refl
+
+-- predicate pushdown through a LEFT join, into the left side (the side that is valid):
+-- Filter(p on L's columns, Join(left, L, R, on)) = Join(left, Filter(p, L), R, on)
+pub keep-left_join-left : {A B : Type 0} (p : A → Bool) (on : A → B → Bool) (xs : List A) (ys : List B)
+    → keep (λ r. p r.0) (left_join on xs ys) ≡ left_join on (keep p xs) ys
+unfolding left_join keep
+keep-left_join-left p on [] ys = refl
+keep-left_join-left p on (x ∷ xs) ys =
+    keep-app (λ r. p r.0) (padded x (found_matches on x ys)) (left_join on xs ys)
+    ∙ ap (λ l. app l (keep (λ r. p r.0) (left_join on xs ys)))
+        (keep-padded p x (found_matches on x ys) (keep-found p on x ys))
+    ∙ ap (λ l. app (only (p x) (padded x (found_matches on x ys))) l) (keep-left_join-left p on xs ys)
+    ∙ sym (left_join-put on (p x) x (keep p xs) ys)
