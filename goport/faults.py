@@ -82,13 +82,25 @@ def check_rules():
     return problems
 
 
+# A listed disagreement that is one of these is a side effect of a fault more often than its direct evidence, so
+# the direct kind (a run that differs, a proved obligation that failed) is shown first where there is one.
+WHAT = ("'refused'", "lowered, and it is outside the subset", "the checker crashed", "('stuck'", "a failed obligation without a site",
+        "PROVED, and it failed")
+
+
 def check_harness(programs, runs, seed):
     from .harness import check, generate
     got = check(*generate(programs, runs, seed), tag="faults", checker=next(iter(ACTIVE), None) in CHECKED)
     st = got["stats"]
     n = len(got["disagreements"])
-    return [f"{st.get('disagree', 0)} of {st.get('compared', 0)} runs disagree, {st.get('model stuck', 0)} stuck; "
-            f"first of {n} listed: {got['disagreements'][:1]}"[:600]] if n else []
+    kinds = {}
+    for d in got["disagreements"]:          # what the listed ones are, so that a fault is not counted as caught by a side effect only
+        k = next((w for w in WHAT if w in d), "the evaluator and Go differ")
+        kinds[k] = kinds.get(k, 0) + 1
+    first = sorted(got["disagreements"], key=lambda d: next((len(WHAT) - i for i, w in enumerate(WHAT) if w in d), -1))[:1]
+    return [f"{st.get('disagree', 0)} of {st.get('compared', 0)} runs disagree, {st.get('model stuck', 0)} stuck, "
+            f"{st.get('PROVED, and it failed', 0)} proved and failed, {st.get('failed obligations without a site', 0)} failed without a site; "
+            f"the {n} listed: {sorted(kinds.items())}; first: {first}"[:900]] if n else []
 
 
 def run_checks(a):
@@ -127,7 +139,7 @@ def main(argv=None):
         finally:
             ACTIVE.clear()
         by = [k for k, v in got.items() if v]
-        out["faults"][name] = {"where": where, "what": what, "caught by": by, "first": next((v[0][:300] for v in got.values() if v), None)}
+        out["faults"][name] = {"where": where, "what": what, "caught by": by, "first": next((v[0][:900] for v in got.values() if v), None)}
         if not by:
             out["not caught"].append(name)
     out["caught"] = f"{sum(1 for v in out['faults'].values() if v['caught by'])} of {len(out['faults'])}"
