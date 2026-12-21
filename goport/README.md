@@ -344,6 +344,57 @@ goport's patch on top).
 The two checks that need AnTT print "SKIPPED: no AnTT" in both runs. `tests/run.py --loose --faults` and the porting path (`tests/run.py` without `--loose`) were not run; the
 patch touches only the checking path.
 
+### AnTT as the judge
+
+`python3 -I goport/run.py anttcheck programs | corpus | faults` (`anttcheck.py`, with `javaport/anttjudge.py`, which
+knows no language), on 2026-12-21, `shared/` at 7fcf212 (`check.py` 24a101d9…, `prove.py` 044ab78d…), AnTT kernel
+build `src-3634ee2a….bid-89b52ef3…`. Every lowered function goes through `shared/demand.py` as a Python function
+does in `survey/measure.py`: each planned proof becomes theorem text, and a site is proved or moved only if AnTT's
+kernel admitted every theorem it rests on. The random programs are the harness's 400 with 12 inputs (seed 1), its
+edge cases and 11 probes aimed at `Wrap`, truncating division, `Reslice`, `cap` and the index from the start. The
+real code is the 182 functions that lower whole of the coverage sample (3000, seed 20261221); it is never run.
+
+| | functions | sites | proved by AnTT | moved | unknown | not tried | none | helper: proved / moved / unknown | disagreements |
+|---|---|---|---|---|---|---|---|---|---|
+| random programs and edge cases | 522 | 4119 | 1747 | 616 | 1608 | 84 | 64 | 1747 / 616 / 1608 | 0 |
+| standard library, lowered whole | 182 | 261 | 131 | 7 | 123 | 0 | 0 | 131 / 7 / 123 | 0 |
+
+- **No disagreement.** AnTT admitted every theorem that the flow asked for: 630 for the random programs, 81 for the
+  standard library. The 84 not tried are the sites of 4 functions over the checker's budget. 906 of the 1747 proved
+  sites of the random programs are trivial (no unknown in the goal), and 83 of the 131 of the standard library.
+- **The safety net.** 4936 runs were compared with the Go binary and all agree. 888 sites that AnTT admitted were reached by those runs, 12049 times; none failed. 2174 obligations
+  failed in the runs, all at sites that were moved or unknown.
+- **A fault of the planner** (AnTT is never asked, so it is no disagreement): after a `Wrap`, the paths "does not fit"
+  are kept even where the guards rule them out, and the helper finds no proof on them. 47 of the 1608 unknown sites
+  of the random programs and 4 of the 123 of the standard library are unknown only on such paths, by the helper's
+  own count. javaport's README has the reduced example; `if len(xs) < 5 { return len(xs[:len(xs)+1]) }` is one in Go.
+- **Planted faults** (`anttcheck faults --programs 20 --runs 6 --seed 2`; nothing planted: 0 disagreements, 0
+  failures). 6 of 6 caught. A fault in what the checker says of a node gives true theorems about a wrong model: AnTT
+  admits them, and only the runs catch it.
+
+  | Fault | Where | Caught by |
+  |---|---|---|
+  | Wrap: a value one above the range is taken to fit | `check.Run.wrap` | a run of the Go binary (`q_wrapfit`, 2^31) |
+  | index from the start: `0 <= i` left out of the goal | `check.Run.index` | a run of the Go binary (3 failures, first `slicehi`) |
+  | truncating `/` and `%` given the terms of floor division | `check.Run.arith` | a run of the Go binary (`q_truncrem`, -1 % 4), and AnTT refused 4 theorems |
+  | Wrap: the text says `z <= hi + 1` where the planner knows `z <= hi` | `prove.theorem` | AnTT refused (2 theorems, `q_wraptop`, `q_wraptop8`) |
+  | Reslice: `lo <= hi` left out of the goal | `check.Run.reslice` | a run of the Go binary (`q_reslice`, `xs[2:1]`) |
+  | cap: the capacity taken to be above the length | `check.Run.capacity` | a run of the Go binary (`q_capacity`, `xs[:4]` of 3 items) |
+
+  A first run of this (60 programs) caught 5 of 6: its probe for the capacity, `xs[:len(xs)+1]`, has a `Wrap` in it and
+  is unknown with or without the fault, by the planner's fault above. The probe is now `xs[:4]` after `len(xs) == 3`.
+  The 4 theorems that AnTT refused under "trunc as floor" are refused for the fault of the theorem text that
+  javaport's README describes (the inner proof of `remainder-positive` lacks `and-mask`).
+- **Cost.** Batching is used: the theorems of all functions are gathered and sent 300 to a run. Random programs: 3
+  runs of AnTT, 3.0 s for 630 theorems, 0.006 s a function. Standard library: 1 run, 0.6 s. With a run for each
+  function (`--batch 0`): 214 runs, 83.1 s, a median of 0.39 s for a function that needs one; the results of all 4119
+  sites are the same in both ways. The checker is the cost, not AnTT: 1044 s for building, lowering and three passes
+  of the checker over the 522 functions, at background priority.
+- **`scratch/anttjvm/shared-fix.patch`** (not applied; tested in a copy of `shared/` with
+  `python3 -I scratch/anttjvm/run_fixed.py goport.anttcheck ...`): with it, proved sites go from 1747 to 1762 in the
+  random programs (899 reached by runs, none failed) and from 131 to 136 in the standard library, and AnTT refuses
+  nothing. Its `Wrap` hunk loses proofs in java.base, so it should not be taken as it is; see the patch file.
+
 ### Runs on earlier code (not the final files)
 
 - The first run of the edge cases alone: 444 runs, 438 agree, 2 disagree, 4 stuck in the evaluator, 1 function
