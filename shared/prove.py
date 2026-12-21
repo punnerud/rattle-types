@@ -77,6 +77,9 @@ class Text:
         """The lemmas of a remainder by an unknown need its divisor to be positive: only where that follows."""
         good = [text for text, a in self.lemmas.items()
                 if a[0] == "and" or clash([*hyps, *negate(("le", -a[2] + 1))])]
+        masks = [text for text, a in self.lemmas.items() if a[0] == "and"]
+        if masks:                                    # that the divisor is positive may itself rest on a mask's bounds
+            good = [text.replace("(omega floors)", f"(omega ({', '.join(['floors', *masks])}))") for text in good]
         return f"omega ({', '.join(['floors', *good])})" if good else "omega floors"
 
 

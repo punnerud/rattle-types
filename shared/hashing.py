@@ -51,7 +51,15 @@ def text(x, rename=None, out=None):
     elif isinstance(x, dict):
         out.append("{" + ",".join(f"{k!r}:" + "".join(text(v, rename, [])) for k, v in sorted(x.items(), key=lambda kv: repr(kv[0]))) + "}")
     else:
-        out.append(f"{type(x).__name__}:{x!r}")
+        r = repr(x)
+        if " object at 0x" in r and hasattr(x, "__dict__"):
+            # an object with no text form of its own (an adapter's Claims): its repr is a memory address, which
+            # differs between processes. Its fields are its text. Values with a real repr keep their old text.
+            out.append(type(x).__name__ + "<")
+            text(vars(x), rename, out)
+            out.append(">")
+        else:
+            out.append(f"{type(x).__name__}:{r}")
     return out
 
 
@@ -101,5 +109,5 @@ def reuse_key(f, context_used, language, extra=()):
     """The key under which a result about f may be reused: its shape, the interfaces it used, the constants and
     receiver facts it saw, the language. Equal code in another context is another claim."""
     return _h(repr([shape(f), sorted(context_used.items()), sorted((k, repr(v)) for k, v in f.constants.items()),
-                    repr(f.me), language.name, language.version, list(extra),
+                    "".join(text(f.me)), language.name, language.version, list(extra),
                     *(["".join(text(f.given))] if getattr(f, "given", ()) else [])]))
