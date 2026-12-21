@@ -209,7 +209,8 @@ class Project:
         """What a check of fn may take from the units that it calls."""
         if fn and self.charges:
             self.interface(fn)                     # so that its cycle of calls is known: the requirements are settled by cycle
-        return Context(self, self.groups.get(fn, frozenset({fn}) if fn else frozenset()), fn)
+        mine = fn if fn and self.charges and self.tree(fn) is not None else None      # a function that is no unit of the project
+        return Context(self, self.groups.get(fn, frozenset({fn}) if fn else frozenset()), mine)      # (a nested one) is checked as before
 
     # ---- what a unit asks of its callers (boundary.py)
     def requirements(self, fn):

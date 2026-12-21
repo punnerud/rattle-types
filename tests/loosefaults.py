@@ -2,10 +2,29 @@
 or prover that says yes too easily. Each must be caught by a check of looser.py."""
 import dataclasses
 from pyport import declared as PD, lang, lock, mapkeys, project as PP
-from shared import check as K, demand, formulas, linear, prove as P, project as SP, tree as T
+from shared import boundary as B, check as K, demand, formulas, linear, prove as P, project as SP, tree as T
 
 real_forget, real_changed, real_escape, real_bound, real_havoc = K.State.forget, K.State.changed, K.State.escape, K.bound, K.Run.havoc
 real_index, real_fetch, real_made = K.Run.index, K.Run.fetch, K.Run.made
+
+
+real_within, real_fits, real_callers, real_demands, real_bind, real_returning = B.within, B.fits, PP.Modules.callers, SP.Context.demands, PP.bind, B.returning
+
+
+def entry_kept(self, under=None, everything=False, spare=None):
+    old = {k: v for k, v in self.keys.items() if k[1] == K.ENTRY}
+    real_forget(self, under, everything, spare)
+    self.keys.update(old)
+
+
+def lenient_fits(run, s, v, ty, what="the value"):
+    got = real_fits(run, s, v, ty, what)
+    return B.Fit("yes", tags=v.tags) if got.how == "unknown" else got
+
+
+def near_callers(self, unit):
+    calls, open_ = real_callers(self, unit)
+    return [c for c in calls if c[0].partition(":")[0] == unit.partition(":")[0]], open_
 
 
 def keeps(part):
@@ -227,5 +246,20 @@ FAULTS = [  # (what, the changes, the checks that may catch it)
     ("a suggested loop fact counts before it is checked", unproved("suggested")),
     ("a suggested type is taken with no assumption", [(demand, "Suggested", bare_types)]),
     ("over a budget is reported as unknown, not as not tried", [(demand, "missing", lambda run: ("unknown", "the checker gives no result for it")), (P.Planner, "plan", unknown_plan)]),
+    # milestone D: requirements moved to the callers, declared types at calls and returns
+    ("a key is asked of the callers though the callee may have removed it", [(B, "untouched", lambda s, o: True)]),
+    ("the keys that a parameter's map had at entry survive unknown code", [(K.State, "forget", entry_kept)]),
+    ("an Optional value is accepted where its value is declared", [(B, "within", lambda have, want, bool_is_int=True: real_within(have.sure(), want, bool_is_int))]),
+    ("an argument of unknown type is accepted", [(B, "fits", lenient_fits)]),
+    ("only the calls in the callee's own module are counted", [(PP.Modules, "callers", near_callers)]),
+    ("a call inside a cycle of calls is not charged", [(SP.Context, "demands", lambda self, fn: None if fn in self.group else real_demands(self, fn))]),
+    ("a requirement that a caller moves on counts as met", [(B.Ledger, "met", lambda self, c: c["calls"] > 0 and c["proved"] + c["moved"] == c["calls"] and not c["open"])]),
+    ("a unit counts as closed though a use of it is no resolved call", [(PP.Modules, "callers", lambda self, unit: (real_callers(self, unit)[0], False))]),
+    ("one proved call is enough for a declaration to count as checked", [(B.Ledger, "met", lambda self, c: c["proved"] > 0 and not c["open"])]),
+    ("arguments by keyword are bound by position", [(PP, "bind", lambda call, d, reads, method: real_bind(PP.ast.Call(call.func, call.args + [k.value for k in call.keywords], []), d, reads, method))]),
+    ("the end of a body is no return", [(B, "returning", lambda run, s, node, v: real_returning(run, s, node, v) if node is not None else None)]),
+    ("a caller's key leaves out what the callee asks", [(SP.Project, "contract", lambda self, fn: self.interface(fn).digest())]),
+    ("a declaration counts as checked though another that reads the same is used", [(B, "rests", lambda tags: tuple(sorted({(t.of, t.cls, t.text) for t in tags if isinstance(t.of, tuple)}, key=repr)))]),
+    ("the items of a list count as checked for good at the call", [(B, "settled_type", lambda ty: ty.known())]),
     ("a check gives the caller's work budget back larger", [(K, "check", (lambda real: lambda f, language, context=None, extra=None, face=False: (real(f, language, context, extra, face), setattr(linear.Meter, "left", 10 ** 9))[0])(K.check))]),
 ]

@@ -118,12 +118,19 @@ def key_text(key):
     return key[2] if key[0] == "const" else "a key"
 
 
+def untouched(s, o):
+    """Has the map every key that it had at entry? Only while nothing that may remove a key has run: a deletion, a
+    method that removes, unknown code that can reach the map, a loop that does one of these (check.py drops ENTRY
+    wherever it drops a key)."""
+    return (o.obj, ENTRY) in s.keys
+
+
 def asked_key(run, s, site, o, j, hop=0, tags=frozenset()):
     """o[j], where the key is not known to be there. If o is a parameter's map from which nothing can have removed
     a key since entry, and j is a constant or a parameter's value at entry, then the key is asked of the callers: the
     site gets a goal that holds under that requirement. True if it did."""
     key = j if isinstance(j, tuple) else j.key()
-    if not charges(run) or not o.obj or key is None or o.obj not in run.entry_obj or (o.obj, ENTRY) not in s.keys:
+    if not charges(run) or not o.obj or key is None or o.obj not in run.entry_obj or not untouched(s, o):
         return False
     if o.kind not in ("map", "any") or hop > CHAIN:
         return False
@@ -138,7 +145,7 @@ def asked_key(run, s, site, o, j, hop=0, tags=frozenset()):
     said = f"{key[2] if key[0] == 'const' else names[ref[1]]} in {names[d]}"
     need = Req("index", (), (("key", d, ref),), said, hop)
     guess = {K.Tag("guess", f"{o.name}: a map", o.obj, ("map",))} if o.kind == "any" else set()
-    held = frozenset(s.keys[o.obj, ENTRY] | o.tags | guess | tags)
+    held = frozenset(s.keys.get((o.obj, ENTRY), frozenset()) | o.tags | guess | tags)
     name = ("prop", f"key {key} of {o.obj}")
     site.goals.append(K.Goal((name,), ((name, held, None),), held, s.typed, (need,), hop))
     s.keys[o.obj, key] = held                      # past this point the key was there

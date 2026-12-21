@@ -14,6 +14,7 @@ from negative import NEGATIVE
 import locktests
 import looser
 import projecttests
+import dtests
 import ctests
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -437,4 +438,6 @@ LOOSE = {"the border": (lambda r, size: looser.border(need), 0), "forget": (lamb
          "loop facts as text": (lambda r, size: ctests.texts(need), 0),
          "budgets": (lambda r, size: ctests.budgets(need), 0),
          "proofs on demand": (lambda r, size: ctests.on_demand(need, LOW), 0),
-         "random programs, declared": (lambda r, size: ctests.typed_programs(need, r, size), 300)}
+         "random programs, declared": (lambda r, size: ctests.typed_programs(need, r, size), 300),
+         # milestone D
+         "requirements and types at calls": (lambda r, size: dtests.boundary(need), 0)}

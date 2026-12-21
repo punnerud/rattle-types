@@ -13,7 +13,7 @@ import faults
 import looser
 from pyport import declared as D, lang, loose
 from pyport.project import Modules, translate
-from shared import assume, borrow, check as K, demand, formulas, prove as P
+from shared import assume, borrow, boundary as B, check as K, demand, formulas, prove as P
 
 LIB = """
 def unknown(): pass
@@ -482,6 +482,31 @@ GD = {'a': 1, 'b': (1, 2)}
 def tup(a) -> tuple[int, int]: return (a, a)
 def opt(a) -> tuple[int, int] | None: return (a, a) if a > 0 else None
 """
+# Milestone D: functions that ask something of their callers (an index in range, a divisor, a key of a map) and whose
+# parameters and results are declared. q_drop and q_swap change what they were given before they read it.
+BORDER = """
+def q_at(ws: list[int], k: int) -> int: return ws[k]
+def q_div(a: int, b: int) -> int: return a // b
+def q_key(m: dict) -> int: return m['a']
+def q_look(m: dict, key: str): return m[key]
+def q_first(t: tuple[int, int]) -> int: return t[0]
+def q_size(v: int | None) -> int:
+    if v is None: return 0
+    return v
+def q_len(t: tuple[int, int] | None) -> int: return 0 if t is None else t[1]
+def q_next(ws: list[int], k: int) -> int: return q_at(ws, k + 1)
+def q_mid(m: dict) -> int: return q_key(m)
+def q_drop(m: dict, key: str):
+    m.pop(key, None)
+    return m[key]
+def q_swap(ws: list[int], k: int) -> int:
+    ws.pop()
+    return ws[k]
+def q_down(ws: list[int], k: int) -> int:
+    if k > 0: return q_down(ws, k - 2)
+    return ws[k]
+def q_two(a: int) -> tuple[int, int]: return (a, a)
+"""
 SEEN = {}
 
 
@@ -505,16 +530,41 @@ class Typed(looser.Programs):
         else:
             head += "def gd(): return len(GD), GD.get('zz'), 'a' in GD\n"
         src = src.replace("(i1, i2, xs, ys, o):", "(i1: int, i2: int, xs: list[int], ys: list[int], o):")
-        return head + src
+        return head + BORDER + src
 
     def library(self):
         return LIB.replace("def pair(): return (1, 2)", "def pair(): return (1,)").replace("return (1, 2) if x else None", "return (1,) if x else None") if self.wrong == "stub" else LIB
 
     def stmt(self, depth, loop):
         r, pad = self.r, " " * depth
-        if r.random() > .3:
+        if r.random() > .45:
             return super().stmt(depth, loop)
         c = r.choice(["0", "1", "-1", "2"])
+        if r.random() < .4:                        # a call that is charged with what the callee asks
+            i, xs, key = r.choice(self.ints), r.choice(self.lists), r.choice(["'a'", "'a'", "'k'", "'zz'"])
+            lost = r.choice(["", "", "", f"{pad}m.pop('a')\n", f"{pad}m.clear()\n", f"{pad}shrink_kept()\n", f"{pad}keep(m)\n{pad}shrink_kept()\n", f"{pad}del m['a']\n", f"{pad}m['a'] = 3\n", f"{pad}o.touch()\n"])
+            return r.choice([
+                lambda: f"{pad}q_at({xs}, {self.int(1)})",
+                lambda: f"{pad}if 0 <= {i} < len({xs}): q_at({xs}, {i})",
+                lambda: f"{pad}if {xs}: q_at({xs}, {r.choice(['0', '-1', '1'])})",
+                lambda: f"{pad}q_at([1, 2, 3], {r.choice(['0', '2', '3', '-3', '-4', i])})",
+                lambda: f"{pad}q_div({self.int(1)}, {r.choice(['1', '2', '0', i, self.int(1)])})",
+                lambda: f"{pad}if {i}: q_div(7, {i})",
+                lambda: f"{pad}m = {{'a': 1, 'k': 2}}\n{lost}{pad}q_key(m)",
+                lambda: f"{pad}m = {{}}\n{pad}m[{key}] = 1\n{lost}{pad}q_look(m, {r.choice([key, key, repr('a')])})",
+                lambda: f"{pad}m = {{'a': 1}}\n{pad}if {key} in m: q_look(m, {r.choice([key, key, repr('a'), repr('k')])})",
+                lambda: f"{pad}q_mid({r.choice([repr({'a': 1}), repr({'a': 1}), '{}', repr({'k': 1})])})",
+                lambda: f"{pad}q_drop({{'a': 1}}, 'a')",
+                lambda: f"{pad}q_swap([1, 2], {r.choice(['0', '1', '-1'])})",
+                lambda: f"{pad}q_next({xs}, {self.int(1)})",
+                lambda: f"{pad}if 0 <= {i} < len({xs}) - 1: q_next({xs}, {i})",
+                lambda: f"{pad}q_down([1, 2, 3, 4, 5, 6, 7, 8, 9], {r.choice(['0', '-1', '2', '6', '8', '9', i])})",
+                lambda: f"{pad}q_first({r.choice(['tup(' + i + ')', 'opt(' + i + ')', 'lib.pair()', '(1, 2)', 'lib.maybe(' + i + ')', 'q_two(' + i + ')', '()', xs, 'lib.many()'])})",
+                lambda: f"{pad}r = opt({i})\n{pad}if r is not None: q_first(r)",
+                lambda: f"{pad}q_size({r.choice(['None', i, '3', 'lib.maybe(1)', 'q_size(' + i + ')', 'len(' + xs + ')', xs])})",
+                lambda: f"{pad}q_len({r.choice(['opt(' + i + ')', 'None', 'tup(1)', 'lib.maybe(' + i + ')', '(1, 2)', i])})",
+                lambda: f"{pad}q_two({r.choice([i, '1', 'None', xs])})[{c}]",
+            ])()
         between = r.choice(["", "", f"{pad}shrink_kept()\n", f"{pad}o.touch()\n", f"{pad}gd()\n"])
         return r.choice([
             lambda: f"{pad}lib.pair()[{c}]",
@@ -538,19 +588,99 @@ class Typed(looser.Programs):
         ])()
 
 
+class Bordered(looser.Watched):
+    """The watched program, where each call of a function of BORDER reports an argument that is not of its declared
+    type, and each return of a function with a declared result reports a value that is not of it."""
+
+    def __init__(self):
+        self.inside = []
+
+    def place(self, n):
+        return n.lineno, n.col_offset, n.end_lineno, n.end_col_offset
+
+    def visit_FunctionDef(self, n):
+        watched = n.returns is not None and (n.name.startswith("q_") or n.name in ("tup", "opt"))
+        self.inside.append(n.name if watched else None)
+        end = ast.Expr(self.call("_ret", ast.Constant(("type", self.place(n) + ("end",))), ast.Constant(None), ast.Constant(n.name)))
+        n = self.generic_visit(n)
+        if self.inside.pop():
+            n.body.append(end)
+        return n
+
+    def visit_Return(self, n):
+        if self.inside and self.inside[-1]:
+            value = self.visit(n.value) if n.value is not None else ast.Constant(None)
+            return ast.Return(self.call("_ret", ast.Constant(("type", self.place(n))), value, ast.Constant(self.inside[-1])))
+        return self.generic_visit(n)
+
+    def visit_Call(self, n):
+        at = self.place(n)
+        n = self.generic_visit(n)
+        if isinstance(n.func, ast.Name) and n.func.id.startswith("q_") and not n.keywords:
+            return self.call("_call", ast.Constant(at), ast.Constant(n.func.id), n.func, *n.args)
+        return n
+
+
+def conforms(v, a):
+    """Is the value of the declared type, as far as the annotations of TYPED_HELPERS and BORDER go?"""
+    if isinstance(a, ast.Constant) and a.value is None:
+        return v is None
+    if isinstance(a, ast.BinOp):
+        return conforms(v, a.left) or conforms(v, a.right)
+    if isinstance(a, ast.Name):
+        return {"int": type(v) in (int, bool), "str": type(v) is str, "dict": type(v) is dict, "list": type(v) is list, "tuple": type(v) is tuple}[a.id]
+    kind, inner = a.value.id, a.slice
+    if kind == "list":
+        return type(v) is list and all(conforms(x, inner) for x in v)
+    return type(v) is tuple and len(v) == len(inner.elts) and all(map(conforms, v, inner.elts))
+
+
+DECLARED = {n.name: ([(p.arg, p.annotation) for p in n.args.args], n.returns) for n in ast.parse(TYPED_HELPERS + BORDER).body if isinstance(n, ast.FunctionDef)}
+
+
+class Log(set):
+    """The sites that failed in a run, each with the calls of BORDER's functions that the run was inside of."""
+
+    def __init__(self, stack):
+        super().__init__()
+        self.stack, self.where = stack, {}
+
+    def add(self, key):
+        super().add(key)
+        self.where.setdefault(key, []).append(tuple(self.stack))
+
+
 def typed_programs(need, r, size):
     """No site that the checker would prove may fail in a run in which its assumptions hold: with declarations, with
     the map that nothing changes, and with the loop templates. A proof that rests on a claim is excused only in a
-    program whose claim of that class is wrong on purpose."""
+    program whose claim of that class is wrong on purpose.
+
+    The same across calls (milestone D). A site of a callee that is moved to its callers may fail only in a run
+    whose call was not proved to meet the requirement: the call's own site is unknown, or it moved the requirement
+    on and its caller in turn did not meet it. An argument or a returned value that is not of its declared type is
+    a failure of the type obligation there. And no result of a callee rests on a parameter's declaration as
+    `checked` in a program where a run gives that parameter something else."""
     SEEN.clear()
-    SEEN.update({"sites": 0, "proved": 0, "on a claim": 0, "on the map": 0, "by a template": 0, "runs": 0, "failures": 0, "excused": 0, "excused by a wrong claim": 0})
+    SEEN.update({"sites": 0, "proved": 0, "on a claim": 0, "on the map": 0, "by a template": 0, "runs": 0, "failures": 0, "excused": 0, "excused by a wrong claim": 0,
+                 "calls charged": 0, "requirements proved": 0, "moved on": 0, "argument types": 0, "of them proved": 0, "return types": 0, "returns proved": 0,
+                 "checked": 0, "runs with a charged call": 0, "runs across a typed border": 0, "failures in a callee": 0, "of them moved, the caller to blame": 0,
+                 "failures of a type": 0})
     for _ in range(size):
         prog = Typed(r)
         src = prog.make()
         unit = "m:K.f" if prog.method else "m:f"
-        rs, run = plans({"m": src}, unit, STUBS, {"templates": True})
-        tried = not getattr(run, "too_large", False)
-        tree = looser.Watched().visit(ast.parse(src))
+        mods = project({"m": src}, STUBS)
+        ledger, every = B.Ledger(mods.project), {}
+        for u in [unit] + [f"m:{name}" for name in DECLARED]:
+            info, node = mods.node(u)
+            run1 = K.check(translate(mods, info, node, u.partition(":")[2]), lang.PYTHON, mods.project.context(u), {"templates": True})
+            planner = P.Planner(run1)
+            every[u] = {key: planner.plan(s) for key, s in run1.sites.items()}, run1, (node.lineno, node.end_lineno)
+            ledger.add(u, every[u][0])
+        ledger.settle({u: x[0] for u, x in every.items()})
+        rs, run = every[unit][:2]
+        tried = not any(getattr(x[1], "too_large", False) for x in every.values())
+        tree = Bordered().visit(ast.parse(src))
         code = compile(ast.fix_missing_locations(tree), "<random>", "exec")
         SEEN["sites"] += len(rs)
         for x in rs.values():
@@ -559,10 +689,57 @@ def typed_programs(need, r, size):
             SEEN["on a claim"] += x.status == "proved" and bool(classes & {"stub", "declared"})
             SEEN["on the map"] += x.status == "proved" and any("the map GD" in t for _, t in x.assumptions)
             SEEN["by a template"] += x.status == "proved" and "template" in {run.origins.get(k) for k in x.facts}
+            SEEN["calls charged"] += x.kind == "requires"
+            SEEN["requirements proved"] += x.kind == "requires" and x.status == "proved"
+            SEEN["moved on"] += x.kind == "requires" and x.status == "moved"
+            SEEN["argument types"] += x.kind == "type" and x.about[0] == "argument"
+            SEEN["of them proved"] += x.kind == "type" and x.about[0] == "argument" and x.status == "proved"
+        for u, (ps, _, _) in every.items():
+            SEEN["return types"] += sum(x.kind == "type" and x.about[0] == "return" for x in ps.values())
+            SEEN["returns proved"] += sum(x.kind == "type" and x.about[0] == "return" and x.status == "proved" for x in ps.values())
+            SEEN["checked"] += sum("checked" in {c for c, _ in x.assumptions} for x in ps.values())
+        asking = {name for name in DECLARED if mods.project.requirements(f"m:{name}")}
+
+        def unit_of(at):
+            return next((u for u, (_, _, (a, b)) in every.items() if a <= at[0] <= b), None)
+
+        def excused(xs):
+            """The assumptions of these results that hold in no run, or not in this program: why a failure is no fault."""
+            classes = {c for x in xs for c, t in x.assumptions if not (c == "closed" and t.startswith("the project shows every call"))}
+            if classes & {"fixed", "alias"} or "closed" in classes and "poke(" in src:
+                return "excused"
+            return "excused by a wrong claim" if prog.wrong and prog.wrong in classes else ""
+
+        def blame(u, x, stack, given, chain):
+            """Does the checker say that the site of unit u with the result x cannot fail in this run? chain: the
+            results that say so, from the site up to the call that was to see to it."""
+            chain.append(x)
+            if x.status not in ("proved", "moved"):
+                return False
+            for origin, c, t in x.rests if stack else ():     # a parameter's declaration that nothing checked is the caller's
+                if origin[0] == "param" and (c, t) in x.assumptions:      # to keep: did the checker say that this call keeps it?
+                    i = next(k for k, (name, _) in enumerate(DECLARED[u.partition(":")[2]][0]) if name == origin[1])
+                    site = every[unit_of(stack[-1][0])][0].get(("type", stack[-1][0] + (f"p{i}",)))
+                    if site is None or not blame(unit_of(stack[-1][0]), site, stack[:-1], given, chain):
+                        return False
+            if x.status == "proved":
+                return True
+            if not stack:                                # f itself: the harness is its caller
+                return all(looser.asked(p, given) for p in x.preconditions)
+            at, _ = stack[-1]
+            caller = unit_of(at)
+            if caller is None or not x.requires:
+                return False
+            for q in x.requires:
+                site = next((y for (k, a), y in every[caller][0].items() if k == "requires" and a[:4] == at and y.about[2] == q.key()), None)
+                if site is None or not blame(caller, site, stack[:-1], given, chain):
+                    return False
+            return True
         old = sys.modules.get("lib")
         try:
             for _ in range(8):
-                failed = set()
+                stack, crossed = [], set()
+                failed = Log(stack)
                 env, Box = looser.world(failed)
                 real_get = env["_get"]
 
@@ -570,7 +747,23 @@ def typed_programs(need, r, size):
                     if o is None:                              # an optional that was taken for the value
                         failed.add(key)
                     return real_get(key, o, i)
-                env["_get"] = get
+
+                def call(at, name, fn, *args):
+                    crossed.add(name)
+                    for i, (_, ann) in enumerate(DECLARED[name][0][:len(args)]):
+                        if ann is not None and not conforms(args[i], ann):
+                            failed.add(("type", at + (f"p{i}",)))
+                    stack.append((at, name))
+                    try:
+                        return fn(*args)
+                    finally:
+                        stack.pop()
+
+                def ret(key, value, name):
+                    if not conforms(value, DECLARED[name][1]):
+                        failed.add(key)
+                    return value
+                env.update({"_get": get, "_call": call, "_ret": ret})
                 sys.modules["lib"] = types.ModuleType("lib")
                 exec(prog.library(), sys.modules["lib"].__dict__)
                 xs = [r.randint(-3, 5) for _ in range(r.choice([0, 1, 2, 3, 6]))]
@@ -580,31 +773,43 @@ def typed_programs(need, r, size):
                 try:
                     exec(code, env)
                     (env["K"]().f if prog.method else env["f"])(*args)
-                except (ZeroDivisionError, IndexError, KeyError, ValueError, TypeError, AttributeError, OverflowError, MemoryError, UnboundLocalError, NameError):
+                except (ZeroDivisionError, IndexError, KeyError, ValueError, TypeError, AttributeError, OverflowError, MemoryError, UnboundLocalError, NameError, RecursionError):
                     pass
                 SEEN["runs"] += 1
                 SEEN["failures"] += len(failed)
+                SEEN["runs with a charged call"] += bool(crossed & asking)
+                SEEN["runs across a typed border"] += bool(crossed)
                 for key in failed if tried else ():
-                    x = rs.get(key)
+                    u = unit_of(key[1])
+                    x = every[u][0].get(key) if u in every else None
+                    if u != unit and x is None and key[0] != "type":
+                        continue                              # a function of the program that is not looked at here
                     need(x is not None, "a site without a result", key, src)
-                    if x.status == "moved":
-                        if not all(looser.asked(p, given) for p in x.preconditions):
+                    SEEN["failures in a callee"] += u != unit and key[0] != "type"
+                    SEEN["failures of a type"] += key[0] == "type"
+                    for stack_then in failed.where[key]:
+                        chain = []
+                        if not blame(u, x, list(stack_then), given, chain):
+                            SEEN["of them moved, the caller to blame"] += u != unit and x.status == "moved"
                             continue
-                    elif x.status != "proved":
-                        continue
-                    classes = {c for c, _ in x.assumptions}
-                    if classes & {"fixed", "alias"} or "closed" in classes and "poke(" in src:
-                        SEEN["excused"] += 1
-                        continue
-                    if prog.wrong and prog.wrong in classes:
-                        SEEN["excused by a wrong claim"] += 1
-                        continue
-                    need(False, x.status, "and it failed in CPython", key, x, args, f"wrong: {prog.wrong or 'nothing'}", "\n" + src)
+                        why = excused(chain)
+                        if why:
+                            SEEN[why] += 1
+                            continue
+                        need(False, x.status, "and it failed in CPython", key, [(y.kind, y.at, y.status) for y in chain], args, f"wrong: {prog.wrong or 'nothing'}", "\n" + src)
+                    if key[0] == "type" and len(key[1]) == 5 and key[1][4].startswith("p"):      # nothing of the callee may count the declaration as checked
+                        name, i = x.about[1], int(key[1][4][1:])
+                        param = DECLARED[name.partition(":")[2]][0][i][0]
+                        bad = [y for y in every[name][0].values() if any(c == "checked" and t.startswith(f"{param}: ") for c, t in y.assumptions)]
+                        if bad and not excused(bad):
+                            need(False, "a declaration counts as checked, and a run gives the parameter something else", key, bad[0], args, f"wrong: {prog.wrong or 'nothing'}", "\n" + src)
         finally:
             if old is None:
                 sys.modules.pop("lib", None)
             else:
                 sys.modules["lib"] = old
     need(size < 100 or SEEN["on a claim"] and SEEN["on the map"] and SEEN["excused by a wrong claim"], "the programs do not reach what they are for", SEEN)
+    need(size < 100 or all(SEEN[k] for k in ("requirements proved", "moved on", "of them proved", "returns proved", "checked", "runs with a charged call",
+                                              "runs across a typed border", "failures in a callee", "of them moved, the caller to blame", "failures of a type")),
+         "the programs do not reach what milestone D is for", SEEN)
     return SEEN["runs"]
-

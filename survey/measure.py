@@ -6,7 +6,7 @@
                        development half; the project is then the packages of survey/typed.py
     --tag X            results of their own, scratch/<which>-X.jsonl
     --without a,b      levers switched off, to measure what each gives: stubs, annotations, templates, borrowed,
-                       mapkeys, narrow, suggestion
+                       mapkeys, narrow, suggestion, border (the callers are not checked, so nothing counts as checked)
     --bank FILE        the bank of accepted proofs to start from (borrow.py); --save-bank FILE: where it goes afterwards
 
 The library is read as text. Nothing of it is imported or run. Results of another version of the tools are dropped.
@@ -27,7 +27,7 @@ from sample import sites
 from survey import Library, units
 from pyport import declared, loose, project
 from pyport.index import LANGUAGE, VERSIONS
-from shared import assume, borrow, check, demand, prove, tree
+from shared import assume, borrow, boundary, check, demand, prove, tree
 
 TYPED = "--typed" in sys.argv
 WHICH = ("typed-" if TYPED else "") + ("development" if "--dev" in sys.argv else "test" if TYPED else "sample")
@@ -86,7 +86,43 @@ def done():
 PROJECT = "--alone" not in sys.argv            # --alone: each function by itself, as milestone A did
 
 
-def one(antt, number, name, m, n, mod, lines, modules=None, steps=None):
+def border(antt, number, name, plans, modules, ledger):
+    """What crosses the border of the function `name` (shared/boundary.py, DESIGN.md section 11.6): the type and
+    requirement obligations at its calls and returns; what it asks of its callers, and how each call that the
+    project shows fared; and the same for its declared parameters. The callers are checked for this, each once, by
+    the first steps only (no bank, no suggestions). Then the results of `name` that rest on a declaration which
+    the project's code was proved to meet say so (class `checked`)."""
+    proj = modules.project
+    f = proj.tree(name)
+    if f is None:
+        return {}
+    reqs = proj.requirements(name) or {}
+    claims = getattr(f.claims, "params", None) or {}
+    typed = {p: c for p, c in claims.items() if c[0].known() and {x for x, _ in c[1]} <= {"declared", "stub"}}
+    ledger.add(name, plans)
+    callers, callees = ledger.needs(name, plans)
+    if reqs or typed:
+        calls, open_ = ledger.callers(name)
+        callers = sorted({c for c, _ in calls})
+    for k, u in enumerate(dict.fromkeys(callers + callees)):
+        info, node = modules.node(u)
+        if u in ledger.done or node is None:
+            continue
+        try:
+            got = loose.results(info.loose, node, u.partition(":")[2], info.lines, antt, f"F{number:03}B{k}", modules, u)[0]
+        except (tree.Unsupported, RecursionError, AssertionError):
+            continue                                            # no result for this caller: its calls count as unchecked
+        ledger.add(u, got)
+    ledger.upgrade(name, plans)
+    count = lambda what, key: {k: v for k, v in ledger.count(name, what, key).items() if k != "assumes"}
+    return {"border": [{"kind": r.kind, "what": r.about[0], "of": str(r.about[1]), "line": at[0], "result": r.status, "reason": r.reason,
+                        "assumes": [list(a) for a in r.assumptions], "text": r.about[3] if r.about[0] == "requirement" else str(r.about[2]) if r.about[0] == "argument" else ""}
+                       for (_, at), r in sorted(plans.items(), key=lambda x: (x[0][1][:4], str(x[0][1][4:]))) if r.about],
+            "asks": [{"text": q.text, "kind": q.kind, "depth": q.depth, **count("requirement", key)} for key, q in sorted(reqs.items())],
+            "declared": [{"param": p, "type": boundary.show(c[0]), "settled": boundary.settled_type(c[0]), **count("argument", p)} for p, c in sorted(typed.items())]}
+
+
+def one(antt, number, name, m, n, mod, lines, modules=None, steps=None, ledger=None):
     t = time.perf_counter()
     f = loose.function(mod, n, name.split(":", 1)[1])
     spent = [0.0]
@@ -102,9 +138,11 @@ def one(antt, number, name, m, n, mod, lines, modules=None, steps=None):
                 self.times, self.late = antt.times, antt.late
                 spent[0] += time.perf_counter() - t
     plans, run, planner, yes = loose.results(mod, n, f.name, lines, Timed(), f"F{number:03}", modules, name, **(steps or {}))
-    whole = time.perf_counter() - t
+    whole, own = time.perf_counter() - t, spent[0]
+    edge = border(Timed(), number, name, plans, modules, ledger) if ledger is not None and run.context is not None and run.context.unit else {}
+    edge["border seconds"] = time.perf_counter() - t - whole      # the callers' checks, not part of `seconds`
     nodes = list(tree.walk(f.body))
-    out = {"name": name, "tools": TOOLS, "seconds": whole, "antt": spent[0], "theorems": len(yes), "nodes": len(nodes),
+    out = {"name": name, "tools": TOOLS, "seconds": whole, "antt": own, "theorems": len(yes), "nodes": len(nodes),
            "unknown": sum(isinstance(x, tree.Unknown) for x in nodes), "large": bool(getattr(run, "too_large", False)), "sites": [],
            "calls": sorted(run.context.used) if run.context else [], "known calls": sum(g not in run.context.group and modules.project.faces[g].known() for g in run.context.used) if run.context else 0}
     params = {a.arg for a in n.args.posonlyargs + n.args.args + n.args.kwonlyargs}
@@ -122,6 +160,7 @@ def one(antt, number, name, m, n, mod, lines, modules=None, steps=None):
         if kind == "index":
             row["where"] = list(container(n, x, n.args.kwarg.arg if n.args.kwarg else None, params, assigned, mod.value))
         out["sites"].append(row)
+    out.update(edge)
     return out
 
 
@@ -164,6 +203,7 @@ def run(limit):
         scored = sorted(((len(mine & p) / max(1, len(mine | p)), u) for u, p in prints.items() if u != unit and u in bank.facts), reverse=True)
         return [u for score, u in scored[:5] if score >= 0.15]
     steps = {"bank": bank, "similar": similar, "suggestions": demand.suggest}
+    ledger = boundary.Ledger(modules.project) if modules is not None and "border" not in WITHOUT else None
     with open(SAVE, "a", encoding="utf-8") as out:
         for i, w in enumerate(want):
             if w["name"] in have or limit == 0:
@@ -172,7 +212,7 @@ def run(limit):
             m, n, _ = all_[w["name"]]
             if m.name not in mods:
                 mods[m.name] = (modules.info(m.name).loose if modules else loose.Module(m.tree)), m.lines
-            row = one(antt, i, w["name"], m, n, *mods[m.name], modules, steps)
+            row = one(antt, i, w["name"], m, n, *mods[m.name], modules, steps, ledger)
             if w["name"] in bank.facts:
                 prints[w["name"]] = {h.hex() for h in features.features(n)}
             out.write(json.dumps(row) + "\n")
@@ -182,6 +222,50 @@ def run(limit):
         bank.save(option("--save-bank"))
         with open(option("--save-bank") + ".prints", "w", encoding="utf-8") as f:
             json.dump({k: sorted(v) for k, v in sorted(prints.items())}, f)
+
+
+def edges(rows, rest):
+    """Milestone D: the obligations at calls and returns, and what was moved to the callers."""
+    sites = [b for r in rows for b in r.get("border", ())]
+    if not any("border" in r for r in rows):
+        return
+    print("\nobligations at the border of a function (not among the sites above): at the calls that the project resolves, and at the returns")
+    print(f"{'':52}{'all':>6}{'proved':>8}{'moved':>8}{'unknown':>9}{'not tried':>11}")
+    for what, xs in (("an argument has the declared type", [b for b in sites if b["what"] == "argument"]),
+                     ("a returned value has the declared type", [b for b in sites if b["what"] == "return"]),
+                     ("a call meets what the callee asks", [b for b in sites if b["what"] == "requirement"])):
+        c = collections.Counter(b["result"] for b in xs)
+        print(f"  {what:50}{len(xs):6}{c['proved']:8}{c['moved']:8}{c['unknown'] + c['refuted']:9}{c['not tried']:11}")
+        g = collections.Counter(assume.standing(b["assumes"]) for b in xs if b["result"] == "proved")
+        print(f"  {'  proved, by what it rests on':50}      none {g['none']}, checked {g['checked']}, declared or stated {g['declared']}, guessed {g['guessed']}")
+    why = collections.Counter((b["what"], b["reason"].split(":")[0].split(" (")[0][:70]) for b in sites if b["result"] == "unknown")
+    print("  why unknown")
+    for (what, reason), v in why.most_common(12):
+        print(f"  {v:5}  {what:12} {reason}")
+    asks = [(r["name"], a) for r in rows for a in r.get("asks", ())]
+    met = lambda a: a["calls"] > 0 and a["proved"] == a["calls"] and not a["open"]
+    print(f"\nrequirements moved to the callers: {len(asks)}, of {len({n for n, _ in asks})} functions; by the kind of obligation: "
+          + ", ".join(f"{k} {v}" for k, v in collections.Counter("a key of a map" if " in " in a["text"] and "<=" not in a["text"] and "!=" not in a["text"] else a["kind"] for _, a in asks).most_common()))
+    print(f"  moved on from a callee's requirement (depth > 0): {sum(a['depth'] > 0 for _, a in asks)}")
+    print(f"  required of callers outside (no call of the function is resolved in the project): {sum(a['calls'] == 0 for _, a in asks)}")
+    inside = [a for _, a in asks if a["calls"]]
+    print(f"  with calls in the project: {len(inside)}, charged at {sum(a['calls'] for a in inside)} calls: proved {sum(a['proved'] for a in inside)}, moved on {sum(a['moved'] for a in inside)}, "
+          f"unknown {sum(a['unknown'] for a in inside)}, not tried {sum(a['not tried'] for a in inside)}, the caller not checked {sum(a['unchecked'] for a in inside)}")
+    print(f"  met at every call, and the project shows every call: {sum(map(met, (a for _, a in asks)))}; the function may also be called where the project does not see it: {sum(a['open'] for a in inside)} of the {len(inside)}")
+    moved = [x for x in rest if x["result"] == "moved"]
+    print(f"  sites that are moved: {len(moved)} of the other obligations")
+    decl = [d for r in rows for d in r.get("declared", ())]
+    print(f"\ndeclared parameter types of the sampled functions: {len(decl)}")
+    print(f"  no call in the project (a claim about callers outside): {sum(d['calls'] == 0 for d in decl)}")
+    some = [d for d in decl if d["calls"]]
+    print(f"  with calls in the project: {len(some)}, at {sum(d['calls'] for d in some)} calls: proved {sum(d['proved'] for d in some)}, unknown {sum(d['unknown'] for d in some)}, "
+          f"not tried {sum(d['not tried'] for d in some)}, the caller not checked {sum(d['unchecked'] for d in some)}")
+    print(f"  proved at every call, the project shows every call, and the type is one that a check at entry settles (so: checked): {sum(met(d) and d['settled'] for d in decl)}")
+    print(f"  proved at every call, but the function may be called where the project does not see it: {sum(d['calls'] > 0 and d['proved'] == d['calls'] and d['open'] for d in decl)}")
+    for st in ("proved", "moved"):
+        g = collections.Counter(assume.standing(x["assumes"]) for x in rest if x["result"] == st)
+        print(f"  the other obligations that are {st}, with `declared` told apart: none {g['none']}, checked {g['checked']}, declared or stated {g['declared']}, guessed {g['guessed']}")
+    print(f"seconds for the callers' checks (not in the times below): {sum(r.get('border seconds', 0) for r in rows):.1f}")
 
 
 def report():
@@ -243,6 +327,7 @@ def report():
     print(f"\nitems by a key that are unknown, or have no obligation: where the container comes from, the key, read or stored ({len(keyed)})")
     for (st, where), v in sorted(collections.Counter((x["result"], " / ".join(x["where"])) for x in keyed).items(), key=lambda kv: (kv[0][0], -kv[1])):
         print(f"  {v:5}  {'unknown      ' if st == 'unknown' else 'no obligation'}  {where}")
+    edges(rows, rest)
     whole = [all(x["result"] in ("proved", "none") for x in r["sites"]) for r in rows]
     print(f"\nfunctions with every obligation proved: {sum(whole)} of {len(rows)}; given up as too large for separate paths: {sum(r['large'] for r in rows)}")
     print(f"nodes {sum(r['nodes'] for r in rows)}, of them Unknown {sum(r['unknown'] for r in rows)} ({100 * sum(r['unknown'] for r in rows) / max(1, sum(r['nodes'] for r in rows)):.2f}%)")

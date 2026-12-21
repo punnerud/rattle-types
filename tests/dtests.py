@@ -137,13 +137,13 @@ PLANTED = [
     ("a method called on a receiver that is not known", "class C:\n    def m(self, t: tuple[int, int]): return t[0]\n    def ok(self): return self.m((1, 2))\ndef f(o): return o.m(())\n", {}, "f(C())", [], ["m:C.m"]),
     ("a method that a subclass's caller reaches", "class C:\n    def m(self, t: tuple[int, int]): return t[0]\n    def ok(self): return self.m((1, 2))\nclass E(C):\n    def bad(self): return self.m(())\n", {}, "E().bad()", [], ["m:C.m"]),
     ("a function with no caller in the project", "", {}, "first(())", [], ["m:first"]),
-    ("a result that falls off the end", "def size(n: int) -> int:\n    if n > 0:\n        return n\ndef f(): return [1, 2][size(0)]\n", {}, "f()", [], ["m:f"]),
+    ("a result that falls off the end", "def size(n: int) -> int:\n    if n > 0:\n        return n\ndef f(): return [1, 2][size(0) * 0]\n", {}, "f()", [], ["m:f"]),
     ("a result of another length than declared", "def two(a: int) -> tuple[int, int]:\n    if a: return (a, a)\n    return (a,)\ndef f(): return two(0)[1]\n", {}, "f()", [], ["m:f"]),
     ("an Optional returned where its value is declared", "def sure(a: int) -> tuple[int, int]: return opt(a)\ndef f(): return sure(0)[1]\n", {}, "f()", [], ["m:f"]),
     ("a result whose type is not known", "def sure(v) -> tuple[int, int]: return v\ndef f(): return sure(())[1]\n", {}, "f()", [], ["m:f"]),
     ("a declared result behind a name that is bound again", "def real(a: int) -> tuple[int, int]: return (a, a)\ndef fake(a): return ()\nreal = fake\ndef f(): return real(0)[1]\n", {}, "f()", [], ["m:f"]),
     ("a list whose items are declared, changed after the call's check", "kept = []\ndef spoil():\n    for x in kept: x[0] = ()\ndef head(ts: list[tuple[int, int]]) -> int:\n    spoil()\n    return ts[0][1]\ndef f():\n    ts: list[tuple[int, int]] = [(1, 2)]\n    kept.append(ts)\n    return head(ts)\n", {}, "f()", [], ["m:head"]),
-    ("a local annotation that reads like the parameter's", ok_first + "def odd(t: tuple[int, int]) -> int:\n    t: tuple[int, int] = eval('()')\n    return t[0]\ndef g(): return odd((1, 2))\n", {}, "g()", [], ["m:odd"]),
+    ("a local annotation that reads like the parameter's", ok_first + "def odd(t: tuple[int, int], c: bool) -> int:\n    if c:\n        t: tuple[int, int] = [()][0]\n    return t[0]\ndef g(): return odd((1, 2), True)\n", {}, "g()", [], ["m:odd"]),
 ]
 
 # (what, extra text, unit, kinds of the sites meant, the status of each, assumption classes allowed)
