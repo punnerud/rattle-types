@@ -1,0 +1,2143 @@
+{
+ "seed": "rattle-types milestone C typed corpus",
+ "python": "3.15.3",
+ "eligible": 2615,
+ "packages": {
+  "anyio": "4.12.1",
+  "blinker": "1.9.0",
+  "charset_normalizer": "3.4.4",
+  "click": "8.3.1",
+  "docstring_parser": "0.17.0",
+  "flask": "3.1.3",
+  "fpdf": "2.8.7",
+  "h11": "0.16.0",
+  "httpcore": "1.0.9",
+  "httpx": "0.28.1",
+  "idna": "3.11",
+  "itsdangerous": "2.2.0",
+  "jinja2": "3.1.6",
+  "markdown_it": "4.0.0",
+  "markupsafe": "3.0.3",
+  "mdurl": "0.1.2",
+  "multidict": "6.7.1",
+  "packaging": "26.0",
+  "pathvalidate": "3.3.1",
+  "platformdirs": "4.9.0",
+  "pydantic": "2.12.5",
+  "pypdf": "6.10.0",
+  "referencing": "0.36.2",
+  "rich": "14.3.2",
+  "starlette": "0.52.1",
+  "traitlets": "5.14.3",
+  "typer": "0.23.1",
+  "urllib3": "2.6.3",
+  "uvicorn": "0.40.0",
+  "websockets": "16.0",
+  "werkzeug": "3.1.8",
+  "yarl": "1.23.0"
+ },
+ "development": [
+  {
+   "name": "pypdf.generic._data_structures:StreamObject.flate_encode",
+   "line": 1041,
+   "method": true,
+   "sites": 3,
+   "sha256": "bc37c96dfd86a1bf748a326fcd025f0a867a3254d7174cbb176bcca6b97a23cc"
+  },
+  {
+   "name": "fpdf.fpdf:FPDF.get_fallback_font",
+   "line": 4372,
+   "method": true,
+   "sites": 3,
+   "sha256": "7c764b6fdeb749b4391000dca52d25f1a48f3bd1063f5db3d9dc44c513aee7cd"
+  },
+  {
+   "name": "pydantic.mypy:PydanticModelTransformer._infer_dataclass_attr_init_type",
+   "line": 811,
+   "method": true,
+   "sites": 1,
+   "sha256": "41ae9b9de6d24900ac534a98d503d6e7b01069100c89c15873dcc393de28c53f"
+  },
+  {
+   "name": "werkzeug.sansio.response:Response.retry_after",
+   "line": 451,
+   "method": true,
+   "sites": 2,
+   "sha256": "3d0e5971444e823e6a46b766492faaa733599aa2a2466d07437d3394977172ca"
+  },
+  {
+   "name": "werkzeug.sansio.response:Response.content_range",
+   "line": 527,
+   "method": true,
+   "sites": 2,
+   "sha256": "90a336ebd6de2a2dbf45f2dc9fe7d492586745ee81dfce272d429423922bce5b"
+  },
+  {
+   "name": "werkzeug.datastructures.headers:Headers.__getitem__",
+   "line": 81,
+   "method": true,
+   "sites": 2,
+   "sha256": "1ea54b348c23d04a838a025d5fbe31c82bc9e2592bfa21723ed4085c2f0bffe4"
+  },
+  {
+   "name": "pypdf._page:PageObject.get_contents",
+   "line": 975,
+   "method": true,
+   "sites": 1,
+   "sha256": "bcaf4cfa03c2d78c250f3b6dce42867e51cf8d2487fe4886ff970c3d65fe8c11"
+  },
+  {
+   "name": "pypdf._text_extraction._text_extractor:TextExtraction._post_process_text_operation",
+   "line": 145,
+   "method": true,
+   "sites": 1,
+   "sha256": "30760dcd350797ab4f0997342fed6dea00ac1c320d76e2011b92a96f3b9c7096"
+  },
+  {
+   "name": "click._winconsole:_WindowsConsoleReader.readinto",
+   "line": 131,
+   "method": true,
+   "sites": 3,
+   "sha256": "4c271a713c251b80e42308d585117e24e827899e0580e0c9af267574bbf37b70"
+  },
+  {
+   "name": "pydantic._internal._generate_schema:GenerateSchema._pattern_schema",
+   "line": 1776,
+   "method": true,
+   "sites": 1,
+   "sha256": "06711dba4f5784b3448ca7b15911ac35e35925d531a92486c1e8d094579caff5"
+  },
+  {
+   "name": "werkzeug.middleware.proxy_fix:ProxyFix.__call__",
+   "line": 126,
+   "method": true,
+   "sites": 10,
+   "sha256": "0d3477699a44bcc36af66bdd15fa4113d4c7b7b1e4006ef72e0ecedc1a1db50f"
+  },
+  {
+   "name": "h11._state:ConnectionState._fire_state_triggered_transitions",
+   "line": 316,
+   "method": true,
+   "sites": 8,
+   "sha256": "fd6a2c606656f7cd8404bbc83925d3064bad60295c4979dfc0a9a50ab2a51c77"
+  },
+  {
+   "name": "flask.cli:_validate_key",
+   "line": 836,
+   "method": false,
+   "sites": 1,
+   "sha256": "3050a59b65c74cdd2fcdf9aaa4d6051a6d34f6207c0b4ae8fa196864cfc62bb8"
+  },
+  {
+   "name": "werkzeug.wrappers.request:Request._load_form_data",
+   "line": 256,
+   "method": true,
+   "sites": 3,
+   "sha256": "1c1062aa6b78ba2d3f420c425f0fdc179481a478ae6805c98f7ca44fd2cebc21"
+  },
+  {
+   "name": "urllib3._collections:HTTPHeaderDict.itermerged",
+   "line": 446,
+   "method": true,
+   "sites": 2,
+   "sha256": "e88777b055751c9aa600f211d468298001f4c24f57c1db56ae6f6abbca552ae4"
+  },
+  {
+   "name": "starlette.websockets:WebSocket.receive_bytes",
+   "line": 123,
+   "method": true,
+   "sites": 1,
+   "sha256": "02697b9e65b0f3704da4502d0cdc92c364bc7b1eaa9ffff46499bbb6ffb2b2b2"
+  },
+  {
+   "name": "pypdf._writer:PdfWriter.get_threads_root",
+   "line": 1704,
+   "method": true,
+   "sites": 2,
+   "sha256": "ac8a740683b7e2691378640965757d983fc2c3b824c9d6d93d2487925bfb0379"
+  },
+  {
+   "name": "rich.pretty:Node.render",
+   "line": 467,
+   "method": true,
+   "sites": 1,
+   "sha256": "0b8f5c451f31f24dd8a8575fffdc4e0241ed9c7b5275b447edda77d6fe9d3d04"
+  },
+  {
+   "name": "pydantic.json_schema:GenerateJsonSchema.function_after_schema",
+   "line": 1125,
+   "method": true,
+   "sites": 1,
+   "sha256": "ecf4649f7a5ed095fb6c059835ba5263a9176fcf5c0e543356d027932b40444a"
+  },
+  {
+   "name": "markdown_it.main:MarkdownIt.enable",
+   "line": 159,
+   "method": true,
+   "sites": 1,
+   "sha256": "926edad5ce589278e28785d552d72115dc670b46f9a0338898d835cd4260c0b4"
+  },
+  {
+   "name": "pydantic.v1.mypy:PydanticModelTransformer.transform",
+   "line": 301,
+   "method": true,
+   "sites": 1,
+   "sha256": "0db1bdb9433fab2c4f06cf1cde20c1679fc10cd9b87e0073f414735b18521222"
+  },
+  {
+   "name": "markdown_it.renderer:RendererHTML.html_block",
+   "line": 328,
+   "method": true,
+   "sites": 1,
+   "sha256": "541770ec7d58618f1827b1421d1f3e6977dd630c3d58c54226b9f1915aa08ecf"
+  },
+  {
+   "name": "pydantic._internal._generate_schema:resolve_original_schema",
+   "line": 2649,
+   "method": false,
+   "sites": 4,
+   "sha256": "f3bfe16e513c74cf7be972ac7fd99811e4c67de4a27a20612b7069bba0e20041"
+  },
+  {
+   "name": "pydantic._internal._generate_schema:GenerateSchema._type_alias_type_schema",
+   "line": 1345,
+   "method": true,
+   "sites": 2,
+   "sha256": "1895cded66cb5e92104325f13ab671dd70e096f2874266d5fec44190f33f73c5"
+  },
+  {
+   "name": "pypdf.xmp:XmpInformation._get_seq_values",
+   "line": 304,
+   "method": true,
+   "sites": 1,
+   "sha256": "08fe367c39098a2f8bdf313cc2a7d6286df404b156cf5f19968fc2eae9ffc6ad"
+  },
+  {
+   "name": "markdown_it.renderer:RendererHTML.renderToken",
+   "line": 109,
+   "method": true,
+   "sites": 4,
+   "sha256": "a825eeeaedce08b306379ca5e6dfac459f8681dca94912bd629c1534dcf60611"
+  },
+  {
+   "name": "starlette.requests:Request.__init__",
+   "line": 211,
+   "method": true,
+   "sites": 1,
+   "sha256": "f09447b4794c10d8f55180d5769f5447a2ac1952a7266c584342888d8a10c31f"
+  },
+  {
+   "name": "pydantic.json_schema:GenerateJsonSchema.tagged_union_schema",
+   "line": 1313,
+   "method": true,
+   "sites": 3,
+   "sha256": "354a634c12d7c58de3592157d1a37085f316ae38b612192d54a737fce3f80fa7"
+  },
+  {
+   "name": "markdown_it.rules_core.linkify:linkify",
+   "line": 15,
+   "method": false,
+   "sites": 5,
+   "sha256": "7a3710875a298d175495759d9a3d2dd949d8ba953784b139821f117d32fc3833"
+  },
+  {
+   "name": "werkzeug.serving:run_simple",
+   "line": 961,
+   "method": false,
+   "sites": 2,
+   "sha256": "a71a3a43c86033e9562206b5ecf2b015da2c6623d0243ee0c5d3e8abea8a408d"
+  },
+  {
+   "name": "pypdf._writer:PdfWriter.clone_document_from_reader",
+   "line": 1185,
+   "method": true,
+   "sites": 2,
+   "sha256": "cbcb8ca7990494d3f92ce70351429ce84a8c25abf56422b21f0bda68d93f0d8c"
+  },
+  {
+   "name": "fpdf.fpdf:FPDF._downscale_image",
+   "line": 5447,
+   "method": true,
+   "sites": 19,
+   "sha256": "a340a6db52fad32d15a2b7f15f5e67b1fcb5a75f91725db015540f73254246f3"
+  },
+  {
+   "name": "rich.table:Table.add_row",
+   "line": 422,
+   "method": true,
+   "sites": 1,
+   "sha256": "e844c28ec0fb039d6282241b1e29b3a8cb6e2194af8f98bedcd269da7107814c"
+  },
+  {
+   "name": "docstring_parser.numpydoc:compose",
+   "line": 381,
+   "method": false,
+   "sites": 10,
+   "sha256": "3de8f61c350c76d553f1e44e1921259b7f84882514c2d26f3abdaf321f927982"
+  },
+  {
+   "name": "rich._win32_console:LegacyWindowsTerm.write_styled",
+   "line": 405,
+   "method": true,
+   "sites": 3,
+   "sha256": "0002f3216e72b4fdee78d7be3ea44da5dee9b4abbe87fb2d05db14a2316a2544"
+  },
+  {
+   "name": "pypdf.generic._files:EmbeddedFile.associated_file_relationship",
+   "line": 212,
+   "method": true,
+   "sites": 1,
+   "sha256": "e3434d0ff677470aacd7f5b762f361bf39242cd10e698e72b185991905bf69f2"
+  },
+  {
+   "name": "werkzeug.test:Client.patch",
+   "line": 1179,
+   "method": true,
+   "sites": 1,
+   "sha256": "5c6ebff596de333d7337e2e7e47024135fea7a4a0b70f2d33b01ff0f45107eaf"
+  },
+  {
+   "name": "fpdf.graphics_state:GraphicsStateMixin.sup_lift",
+   "line": 370,
+   "method": true,
+   "sites": 2,
+   "sha256": "55a65f0fd0788ea036d3e32c5f059b0bd882fdd002b702249a9138bcf321f08a"
+  },
+  {
+   "name": "fpdf.pattern:Shading.function",
+   "line": 388,
+   "method": true,
+   "sites": 1,
+   "sha256": "26ff2774f0149538ab5227753d44e4e05f6e25e693b4497b3ce35a6c5a370cd6"
+  },
+  {
+   "name": "fpdf.font_type_3:COLRFont.metric_bbox",
+   "line": 345,
+   "method": true,
+   "sites": 4,
+   "sha256": "6e5b3f8b91039e6ec6fe09725d8694048e83f6c21e5728a040ae6b704e4f0e24"
+  },
+  {
+   "name": "urllib3._collections:HTTPHeaderDict.discard",
+   "line": 300,
+   "method": true,
+   "sites": 1,
+   "sha256": "7e2a1685544999d0b9dbf670784f42aceffaaef59d3b8acba76104eb94f3e2c8"
+  },
+  {
+   "name": "platformdirs.macos:_MacOSDefaults.site_applications_dir",
+   "line": 153,
+   "method": true,
+   "sites": 1,
+   "sha256": "d0566cdbf4659503d5667a88c518d7b397c3f2b0ef02d8e661e3dbafc4e8fc86"
+  },
+  {
+   "name": "click.shell_completion:add_completion_class",
+   "line": 436,
+   "method": false,
+   "sites": 1,
+   "sha256": "b18dd73f62333db8999a730237a5c3fe12eeb25580a6e7237c8429b90d9f02db"
+  },
+  {
+   "name": "pypdf.generic._link:DirectReferenceLink.patch_reference",
+   "line": 71,
+   "method": true,
+   "sites": 1,
+   "sha256": "860a557a6b7c376e2911300918b52808fad6b2bc637fb2abf9ef68b210f7cf7c"
+  },
+  {
+   "name": "starlette.datastructures:ImmutableMultiDict.__init__",
+   "line": 258,
+   "method": true,
+   "sites": 3,
+   "sha256": "bcd901835553df49df867004a1a036275e1b8646b98eaf4762b93421bd1d6efb"
+  },
+  {
+   "name": "werkzeug.datastructures.file_storage:FileStorage.content_length",
+   "line": 70,
+   "method": true,
+   "sites": 1,
+   "sha256": "766bd4d955eb6d327ca2a02c4c506b84725e7c8cc340b559f0ce4b554a23f91e"
+  },
+  {
+   "name": "werkzeug.test:EnvironBuilder.from_environ",
+   "line": 397,
+   "method": true,
+   "sites": 10,
+   "sha256": "6cb4fd885ef619b68fccebd527b50757f11c3f7998912eab4a66b378d1e9b716"
+  },
+  {
+   "name": "werkzeug.datastructures.range:Range.to_content_range_header",
+   "line": 104,
+   "method": true,
+   "sites": 2,
+   "sha256": "fa51d2b80e0086c2215a8d1dbbfe3f9881fe11a750858e625ab826f0efdd5d55"
+  },
+  {
+   "name": "werkzeug.test:Client.post",
+   "line": 1164,
+   "method": true,
+   "sites": 1,
+   "sha256": "817042bcc3feffe4a1455a1e8689f3966114fff46bb441af45bf05ceb7894414"
+  },
+  {
+   "name": "werkzeug.local:Local.__getattr__",
+   "line": 82,
+   "method": true,
+   "sites": 1,
+   "sha256": "e072cb77f43cfc9c29b39396d35f7769d128c3902b29e1258e25e0733a5f95bd"
+  },
+  {
+   "name": "jinja2.filters:prepare_select_or_reject",
+   "line": 1752,
+   "method": false,
+   "sites": 2,
+   "sha256": "c675de928fc0ac0f6a06dee18c27f893c92d2003e0f884a87945525347bda599"
+  },
+  {
+   "name": "pypdf._writer:PdfWriter.add_metadata",
+   "line": 1567,
+   "method": true,
+   "sites": 1,
+   "sha256": "8f46bb36d418cee9f77375b01b2246b167f74dba1cdc60ff4352a6ed76edbac1"
+  },
+  {
+   "name": "referencing._core:Registry.__getitem__",
+   "line": 331,
+   "method": true,
+   "sites": 1,
+   "sha256": "bc65d8bc55b84f3ee8eb66194e59693a3bbf002eff1835a345170e4a46ac3e54"
+  },
+  {
+   "name": "rich.repr:auto",
+   "line": 37,
+   "method": false,
+   "sites": 2,
+   "sha256": "73e42b2253cd556473177e2fa7a343aff47d922f4e4bec191233fa30b76e90fd"
+  },
+  {
+   "name": "flask.sessions:SessionInterface.should_set_cookie",
+   "line": 233,
+   "method": true,
+   "sites": 1,
+   "sha256": "fe50af57fcbd73c86aa420062eab66935334de97d24b9a947de30d3da8837d82"
+  },
+  {
+   "name": "flask.sansio.scaffold:Scaffold.endpoint",
+   "line": 436,
+   "method": true,
+   "sites": 1,
+   "sha256": "0b312cb7b8c7911f6c109ddf71481f10ac0a17cba1e0ae17216c9e4f05e1bba6"
+  },
+  {
+   "name": "websockets.asyncio.client:connect.__aiter__",
+   "line": 602,
+   "method": true,
+   "sites": 1,
+   "sha256": "f71308d0e031966396ffa24c0d9409dfd8945232ce8e517bf6303adaba7d3790"
+  },
+  {
+   "name": "traitlets.config.loader:_DefaultOptionDict._add_kv_action",
+   "line": 748,
+   "method": true,
+   "sites": 1,
+   "sha256": "bb04e9a4bb77c386cf32de30fde3d1acdeb6cb2f1c46f707f4e1bca437bc3280"
+  },
+  {
+   "name": "fpdf.linearization:LinearizedOutputProducer.bufferize",
+   "line": 151,
+   "method": true,
+   "sites": 9,
+   "sha256": "f00f1dc58432db3c2e03f042afce0f299c54d638cc35a300426fc994e4c7ba39"
+  },
+  {
+   "name": "markdown_it.rules_block.reference:getNextLine",
+   "line": 195,
+   "method": false,
+   "sites": 4,
+   "sha256": "6c63efae314d3907d221d0afb6d7994331784773a782d20119557d1573fd3772"
+  },
+  {
+   "name": "jinja2.nodes:Compare.as_const",
+   "line": 920,
+   "method": true,
+   "sites": 1,
+   "sha256": "a32dc081dc0ae1d0c4ecabec4dcb3ef5f8d34edab62c3301c0de59bfcabeddab"
+  },
+  {
+   "name": "jinja2.utils:LRUCache.items",
+   "line": 555,
+   "method": true,
+   "sites": 1,
+   "sha256": "d55069db710c6d550141eeab961aa55f5411973c7b6a70c7b7a384787887d275"
+  },
+  {
+   "name": "fpdf.fpdf:FPDF._disable_writing",
+   "line": 4656,
+   "method": true,
+   "sites": 3,
+   "sha256": "9aa30116205699de1946339bfaa8a7207d235c41c0089f69938d12f66067be83"
+  },
+  {
+   "name": "uvicorn.protocols.http.h11_impl:RequestResponseCycle.send",
+   "line": 454,
+   "method": true,
+   "sites": 10,
+   "sha256": "54bf4013e5d52daf60cb2bc285266820f645081a083e98fc1a93e1b87abaf566"
+  },
+  {
+   "name": "httpx._config:Proxy.raw_auth",
+   "line": 227,
+   "method": true,
+   "sites": 2,
+   "sha256": "e5d8481c5b925defbcebad441bea7e8f70c87c028f9a66d270325990087ba147"
+  },
+  {
+   "name": "werkzeug.sansio.request:Request.mimetype",
+   "line": 335,
+   "method": true,
+   "sites": 1,
+   "sha256": "068aac737f5eb82a4fd9d522ef4edd0a3e24f78c1f704925676e656d8cc795af"
+  },
+  {
+   "name": "markdown_it.tree:SyntaxTreeNode.previous_sibling",
+   "line": 179,
+   "method": true,
+   "sites": 1,
+   "sha256": "86378dd9a0d1d643b4f1f6eb2f9b4ca5e286c598c1fe67781a28295351157d24"
+  },
+  {
+   "name": "pypdf._encryption:Encryption.write_entry",
+   "line": 1029,
+   "method": true,
+   "sites": 24,
+   "sha256": "7481772e125b104ac0b6d5bbe7cf468139cf6148cebf5bfd4fd3d7a5903ec1a1"
+  },
+  {
+   "name": "werkzeug.datastructures.auth:WWWAuthenticate.__delitem__",
+   "line": 237,
+   "method": true,
+   "sites": 1,
+   "sha256": "c743e40928ad9e281c80ad200810d49ed50c3447281fd5881fac01302651dc71"
+  },
+  {
+   "name": "pydantic.v1.decorator:ValidatedFunction.build_values",
+   "line": 136,
+   "method": true,
+   "sites": 7,
+   "sha256": "09bf4aa8c8a2cef7883d1b306a97b83a3ce32b31bb4cd49c7105e2e4ee6cf275"
+  },
+  {
+   "name": "fpdf.drawing:Arc.render",
+   "line": 1915,
+   "method": true,
+   "sites": 2,
+   "sha256": "c9d43259854bf68b3221812cbe4948ef8dde024f25255b1ebaf7320e0ea4f08e"
+  },
+  {
+   "name": "pypdf.generic._files:EmbeddedFile._load",
+   "line": 373,
+   "method": true,
+   "sites": 5,
+   "sha256": "965fe79ba86abeb4febe20070b153f4e16402b1fdc02b8778c7529f4f700cad8"
+  },
+  {
+   "name": "jinja2.compiler:CodeGenerator.get_resolve_func",
+   "line": 765,
+   "method": true,
+   "sites": 1,
+   "sha256": "bc8f897fd3f0b346814907e4c6b36803a0caa9386c143674d05e8b13869413d2"
+  },
+  {
+   "name": "pydantic.v1.schema:model_process_schema",
+   "line": 551,
+   "method": false,
+   "sites": 3,
+   "sha256": "4fc98d6b66776cd5e8d2656f95a20d1fc2d34a90ad6c46e745eb2b7df6c0332b"
+  },
+  {
+   "name": "pydantic._internal._dataclasses:patch_base_fields",
+   "line": 230,
+   "method": false,
+   "sites": 2,
+   "sha256": "e37836fb6989b1832e4ad50a6f1d4f35091bf36dc1dce058e057386c6061f308"
+  },
+  {
+   "name": "platformdirs.api:PlatformDirsABC._first_item_as_path_if_multipath",
+   "line": 121,
+   "method": true,
+   "sites": 1,
+   "sha256": "f384da8a7232689c6ba73b12ce6d5e2299dfe8fe7a08c9fa25d7534b698f4927"
+  },
+  {
+   "name": "traitlets.traitlets:HasTraits._notify_observers",
+   "line": 1527,
+   "method": true,
+   "sites": 3,
+   "sha256": "68834269d45c8f15adc251f2af3e94575ba39a85473b15d78c529986127e574e"
+  },
+  {
+   "name": "httpx._models:Headers.__setitem__",
+   "line": 304,
+   "method": true,
+   "sites": 3,
+   "sha256": "710e8379a13ee3dca047f48c52397338e0237b3e129c35103d8a2b5acf9f093b"
+  },
+  {
+   "name": "werkzeug.routing.map:Map.is_endpoint_expecting",
+   "line": 134,
+   "method": true,
+   "sites": 1,
+   "sha256": "0dd3bf9f5e04ad4db016b30c1f7c4f8677d73bbf1eed76580777d3c91d34357e"
+  },
+  {
+   "name": "packaging.metadata:_Validator._process_description_content_type",
+   "line": 624,
+   "method": true,
+   "sites": 2,
+   "sha256": "f7d771e1d6967fe2734db286da42fb41f91d6100c8185ecf9f3afc2c71b26f73"
+  },
+  {
+   "name": "starlette.responses:StreamingResponse.listen_for_disconnect",
+   "line": 239,
+   "method": true,
+   "sites": 1,
+   "sha256": "7061dd149c57a8fc6bef5cac41d8a31b5e12229e520ae2ea65af674b4e9f4e45"
+  },
+  {
+   "name": "fpdf.pattern:MeshShading._encode_stream_raw",
+   "line": 775,
+   "method": true,
+   "sites": 5,
+   "sha256": "3c122b79c188f833eb2e79982f9f2cf81ef788d00e804c1ee2017b68ee281cd8"
+  },
+  {
+   "name": "packaging.markers:Marker.evaluate",
+   "line": 338,
+   "method": true,
+   "sites": 3,
+   "sha256": "861125ad9e96f0d3fc9437f517105f985c283bbe86d0eef6e2566d88cc5dcf2c"
+  },
+  {
+   "name": "fpdf.fpdf:FPDF.interleaved2of5",
+   "line": 5949,
+   "method": true,
+   "sites": 7,
+   "sha256": "c36341dcaa21d18d54e1f0e1cefec2cce0d11dcd7fc4ca4a101e5d0815dea0cb"
+  },
+  {
+   "name": "fpdf.graphics_state:GraphicsStateMixin.denom_lift",
+   "line": 406,
+   "method": true,
+   "sites": 2,
+   "sha256": "64fd093d76d96adbe80739f30fcf60dda1d04ed060e7b44bf60fd570d21241e7"
+  },
+  {
+   "name": "traitlets.config.sphinxdoc:class_config_rst_doc",
+   "line": 72,
+   "method": false,
+   "sites": 2,
+   "sha256": "fdd2a1a4cc2e03d51f0e32220eb52204bd843e02f62f2554c8f9fc98488d6d9c"
+  },
+  {
+   "name": "markdown_it.renderer:RendererHTML.image",
+   "line": 293,
+   "method": true,
+   "sites": 1,
+   "sha256": "59873b29bebf69ebda7c0dade3f46c3d63ad0d42c5b72196f9fa66b66640b369"
+  },
+  {
+   "name": "fpdf.bidi:calculate_isolate_runs",
+   "line": 449,
+   "method": false,
+   "sites": 33,
+   "sha256": "2d30db5dc6de1b91d23f2719172330c3675c8f3a19d439f7c44d4220528f63bb"
+  },
+  {
+   "name": "pydantic.color:Color.as_hex",
+   "line": 138,
+   "method": true,
+   "sites": 1,
+   "sha256": "a59137e2cc77b29de24488bf493619a79908dc5da168e18c879d8efeb4daa690"
+  },
+  {
+   "name": "pydantic.json_schema:GenerateJsonSchema._build_definitions_remapping",
+   "line": 2471,
+   "method": true,
+   "sites": 1,
+   "sha256": "cee2d7d23096f51f7515ca913463d5f63d9edc8f12f8adeb3c5cf1f69931e08c"
+  },
+  {
+   "name": "markdown_it.rules_inline.emphasis:_postProcess",
+   "line": 40,
+   "method": false,
+   "sites": 12,
+   "sha256": "1996d4e6a33d2d87e75ed297aee0f6e376cea10144891ef16e1a84d9191695d5"
+  },
+  {
+   "name": "traitlets.config.sphinxdoc:reverse_aliases",
+   "line": 120,
+   "method": false,
+   "sites": 4,
+   "sha256": "149eac1ef46905d131b3c010283994bf08bb92be3d0111fb3b0a83dd92f167b0"
+  },
+  {
+   "name": "starlette.requests:HTTPConnection.base_url",
+   "line": 115,
+   "method": true,
+   "sites": 3,
+   "sha256": "67b93312ffb5031108e95c4ccb6fdbd3fbb26770c6358844beb5578448e76d17"
+  },
+  {
+   "name": "docstring_parser.google:compose",
+   "line": 304,
+   "method": false,
+   "sites": 5,
+   "sha256": "4562f2c884e3ffb70e7fd415490f5acc9ad8f71e5b4a48aa30c3634b2af081d5"
+  },
+  {
+   "name": "jinja2.loaders:ModuleLoader.__init__",
+   "line": 632,
+   "method": true,
+   "sites": 1,
+   "sha256": "d473de7c125c73c84e56738c15f4edc5d349fe3ffd02e5026cfb52093d22f0a4"
+  },
+  {
+   "name": "traitlets.config.application:Application.emit_alias_help",
+   "line": 513,
+   "method": true,
+   "sites": 7,
+   "sha256": "e1e14ae3938e0544d93fdd95319e162c274dbbc3f5734aa90bd08cff055a139a"
+  },
+  {
+   "name": "fpdf.drawing:_cubic_bezier_critical_ts_1d",
+   "line": 1447,
+   "method": false,
+   "sites": 3,
+   "sha256": "48ea2c2c210d6f4af210f82ee1190f8c59ef13b94b9ff72a55e3124f5219315a"
+  },
+  {
+   "name": "fpdf.svg:xmlns_lookup",
+   "line": 203,
+   "method": false,
+   "sites": 2,
+   "sha256": "9b885b4639ef343b3d4a073344b87876b5ceb98b62813bce870c646ce82cab86"
+  },
+  {
+   "name": "charset_normalizer.models:CharsetMatch.multi_byte_usage",
+   "line": 72,
+   "method": true,
+   "sites": 1,
+   "sha256": "04a13429c96fe065148e6d4a8170d94feb0732df4af4ba0bb5b377dd3fdf120d"
+  },
+  {
+   "name": "pydantic.v1.color:parse_str",
+   "line": 222,
+   "method": false,
+   "sites": 3,
+   "sha256": "cc2b59065234af4ef849954dac93121509aeb2accd38a3db1b1118a8b2f543e3"
+  },
+  {
+   "name": "flask.helpers:_split_blueprint_path",
+   "line": 635,
+   "method": false,
+   "sites": 1,
+   "sha256": "7833e74a10c99d00795c3fcc18846c6b281c17aff0c1ea243e202e325ea450e0"
+  },
+  {
+   "name": "markdown_it.token:Token.attrSet",
+   "line": 98,
+   "method": true,
+   "sites": 1,
+   "sha256": "d030c1949eb92266ca523c810e8cc81998d77a8cd65f048689148bb7a275d9ee"
+  },
+  {
+   "name": "fpdf.pattern:Gradient.__init__",
+   "line": 404,
+   "method": true,
+   "sites": 1,
+   "sha256": "74ae05dbc4be70a2354d5db8bedc6e899f5a4ab1cb6f3bc0c75a380af656c0d1"
+  },
+  {
+   "name": "markdown_it.token:Token.attrJoin",
+   "line": 106,
+   "method": true,
+   "sites": 4,
+   "sha256": "d79bc5bd8f431b1a036120bd3369815606cda6587213a4592e81a3500b436505"
+  },
+  {
+   "name": "markdown_it.utils:OptionsDict.typographer",
+   "line": 113,
+   "method": true,
+   "sites": 1,
+   "sha256": "b6d29a50b781bc54b965c52fdf42f199a3157fc3670018b870cb924c82635c88"
+  },
+  {
+   "name": "pydantic.v1.main:BaseModel._enforce_dict_if_root",
+   "line": 513,
+   "method": true,
+   "sites": 1,
+   "sha256": "f0c3c02483105d7843edb6983445d33a209ca92f214c3ac8a212b78212e5bebf"
+  },
+  {
+   "name": "markdown_it.token:Token.as_dict",
+   "line": 125,
+   "method": true,
+   "sites": 7,
+   "sha256": "8828feebb93218c08e48cc65b60703c1697f6045726a35146f9a45a28a820cde"
+  },
+  {
+   "name": "docstring_parser.util:combine_docstrings",
+   "line": 22,
+   "method": false,
+   "sites": 3,
+   "sha256": "f49d06af97bf924284eb1e0d907dc9ce66ffde40ac9872f52796d53305c41a34"
+  },
+  {
+   "name": "starlette._utils:get_route_path",
+   "line": 90,
+   "method": false,
+   "sites": 2,
+   "sha256": "243011d2a68ca7fec43c3f1d4cecedfa2f8997d87ce97dbe1ac8c27013910889"
+  },
+  {
+   "name": "flask.sansio.app:App.handle_url_build_error",
+   "line": 932,
+   "method": true,
+   "sites": 1,
+   "sha256": "44c3938dc01d8ee1ba22d9c915869fd3e0e6a00f2f9902d33cc934ac3136493a"
+  },
+  {
+   "name": "pydantic.types:condecimal",
+   "line": 1040,
+   "method": false,
+   "sites": 1,
+   "sha256": "2c7a50952bdfb39f745512952db6f862740f98ec6860a6248f66e9a64dd4bb96"
+  },
+  {
+   "name": "pydantic.deprecated.json:pydantic_encoder",
+   "line": 86,
+   "method": false,
+   "sites": 1,
+   "sha256": "0523bbb37944c74c7289d6a23140033267b208adc905b79d05e295f9b2b6d282"
+  },
+  {
+   "name": "packaging.version:_cmpkey",
+   "line": 734,
+   "method": false,
+   "sites": 1,
+   "sha256": "3d35c9bd9dce9a111ede789e61016e93e8655fd9e438796450a5f7fe7abaa0ad"
+  },
+  {
+   "name": "pydantic.v1.mypy:parse_mypy_version",
+   "line": 87,
+   "method": false,
+   "sites": 1,
+   "sha256": "d8b391d11483cb5bfc75ab31f05ee5ad50a68996a989f70356ae5fc3f5d5fad7"
+  },
+  {
+   "name": "flask.templating:_default_template_ctx_processor",
+   "line": 24,
+   "method": false,
+   "sites": 2,
+   "sha256": "f83d5b95b3b8602fe92d006b0ce5521586e77551976202cc69367536a3f778b1"
+  },
+  {
+   "name": "uvicorn.protocols.http.httptools_impl:HttpToolsProtocol.send_400_response",
+   "line": 205,
+   "method": true,
+   "sites": 1,
+   "sha256": "0b0d3ace8d2637888e890086561ad9c33f34dd9d90d20835484b2a292006236c"
+  },
+  {
+   "name": "blinker.base:Signal.has_receivers_for",
+   "line": 305,
+   "method": true,
+   "sites": 1,
+   "sha256": "d681c3268b83bcd87fc8e8ce99e8281e2fc1a30ac503249412ed1e9468d81c71"
+  },
+  {
+   "name": "starlette.datastructures:State.__delitem__",
+   "line": 699,
+   "method": true,
+   "sites": 1,
+   "sha256": "a79c2a18c17f068c55add899051036da16659a52a7a4ad542612dfcbbc7ee5a3"
+  },
+  {
+   "name": "yarl._url:URL.raw_user",
+   "line": 700,
+   "method": true,
+   "sites": 1,
+   "sha256": "f1077498ce650c1516bef191c6a68d9086727a1652f4ee0211f73c33ceaa8dbd"
+  },
+  {
+   "name": "idna.core:uts46_remap",
+   "line": 332,
+   "method": false,
+   "sites": 3,
+   "sha256": "332e33995f46c2192723fbfd8a9acdb22409c81aed4820a85d64dc12f682cc71"
+  },
+  {
+   "name": "jinja2.environment:Environment.getattr",
+   "line": 485,
+   "method": true,
+   "sites": 1,
+   "sha256": "24585ef76a0408169e16e199b25cbc46e0f720c48fe692a46c5b84df4faf88c2"
+  },
+  {
+   "name": "pydantic.types:EncodedStr.__get_pydantic_core_schema__",
+   "line": 2634,
+   "method": true,
+   "sites": 1,
+   "sha256": "e3cb9b9fb804114aff49954c1e6e8c40aeaa3ab006abbad06b8f723426458b0e"
+  },
+  {
+   "name": "starlette.datastructures:MutableHeaders.__delitem__",
+   "line": 602,
+   "method": true,
+   "sites": 1,
+   "sha256": "8ed2df7df394e96d8e3af7cb53550fcd9dda452ff9d68b0da706516ec217c614"
+  },
+  {
+   "name": "pydantic._internal._discriminated_union:_ApplyInferredDiscriminator._handle_choice",
+   "line": 226,
+   "method": true,
+   "sites": 16,
+   "sha256": "3d0ed9657c82a4b0766cc6616faa0fe35596d9f49c6fc696a5245690ae18a1aa"
+  },
+  {
+   "name": "fpdf.bidi:BidiParagraph.reorder_resolved_levels",
+   "line": 759,
+   "method": true,
+   "sites": 1,
+   "sha256": "10f9d754ccd207e72dd999223d4e98653d7fa010502f7c08bfbb4e728a871e86"
+  },
+  {
+   "name": "werkzeug.datastructures.auth:WWWAuthenticate.__setitem__",
+   "line": 228,
+   "method": true,
+   "sites": 2,
+   "sha256": "64d49632c6e3209c1067d4d64c3b330b0e5725aefb0411afcff02912ac06aeb6"
+  },
+  {
+   "name": "werkzeug.datastructures.headers:Headers.set",
+   "line": 375,
+   "method": true,
+   "sites": 2,
+   "sha256": "c2cfe1d04bb003814c24baf46c7c28e73b5d1fa2226c541f65a3089268cb8066"
+  },
+  {
+   "name": "pypdf.generic._utils:decode_pdfdocencoding",
+   "line": 195,
+   "method": false,
+   "sites": 1,
+   "sha256": "67795c760744801e1db7b47ef0ec406ef00b88a5514d4c3f7bb28bea0d78185e"
+  },
+  {
+   "name": "pydantic.types:confrozenset",
+   "line": 855,
+   "method": false,
+   "sites": 2,
+   "sha256": "c5ad4ba4da2e8011be87546cc78dfaf64e58eec3118bf059bc4670be59e8d837"
+  },
+  {
+   "name": "jinja2.ext:_make_new_pgettext",
+   "line": 204,
+   "method": false,
+   "sites": 1,
+   "sha256": "317d97bd76df9a9df394499f12ed032b790d8ac667b16026623bd1b3c543120c"
+  },
+  {
+   "name": "starlette.middleware.wsgi:WSGIMiddleware.__call__",
+   "line": 79,
+   "method": true,
+   "sites": 1,
+   "sha256": "7f77d915b28eb9e7db8695640e4c3a97df7b12cf6a74a2ccbe50a983888f4e7e"
+  },
+  {
+   "name": "werkzeug.wrappers.response:Response.get_wsgi_headers",
+   "line": 438,
+   "method": true,
+   "sites": 3,
+   "sha256": "db6dd7fe64f99a00c26d3b6083ef9d42e94c77610007b024af66ce4f24f5f55a"
+  },
+  {
+   "name": "click.shell_completion:BashComplete.get_completion_args",
+   "line": 347,
+   "method": true,
+   "sites": 3,
+   "sha256": "3d9cca9dbce9e8f09e7a8c112f99e58a21102f797b79c57711e7ea08b2de2cd2"
+  },
+  {
+   "name": "click.core:Context.set_parameter_source",
+   "line": 845,
+   "method": true,
+   "sites": 1,
+   "sha256": "6d4df227e9196994f479e03e7f9636c7e21ef73541b8ed2ee38d19155df505d0"
+  },
+  {
+   "name": "jinja2.filters:do_dictsort",
+   "line": 344,
+   "method": false,
+   "sites": 1,
+   "sha256": "4f795b6a1a6c1f05ed98e98f3e37c4c18c5bc6f6232d1c9059bb60b2619c9aef"
+  },
+  {
+   "name": "rich.style:Style.parse",
+   "line": 494,
+   "method": true,
+   "sites": 3,
+   "sha256": "e608f7356163023a8b3cb530ce6f31b697b79c30ec24f2dc61892d6dad4e2791"
+  },
+  {
+   "name": "rich.syntax:Syntax.guess_lexer",
+   "line": 380,
+   "method": true,
+   "sites": 1,
+   "sha256": "c63b129e69fe31470e50dab5b081a650850a828faa853e8cfc41bda056d09964"
+  },
+  {
+   "name": "pydantic._internal._config:ConfigWrapper.core_config",
+   "line": 162,
+   "method": true,
+   "sites": 3,
+   "sha256": "722747a67d1195be55aaa28e9abc2cc37de7ec233141d36ce1e50fd8771cbee1"
+  },
+  {
+   "name": "pydantic.v1.json:custom_pydantic_encoder",
+   "line": 93,
+   "method": false,
+   "sites": 1,
+   "sha256": "219d13cf3e78d058b1314e16a91aac48a367720f1f105994c0d40e0c804990a4"
+  },
+  {
+   "name": "fpdf.output:ResourceCatalog.get_items",
+   "line": 859,
+   "method": true,
+   "sites": 1,
+   "sha256": "9e838bec7f099c228a7ac2acab56ed82776373d32b3137d04eb2697e4ac0ff53"
+  },
+  {
+   "name": "urllib3.connectionpool:HTTPConnectionPool.__init__",
+   "line": 175,
+   "method": true,
+   "sites": 2,
+   "sha256": "526aea37395d3a275f43f9348f28008aa732375234e85be63f2abe954b7bac78"
+  },
+  {
+   "name": "flask.json.tag:TaggedJSONSerializer.register",
+   "line": 256,
+   "method": true,
+   "sites": 1,
+   "sha256": "a90c4e43adc1b60aa1a68566534911b15c2f30719c934fa0a290bde0d9c48165"
+  },
+  {
+   "name": "pydantic.v1.types:ByteSize.to",
+   "line": 1137,
+   "method": true,
+   "sites": 2,
+   "sha256": "62a6456930d2494559b97b85b1bdccc08f67adedc6c4b609141c5ffc349d3c62"
+  },
+  {
+   "name": "rich.filesize:_to_str",
+   "line": 18,
+   "method": false,
+   "sites": 1,
+   "sha256": "0c262a5468659dfab992d9602cc4b274e4d98b9930d0fc6c810a15420b6b8138"
+  },
+  {
+   "name": "pypdf._codecs:rev_encoding",
+   "line": 18,
+   "method": false,
+   "sites": 3,
+   "sha256": "7731a7dc3de8e5432e3b8ddbb06e3622d6bb26a8b8261c119b972e9dcdcf118d"
+  },
+  {
+   "name": "click.types:DateTime.to_info_dict",
+   "line": 431,
+   "method": true,
+   "sites": 1,
+   "sha256": "9a9358fe95e9bcee6628a6aaa9c18dee1511fcea64b425e1c157d8044410b2fa"
+  },
+  {
+   "name": "pydantic.functional_validators:InstanceOf.__class_getitem__",
+   "line": 784,
+   "method": true,
+   "sites": 1,
+   "sha256": "d7ca527fcc3a9f73679df8bc72e6c7d7a4433134838b766cbfd49b1b451697f9"
+  },
+  {
+   "name": "markdown_it.rules_inline.fragments_join:fragments_join",
+   "line": 4,
+   "method": false,
+   "sites": 10,
+   "sha256": "e78f868ef3341dfcab5c16b9c31a282f71b2ffaf5e0ca9ef5ae7a0a05eb903e9"
+  },
+  {
+   "name": "werkzeug.debug:DebuggedApplication.debug_application",
+   "line": 336,
+   "method": true,
+   "sites": 5,
+   "sha256": "cbaed06f127e3b65b790c78f8df6902ecb82eedcf2674afe027c72c65e3517cc"
+  },
+  {
+   "name": "markdown_it.parser_inline:ParserInline.tokenize",
+   "line": 107,
+   "method": true,
+   "sites": 2,
+   "sha256": "0ff943949f2cab742bfb31d4aea4c88234882e672f29845d8a6d9816fd37bd7f"
+  }
+ ],
+ "test": [
+  {
+   "name": "pypdf._text_extraction._layout_mode._text_state_manager:TextStateManager.reset_tm",
+   "line": 155,
+   "method": true,
+   "sites": 4,
+   "sha256": "92e6168d469c4b723a751f6425c283ef941afed9f358a6af41613cc3437c3ce2"
+  },
+  {
+   "name": "flask.debughelpers:explain_template_loading_attempts",
+   "line": 124,
+   "method": false,
+   "sites": 1,
+   "sha256": "5875f5e7fabcfe1976a0e3e3a4a09956442ab3fdd1f4906ade3b29ec6e4f50c7"
+  },
+  {
+   "name": "werkzeug.utils:send_file",
+   "line": 312,
+   "method": false,
+   "sites": 1,
+   "sha256": "0028aa4cbff15fe5b13811ba0d9f37228dde22a25e213d91c5f8496a12005dd0"
+  },
+  {
+   "name": "pydantic.json_schema:GenerateJsonSchema.tuple_schema",
+   "line": 986,
+   "method": true,
+   "sites": 13,
+   "sha256": "a452725686426e882b930cd7205e56ca196c7d720938c34939bd62082ed70a4f"
+  },
+  {
+   "name": "markdown_it.rules_block.hr:hr",
+   "line": 14,
+   "method": false,
+   "sites": 5,
+   "sha256": "7cdd114327ca17f03dc4b2d21525def3dc0b61ab502cdde496a68e1d3803c705"
+  },
+  {
+   "name": "websockets.client:ClientProtocol.process_response",
+   "line": 131,
+   "method": true,
+   "sites": 2,
+   "sha256": "bd1636c9e66c8388120776e66aa686dbaa847feeae3e08a8025b29c714496ab3"
+  },
+  {
+   "name": "urllib3.poolmanager:PoolManager._new_pool",
+   "line": 243,
+   "method": true,
+   "sites": 2,
+   "sha256": "84468ad20bfcc5f90ad5448038ec8313b312cfd75452f35c9432b0d3ed0295e9"
+  },
+  {
+   "name": "starlette.formparsers:MultiPartParser.parse",
+   "line": 226,
+   "method": true,
+   "sites": 2,
+   "sha256": "5edeffc22e7a6dc1f03fd227046603490e695d7c2918327f0232652ffa8dd60a"
+  },
+  {
+   "name": "werkzeug.wsgi:get_current_url",
+   "line": 31,
+   "method": false,
+   "sites": 4,
+   "sha256": "9d97478a96ec3a87397c66c7caea99002d42a023b09edd31081c67589bb8f2ae"
+  },
+  {
+   "name": "jinja2.ext:InternationalizationExtension.__init__",
+   "line": 258,
+   "method": true,
+   "sites": 1,
+   "sha256": "b1050a747459b12730ea9bb9bb069ceff4d61c2fbc5b2be673bc9c653d8e65c1"
+  },
+  {
+   "name": "click.globals:get_current_context",
+   "line": 20,
+   "method": false,
+   "sites": 1,
+   "sha256": "2be3f65291b4664a50663acc3a8a2a2b38d652eb4bd798ac0c9f98df74cbe2dc"
+  },
+  {
+   "name": "pydantic.v1.typing:resolve_annotations",
+   "line": 384,
+   "method": false,
+   "sites": 2,
+   "sha256": "06519fc1a0f9cb4d300af36931fe883cfca679bdd75e6b218532750e5ffe5e57"
+  },
+  {
+   "name": "packaging.specifiers:Specifier._get_spec_version",
+   "line": 271,
+   "method": true,
+   "sites": 2,
+   "sha256": "5b4a5f5c5600dc0403f0bf4239c1f7d023237d368430cedad19a036c44d0b994"
+  },
+  {
+   "name": "starlette.responses:Response.init_headers",
+   "line": 56,
+   "method": true,
+   "sites": 1,
+   "sha256": "4817087171d8aa832804bd914ea250ca811b3bdab799f16c24a3f7becd605e50"
+  },
+  {
+   "name": "anyio._core._sockets:create_udp_socket",
+   "line": 452,
+   "method": false,
+   "sites": 4,
+   "sha256": "866913c9d365a0a4021b3beae57fbbab50c5bd46addc225436f3b8da87ad2236"
+  },
+  {
+   "name": "fpdf.fpdf:FPDF._preload_bidirectional_text",
+   "line": 4305,
+   "method": true,
+   "sites": 4,
+   "sha256": "2825fe16208f06746b1665d35da8ab27627033e5d7e108f0bc3803f091873ce0"
+  },
+  {
+   "name": "fpdf.text_region:Paragraph.ln",
+   "line": 213,
+   "method": true,
+   "sites": 1,
+   "sha256": "2044442bba46c1b296c606352c8cd222ca13b09f943a44ec6ab70e2839ce3beb"
+  },
+  {
+   "name": "pypdf._reader:PdfReader._find_pdf_trailers",
+   "line": 1159,
+   "method": true,
+   "sites": 1,
+   "sha256": "38414186f7f5ccd9e301d5ef507ed5b98d4475ecc67400bc15fdd5dbdd8e0ce6"
+  },
+  {
+   "name": "traitlets.traitlets:TraitType.error",
+   "line": 752,
+   "method": true,
+   "sites": 4,
+   "sha256": "888d734ff2987225378a59c7e95d529de4c8ca6ba5a3b790efb07672c4b732e4"
+  },
+  {
+   "name": "yarl._url:URL.extend_query",
+   "line": 1215,
+   "method": true,
+   "sites": 1,
+   "sha256": "87d4e497f7ad3f9864d74a4b093db291cdd88d0d3fa70c698f2e012588778a8f"
+  },
+  {
+   "name": "traitlets.config.loader:Config._ensure_subconfig",
+   "line": 242,
+   "method": true,
+   "sites": 1,
+   "sha256": "8bbfdfdd55192048c2e750e1e8b8daca3103df2301554e2c54de90eab0c2fb2e"
+  },
+  {
+   "name": "click.parser:_OptionParser.add_option",
+   "line": 261,
+   "method": true,
+   "sites": 2,
+   "sha256": "79c8da01c6f0bd773007e97467b09719b1fabbe4ed4cf37235676fb9e9fe7506"
+  },
+  {
+   "name": "pypdf.generic._data_structures:TreeObject.inc_parent_counter_outline",
+   "line": 744,
+   "method": true,
+   "sites": 1,
+   "sha256": "b10b589afdf70a5aabf271f3fc97206c57e5563f9691e9c286b87a9be3247159"
+  },
+  {
+   "name": "fpdf.drawing_primitives:convert_to_device_color",
+   "line": 299,
+   "method": false,
+   "sites": 4,
+   "sha256": "4bcd92ab3668723e21fc7ea03253737a9fa892ed0255a4cd2d7fc2ab3a010301"
+  },
+  {
+   "name": "docstring_parser.rest:_build_meta",
+   "line": 25,
+   "method": false,
+   "sites": 3,
+   "sha256": "fc0accf42f7dcd8429c072128ef972d7f471de25b9b487ce59210e1a4f8476f9"
+  },
+  {
+   "name": "pydantic._internal._generate_schema:_FieldNameStack.get",
+   "line": 2844,
+   "method": true,
+   "sites": 1,
+   "sha256": "75512ef70903550e36438c209c8ead15d21b78238e5cf8514ecd1c4e8999db2b"
+  },
+  {
+   "name": "pydantic.mypy:PydanticModelTransformer.collect_fields_and_class_vars",
+   "line": 592,
+   "method": true,
+   "sites": 9,
+   "sha256": "0045acabdac011573b6371529c82624a2c5d1bf6c95676224ad63fec2fc4c236"
+  },
+  {
+   "name": "starlette.testclient:_TestClientTransport.handle_request",
+   "line": 217,
+   "method": true,
+   "sites": 17,
+   "sha256": "05cc47fe181d14d7bfd096b4e8db61af3b88ec0c4205ee92034a0124b112ef4e"
+  },
+  {
+   "name": "httpcore._async.http2:AsyncHTTP2Connection._response_closed",
+   "line": 409,
+   "method": true,
+   "sites": 1,
+   "sha256": "57320f0085c1ee6aab8e274052fdb99a8f34ffaa6d4fac7a3e4bc4f2ffc9977e"
+  },
+  {
+   "name": "pydantic.v1.utils:get_discriminator_alias_and_values",
+   "line": 759,
+   "method": false,
+   "sites": 5,
+   "sha256": "2efcb00d162d5b7d8efce3047d900ba85ed577cfbdd6112427ee5fcbfab309c2"
+  },
+  {
+   "name": "markdown_it.tree:SyntaxTreeNode._set_children_from_tokens",
+   "line": 198,
+   "method": true,
+   "sites": 1,
+   "sha256": "f2619adebc490303dea69e485c7537721c53de21d9ba73d3164a3582bd937bcf"
+  },
+  {
+   "name": "markdown_it.rules_block.list:skipOrderedListMarker",
+   "line": 37,
+   "method": false,
+   "sites": 6,
+   "sha256": "1ed0fc512baf9b033523b36016ee82eba215a30cc70adff3d077f902eb06bca6"
+  },
+  {
+   "name": "fpdf.fpdf:FPDF.set_link",
+   "line": 2855,
+   "method": true,
+   "sites": 3,
+   "sha256": "f54048649af0e7e619aca98127ca2b150bc3dcda1c1a6112ea98eccf16010876"
+  },
+  {
+   "name": "charset_normalizer.cd:encoding_unicode_range",
+   "line": 27,
+   "method": false,
+   "sites": 4,
+   "sha256": "16bf7d9a1d74b2b93d99f61173b02e0846b32da8aceae4d8115706bb7a345e1a"
+  },
+  {
+   "name": "blinker.base:Signal.receivers_for",
+   "line": 326,
+   "method": true,
+   "sites": 3,
+   "sha256": "87b46a2d934e91c6e39338a8e61993e7d040d85f68c75c4f8c96b406b0bed5da"
+  },
+  {
+   "name": "yarl._url:URL.raw_parts",
+   "line": 947,
+   "method": true,
+   "sites": 1,
+   "sha256": "8bf186617e68c64b564939c84cf01d3b3a3d83ae2dc6a79ab89931ef28dada1c"
+  },
+  {
+   "name": "mdurl._encode:encode",
+   "line": 45,
+   "method": false,
+   "sites": 6,
+   "sha256": "7eb0c7674ee9d25a7cecec47f925a4f0fa312e54773e9f0ba2373f09d15f5962"
+  },
+  {
+   "name": "fpdf.graphics_state:GraphicsStateMixin.font_style",
+   "line": 172,
+   "method": true,
+   "sites": 1,
+   "sha256": "491dbefd4190faedd8d66cccc6c9ad7655ad29a87ebef9b0c09dac27b25df700"
+  },
+  {
+   "name": "pypdf.generic._rectangle:RectangleObject.top",
+   "line": 71,
+   "method": true,
+   "sites": 1,
+   "sha256": "fc376f6333c0c1906b0d0fe3543899c1ad39dbb3dc12230e0b40e08f222a2884"
+  },
+  {
+   "name": "urllib3._collections:HTTPHeaderDict.__getitem__",
+   "line": 257,
+   "method": true,
+   "sites": 1,
+   "sha256": "6402acc7f74dbbd59314d0fe52a6e302882c125d09f80b4fd88834a4a95f09a1"
+  },
+  {
+   "name": "starlette.requests:HTTPConnection.user",
+   "line": 178,
+   "method": true,
+   "sites": 1,
+   "sha256": "d69868c87cbb8d649a788f4f6e7edca112ae515bf53390b6bcf380f3122d675f"
+  },
+  {
+   "name": "fpdf.output:PDFType3Font.generate_resources",
+   "line": 200,
+   "method": true,
+   "sites": 1,
+   "sha256": "dad78165a0b02750f3ffe8e1ee84c22c752a08e80264f667d59a78871e25ecf8"
+  },
+  {
+   "name": "pydantic.json_schema:GenerateJsonSchema.handle_ref_overrides",
+   "line": 2279,
+   "method": true,
+   "sites": 3,
+   "sha256": "0bbd3bdcf168990bac38df9bcfc50c3e31fd8d83164fd74e2a14f8e6afb02534"
+  },
+  {
+   "name": "pypdf._writer:PdfWriter.create_viewer_preferences",
+   "line": 583,
+   "method": true,
+   "sites": 1,
+   "sha256": "5b8032f654e53021b292b4fc9737171d2cbd7d02db99b60a8c624bc674ad90b2"
+  },
+  {
+   "name": "jinja2.compiler:CodeGenerator.visit_Name",
+   "line": 1637,
+   "method": true,
+   "sites": 2,
+   "sha256": "def8a803096be8f35d313a44181f9649b761f812cc30f1408c29c1daacb12fbc"
+  },
+  {
+   "name": "pydantic._internal._schema_generation_shared:GenerateJsonSchemaHandler.resolve_ref_schema",
+   "line": 39,
+   "method": true,
+   "sites": 1,
+   "sha256": "c10b58f8807a703742d4ba0740e47752f69cf3f8b95dc981b85416b74b42e2aa"
+  },
+  {
+   "name": "markdown_it.utils:OptionsDict.typographer@118",
+   "line": 118,
+   "method": true,
+   "sites": 1,
+   "sha256": "bc0056994e9d8a0b926505da7b7a1e3289b31315260ebf69ed9f62dc15594de6"
+  },
+  {
+   "name": "markdown_it._punycode:map_domain",
+   "line": 39,
+   "method": false,
+   "sites": 2,
+   "sha256": "93d38e14151b9c4ee67dd9764bb6addb6194f86bd4ba99b90190c1b4e171371d"
+  },
+  {
+   "name": "pydantic.v1.mypy:PydanticModelTransformer.get_alias_info",
+   "line": 644,
+   "method": true,
+   "sites": 1,
+   "sha256": "4759a308fa8991a9ddb7ee308457fad9c87fea5350474eae0fd290b25eb88406"
+  },
+  {
+   "name": "pydantic.mypy:PydanticModelTransformer.collect_config",
+   "line": 516,
+   "method": true,
+   "sites": 4,
+   "sha256": "8e1ddd82c581c61b4fa312e99c46e4fb7d60789128e74b039d5bba1f27a5ec7f"
+  },
+  {
+   "name": "fpdf.svg:SVGObject.apply_clipping_path",
+   "line": 1588,
+   "method": true,
+   "sites": 3,
+   "sha256": "5d6126a0b00512936a6663d392718701972966986ee32496afd920cf88df7392"
+  },
+  {
+   "name": "pypdf._text_extraction._text_extractor:TextExtraction._handle_td",
+   "line": 308,
+   "method": true,
+   "sites": 10,
+   "sha256": "292e8876fee2bdc847b5e167b0da70a45397f6f7a6ca66f2336c26c98947f2f4"
+  },
+  {
+   "name": "pypdf.filters:RunLengthDecode.decode",
+   "line": 387,
+   "method": true,
+   "sites": 2,
+   "sha256": "7da0545a1b6d6b2f0f675bd650ed37bdf7ff478044ee42c75f7acd4505506af0"
+  },
+  {
+   "name": "traitlets.config.application:Application.get_default_logging_config",
+   "line": 226,
+   "method": true,
+   "sites": 2,
+   "sha256": "6f5f8ec9ac9188db107bea163db3a97f797e74ad5d24d182115a6101d024d8a8"
+  },
+  {
+   "name": "websockets.server:ServerProtocol.process_request",
+   "line": 205,
+   "method": true,
+   "sites": 3,
+   "sha256": "be09a2b9761e0e7eb243d330482e9faf93ae2fdccee200dead29c4c7079271d4"
+  },
+  {
+   "name": "pydantic._internal._fields:collect_dataclass_fields",
+   "line": 460,
+   "method": false,
+   "sites": 1,
+   "sha256": "b3960db8a9db53d273f6f208026a5d9be023e883d0ea0712f08e0862611ebf68"
+  },
+  {
+   "name": "pydantic._internal._signature:_generate_signature_parameters",
+   "line": 80,
+   "method": false,
+   "sites": 5,
+   "sha256": "60968582b4e0eda5056ac38219e610721c8593accad0d581f5646054771f6a08"
+  },
+  {
+   "name": "pypdf._writer:PdfWriter._get_page_mode",
+   "line": 2422,
+   "method": true,
+   "sites": 1,
+   "sha256": "1adbccc6c9a49def873df57767af015b60913fe37fcff9c008115dc9bce84e52"
+  },
+  {
+   "name": "rich.control:Control.__init__",
+   "line": 58,
+   "method": true,
+   "sites": 1,
+   "sha256": "55844a92cce32e91e8002f6c0c82cc11a9a5e47eeb3e57241593def543e027ec"
+  },
+  {
+   "name": "pypdf._font:Font.from_font_resource",
+   "line": 220,
+   "method": true,
+   "sites": 13,
+   "sha256": "cfe100dd80a419570404db462bf89599876bd52284cab081449f810e0d5a671f"
+  },
+  {
+   "name": "pydantic.mypy:add_method",
+   "line": 1266,
+   "method": false,
+   "sites": 4,
+   "sha256": "a991e127b4c729b803055f4a34c550136912eb0280e3f0319996b17f8ceb1c85"
+  },
+  {
+   "name": "pydantic.v1.fields:ModelField._validate_discriminated_union",
+   "line": 1100,
+   "method": true,
+   "sites": 3,
+   "sha256": "57786c7349d8399458350f8e6226c4c2aa29101b6cbe8e88168cf40e228703ee"
+  },
+  {
+   "name": "referencing._core:Registry.contents",
+   "line": 484,
+   "method": true,
+   "sites": 1,
+   "sha256": "77a36324f3c3c78ec371d00a2586b192f8f93febb955d9b02a7221ad85fac194"
+  },
+  {
+   "name": "pydantic.types:Json.__class_getitem__",
+   "line": 1510,
+   "method": true,
+   "sites": 1,
+   "sha256": "d7ca527fcc3a9f73679df8bc72e6c7d7a4433134838b766cbfd49b1b451697f9"
+  },
+  {
+   "name": "pypdf.generic._files:EmbeddedFile.size",
+   "line": 278,
+   "method": true,
+   "sites": 2,
+   "sha256": "690098b925045ece630c7dac2dd14872a376220377f243099609f6f999aa172f"
+  },
+  {
+   "name": "pypdf._reader:PdfReader._replace_object",
+   "line": 626,
+   "method": true,
+   "sites": 1,
+   "sha256": "4c94cde82f25c764c7efa0aaeaca3fb938bafb65825aca76b1ea040b5106bd83"
+  },
+  {
+   "name": "pypdf._encryption:Encryption.read",
+   "line": 1101,
+   "method": true,
+   "sites": 13,
+   "sha256": "dee0b541662912b86fd10cbcf06efc3319005e83b3d67e13a2bbfd0c00f36faa"
+  },
+  {
+   "name": "traitlets.traitlets:_CallbackWrapper.__init__",
+   "line": 898,
+   "method": true,
+   "sites": 1,
+   "sha256": "24f56c2f1ea3521ba5db3621edb06e9e150cf3f6fa889b20220012afe79cef7a"
+  },
+  {
+   "name": "rich.pretty:install",
+   "line": 171,
+   "method": false,
+   "sites": 1,
+   "sha256": "646e3b4a949702c953e2657d14a316f6949746f85351e1131bfe2e2850a9046a"
+  },
+  {
+   "name": "pydantic.v1.class_validators:validator",
+   "line": 52,
+   "method": false,
+   "sites": 1,
+   "sha256": "a9950d925240802570a702a2b588aae88c4685be1edecce494a831b089d1c496"
+  },
+  {
+   "name": "fpdf.template:FlexTemplate.split_multicell",
+   "line": 315,
+   "method": true,
+   "sites": 7,
+   "sha256": "007208754d7a13c7d4fca0eb68a6b5af70dd511e0f04bd9c02883534235b9402"
+  },
+  {
+   "name": "fpdf.template:_rgb_as_str",
+   "line": 28,
+   "method": false,
+   "sites": 4,
+   "sha256": "41be4c3e18d0b2108dfece98ad4a92b4833184709e1b851e17ee382d995a0a75"
+  },
+  {
+   "name": "click._termui_impl:ProgressBar.make_step",
+   "line": 282,
+   "method": true,
+   "sites": 1,
+   "sha256": "dcd330634aa9b28909155bd17ab13bc7c806c2127a34c0272d4249de4ce9fa01"
+  },
+  {
+   "name": "referencing.jsonschema:_subresources_of_with_crazy_items_dependencies",
+   "line": 199,
+   "method": false,
+   "sites": 3,
+   "sha256": "c88611a5aba2272d77988ce6709c288fbecbaefa1010b0a42ad7fe66a6b0f5ec"
+  },
+  {
+   "name": "werkzeug.debug:DebuggedApplication.pin_auth",
+   "line": 474,
+   "method": true,
+   "sites": 1,
+   "sha256": "1ec27ded3f923a5f3a48cccf74bf2c010fa38b9c3beb384d4697c02e348a7be7"
+  },
+  {
+   "name": "markdown_it.rules_core.text_join:text_join",
+   "line": 15,
+   "method": false,
+   "sites": 2,
+   "sha256": "3b3ba35b3fac1d0b492bb1f3c35985cb9cffce6ee2fbab2fb3561bd41281609d"
+  },
+  {
+   "name": "rich.theme:ThemeStack.push_theme",
+   "line": 91,
+   "method": true,
+   "sites": 2,
+   "sha256": "a9c1ebae084100dd4a70dd2007c12c99f430a6dcded8d9ad94f18843bb4a44f0"
+  },
+  {
+   "name": "fpdf.pattern:spread_map",
+   "line": 226,
+   "method": false,
+   "sites": 1,
+   "sha256": "b3ae6de9842d9fe5597e8348ec94ba5201815d510586adceaeb039701317df92"
+  },
+  {
+   "name": "pypdf.generic._data_structures:DictionaryObject._clone",
+   "line": 311,
+   "method": true,
+   "sites": 16,
+   "sha256": "8b102ae3f02cf0a413a089a8fa61e0842130d660afe334a1f75688a061cee6fe"
+  },
+  {
+   "name": "jinja2.utils:Cycler.current",
+   "line": 714,
+   "method": true,
+   "sites": 1,
+   "sha256": "c868c03750b30e23963bac9aacabfa436876a1b53b346ea541f3d06f17b67169"
+  },
+  {
+   "name": "fpdf.enums:DocumentCompliance.part",
+   "line": 1808,
+   "method": true,
+   "sites": 1,
+   "sha256": "87aa6807b39e6aa43bb801375533d12fbc3ce0c602262ec40e7bf8401bd12231"
+  },
+  {
+   "name": "pydantic.v1.class_validators:ValidatorGroup.check_for_unused",
+   "line": 176,
+   "method": true,
+   "sites": 1,
+   "sha256": "ea0a4c5898c0a962b30f6383f0bb00e791494d3890103bef173d4085e1fc4ddb"
+  },
+  {
+   "name": "fpdf.encryption:ARC4.PRGA",
+   "line": 72,
+   "method": true,
+   "sites": 11,
+   "sha256": "67c01446eca72fe7f911dcc4a290873b1f2de03c11130d1e08e1bf8e82e23e57"
+  },
+  {
+   "name": "fpdf.enums:CoerciveIntEnum.coerce",
+   "line": 90,
+   "method": true,
+   "sites": 1,
+   "sha256": "bfa3ba8785d24af1b310f514825061976445b1f679ba9743b11d59c1543f9804"
+  },
+  {
+   "name": "anyio._backends._trio:UNIXSocketStream.receive_fds",
+   "line": 417,
+   "method": true,
+   "sites": 1,
+   "sha256": "6ed4c72d77de14edf0abd9b79d6e57bbd2745af9be7b76ce7f90a3ddca273cf9"
+  },
+  {
+   "name": "fpdf.image_parsing:_to_zdata",
+   "line": 770,
+   "method": false,
+   "sites": 8,
+   "sha256": "1fc7f48ba99fdd1cc946a86d23cc7861938f1635a85151800bd76558c64c505d"
+  },
+  {
+   "name": "fpdf.graphics_state:GraphicsStateMixin.sub_lift",
+   "line": 352,
+   "method": true,
+   "sites": 2,
+   "sha256": "a810e9abffdec9f0f677e9897af9b62ca8f6e8d1f0c191ca87289df28807f630"
+  },
+  {
+   "name": "fpdf.graphics_state:GraphicsStateMixin.font_style@176",
+   "line": 176,
+   "method": true,
+   "sites": 1,
+   "sha256": "0efcd016f0376fa4324ce587227db088c9ad8f67ee98d947d9c2c97545786102"
+  },
+  {
+   "name": "traitlets.config.loader:DeferredConfigList.get_value",
+   "line": 439,
+   "method": true,
+   "sites": 1,
+   "sha256": "e7b2af8a8b2dd609d5ad776fea0f3e0e8b6ba8caa2d7bfa26b1bfc57afd66d89"
+  },
+  {
+   "name": "pypdf.generic._base:encode_pdfdocencoding",
+   "line": 924,
+   "method": false,
+   "sites": 1,
+   "sha256": "76745427af767c53a344ad55b6aa60ddb54facbd7b91551c48ba833065a9a5f0"
+  },
+  {
+   "name": "pypdf.generic._data_structures:DictionaryObject.replicate",
+   "line": 273,
+   "method": true,
+   "sites": 1,
+   "sha256": "a55ea0101aa865065ed6f137077885c634989d89f90e5d8ee5bf773253181223"
+  },
+  {
+   "name": "pypdf._page:PageObject.rotation",
+   "line": 786,
+   "method": true,
+   "sites": 3,
+   "sha256": "8b4e0bd3ccb3dca59c7218ef32a6e92124c1c81554eb91fc97b0daea13bff0df"
+  },
+  {
+   "name": "pydantic.main:BaseModel.__getattr__",
+   "line": 999,
+   "method": true,
+   "sites": 3,
+   "sha256": "476f9182694716b5f6742769c421e458bbeabac575afb852485dbe343a99f2b8"
+  },
+  {
+   "name": "werkzeug.test:EnvironBuilder.mimetype",
+   "line": 488,
+   "method": true,
+   "sites": 1,
+   "sha256": "c63f1da148f55e687ce3e5b7069a4545807b710448664b30d918bd065be66fa0"
+  },
+  {
+   "name": "pydantic.v1.schema:model_schema",
+   "line": 162,
+   "method": false,
+   "sites": 2,
+   "sha256": "64f7db1cfe88da44537cb85a9fd53b56092f8479d53961e8e39b503553d290aa"
+  },
+  {
+   "name": "traitlets.traitlets:HasTraits.class_traits",
+   "line": 1776,
+   "method": true,
+   "sites": 1,
+   "sha256": "cd5465c8f73689273c8d7e3af7c3841d97d1db506c55b441f10805a7ffb1eef5"
+  },
+  {
+   "name": "pydantic.functional_validators:InstanceOf.__get_pydantic_core_schema__",
+   "line": 788,
+   "method": true,
+   "sites": 1,
+   "sha256": "5961e8a9ce1977f5bea24215222e5732b0b26a581045e104c4babc9fcc4f27d7"
+  },
+  {
+   "name": "werkzeug.wrappers.response:Response.get_app_iter",
+   "line": 520,
+   "method": true,
+   "sites": 1,
+   "sha256": "faae15effc59f3e8526b474a30fc0c059c127ee3666ee51c019ce839a96ca8dd"
+  },
+  {
+   "name": "starlette.middleware.wsgi:WSGIResponder.__call__",
+   "line": 98,
+   "method": true,
+   "sites": 3,
+   "sha256": "e77fe03df194f5560fefc320eac499fe66a2ed0b46e16016ae2d80012657defb"
+  },
+  {
+   "name": "pydantic.v1.schema:schema",
+   "line": 109,
+   "method": false,
+   "sites": 5,
+   "sha256": "74389d18df4aa80de75503a9e9f8fd9eac1db15ed2157e4a9ddbb8bcd9907b4c"
+  },
+  {
+   "name": "pydantic.functional_validators:SkipValidation.__class_getitem__",
+   "line": 827,
+   "method": true,
+   "sites": 1,
+   "sha256": "598d514ff0a776120e3ba2fe1b0a0b9965e6946da3ab9a09f8e4aff3f123222b"
+  },
+  {
+   "name": "markdown_it.renderer:RendererHTML.code_block",
+   "line": 224,
+   "method": true,
+   "sites": 2,
+   "sha256": "f3c09299dfba94c0059e344be44004d1e0e82865c61f04f4c99dfb82c9ab10e9"
+  },
+  {
+   "name": "fpdf.font_type_3:EBDTBitmapFont._find_glyph_strike_index",
+   "line": 1027,
+   "method": true,
+   "sites": 4,
+   "sha256": "a7b9900a2fce81dbbefab98c7fe7e0a3c62fc9687c561008e066ad02994d9554"
+  },
+  {
+   "name": "pydantic.v1.networks:AnyUrl.apply_default_parts",
+   "line": 388,
+   "method": true,
+   "sites": 2,
+   "sha256": "fb8370cb89ded149634e8d8af5e7e419e6e1456aceb79313560baaa76043ba30"
+  },
+  {
+   "name": "urllib3.poolmanager:ProxyManager.__init__",
+   "line": 561,
+   "method": true,
+   "sites": 3,
+   "sha256": "ca0669fea8fcd6b203f10075018cfddfb3af70ec3c7685d7a445151febe01af6"
+  },
+  {
+   "name": "pydantic.networks:UrlConstraints.__get_pydantic_core_schema__",
+   "line": 110,
+   "method": true,
+   "sites": 4,
+   "sha256": "8ac8c98e8b6e804129fa6b580eb6fbeb2297e4d8b2d9921c0cb78d2d7f9d971a"
+  },
+  {
+   "name": "jinja2.environment:Environment.list_templates",
+   "line": 899,
+   "method": true,
+   "sites": 1,
+   "sha256": "01466c52d8b72fce2e4e8c784fdee9b962cd1886e200f31df980fe158ce303ed"
+  },
+  {
+   "name": "anyio._core._sockets:create_tcp_listener",
+   "line": 283,
+   "method": false,
+   "sites": 6,
+   "sha256": "259f93b0e7fc637ea3c81dad0c7c844791645a706ddc60ebdf0cb10ef0c5b1cb"
+  },
+  {
+   "name": "websockets.legacy.client:WebSocketClientProtocol.handshake",
+   "line": 253,
+   "method": true,
+   "sites": 6,
+   "sha256": "99c721eca02286ff852ab365edb30698c2b4d4805b9f5dae9593512644d42eb6"
+  },
+  {
+   "name": "fpdf.graphics_state:GraphicsStateMixin.text_color",
+   "line": 143,
+   "method": true,
+   "sites": 1,
+   "sha256": "4872644146e46116be55d0b96f9c3f1fa53aab6393de39e38f3a1975074cbc96"
+  },
+  {
+   "name": "pydantic.fields:FieldInfo.rebuild_annotation",
+   "line": 759,
+   "method": true,
+   "sites": 1,
+   "sha256": "4367160f339541da50ed5c732a678f120c3a9a03673cc54c23bcbc5e45d16369"
+  },
+  {
+   "name": "rich.text:Text.detect_indentation",
+   "line": 1268,
+   "method": true,
+   "sites": 1,
+   "sha256": "52fdeeebc29ff589b84e9d3609ba0358f7de7cd71802ac5ee18db7d001ec5ea0"
+  },
+  {
+   "name": "flask.cli:FlaskGroup.parse_args",
+   "line": 686,
+   "method": true,
+   "sites": 1,
+   "sha256": "555e458e389884ef34ce891b748f387fbd6b0978e27e1c1f70150a0a2d979b14"
+  },
+  {
+   "name": "pydantic.main:BaseModel._setattr_handler",
+   "line": 1036,
+   "method": true,
+   "sites": 6,
+   "sha256": "7649f7e8e38902f354717ff296c3a90bca4f574154665c97293da44f3cea454c"
+  },
+  {
+   "name": "rich.progress:Task.time_remaining",
+   "line": 1041,
+   "method": true,
+   "sites": 1,
+   "sha256": "f53110220925b557fcfc9aa5f16b9bbb0f64d58a1f3a272c0951867c5b4785ef"
+  },
+  {
+   "name": "fpdf.svg:ShapeBuilder.polyline",
+   "line": 707,
+   "method": true,
+   "sites": 1,
+   "sha256": "4f6949042d44e542a829bc208355920c57cbd0aeb6be7f4211fdba65df49252f"
+  },
+  {
+   "name": "idna.codec:IncrementalDecoder._buffer_decode",
+   "line": 65,
+   "method": true,
+   "sites": 3,
+   "sha256": "9d5a69e0bfbc2b09878ea9431a9d114a330929c5ae26fbeef18b293f715bc97c"
+  },
+  {
+   "name": "click.utils:make_default_short_help",
+   "line": 59,
+   "method": false,
+   "sites": 3,
+   "sha256": "2ce3a08471b3724a9f00d861b04c7af2138133956290321dc85f4ad1fb0d6690"
+  },
+  {
+   "name": "fpdf.annotations:PDFEmbeddedFile.__init__",
+   "line": 140,
+   "method": true,
+   "sites": 3,
+   "sha256": "251f13019cba74cde932dfe63366b2f610d3c03b3e6251e5414abc72983c9a78"
+  },
+  {
+   "name": "rich.containers:Lines.__setitem__",
+   "line": 89,
+   "method": true,
+   "sites": 1,
+   "sha256": "97088c6996015110e4827752c5d05f654f9162551d83f0554dbf17fb3a19601f"
+  },
+  {
+   "name": "fpdf.line_break:MultiLineBreak.get_line",
+   "line": 752,
+   "method": true,
+   "sites": 5,
+   "sha256": "e986619954f54e97984efb79efdfed2ca5c8e0bb3f07676f1540afa4182cec54"
+  },
+  {
+   "name": "markdown_it.main:MarkdownIt.reset_rules",
+   "line": 215,
+   "method": true,
+   "sites": 2,
+   "sha256": "a982f160d3557e054f3c337644385bf6da95121d1f472e8c0f09ab55582499f4"
+  },
+  {
+   "name": "anyio.lowlevel:RunVar.get",
+   "line": 157,
+   "method": true,
+   "sites": 1,
+   "sha256": "5525ff692d22654092111a1b6b9a6c3faeb25c5f46c57859e281e9c149532f52"
+  },
+  {
+   "name": "typer.utils:get_params_from_function",
+   "line": 107,
+   "method": false,
+   "sites": 2,
+   "sha256": "05069ffca2da4e1f3cec6f2ff569fe5a1463061f375269f202986ba8c3dda4ac"
+  },
+  {
+   "name": "starlette.convertors:register_url_convertor",
+   "line": 88,
+   "method": false,
+   "sites": 1,
+   "sha256": "8ed7c3ef236c5e66c2ce1d50aa32dcf26c1f8226de6c31da9b7fc226a243f679"
+  },
+  {
+   "name": "pydantic.json_schema:GenerateJsonSchema.computed_field_schema",
+   "line": 1578,
+   "method": true,
+   "sites": 1,
+   "sha256": "7e85700fbf732f0c644906c85f8a4a9b9130746a1a491d995ce5fd163caffff2"
+  },
+  {
+   "name": "werkzeug.http:parse_accept_header",
+   "line": 622,
+   "method": false,
+   "sites": 1,
+   "sha256": "92a3e20a0235b94d44be08cb793c311f7cefb6b67d850d4e64bd7c15db6ecc2d"
+  },
+  {
+   "name": "fpdf.drawing_primitives:cmyk8",
+   "line": 318,
+   "method": false,
+   "sites": 5,
+   "sha256": "5972c8db3347dbe5750cd6b662e8d2e185b2fd258d74d47f7b2f9b91b9c3deab"
+  },
+  {
+   "name": "markdown_it.ruler:Ruler.push",
+   "line": 176,
+   "method": true,
+   "sites": 1,
+   "sha256": "ceb6ccb6539dc2e571c22e08aed95826b655caf3f776e9bef49658aca9f06cb8"
+  },
+  {
+   "name": "pydantic.color:RGBA.__getitem__",
+   "line": 46,
+   "method": true,
+   "sites": 1,
+   "sha256": "966c173030654ac2674d2ade180a215c83fa6d62bc4503b338d7b58fd8e01707"
+  },
+  {
+   "name": "itsdangerous.encoding:base64_decode",
+   "line": 28,
+   "method": false,
+   "sites": 1,
+   "sha256": "f008824f6b0e7c1782efd19567baab7cf6c50803641106e0ea1196a7a2ba8db2"
+  },
+  {
+   "name": "rich.progress_bar:ProgressBar._render_pulse",
+   "line": 126,
+   "method": true,
+   "sites": 2,
+   "sha256": "a5ad774035e53a70716d1a5c3b8d56f6ffc0112c97a43b71d80251c8af2e2a55"
+  },
+  {
+   "name": "jinja2.exceptions:TemplateError.message",
+   "line": 14,
+   "method": true,
+   "sites": 1,
+   "sha256": "ee75de673766c19221d1081fb15d1a01e6994456d54e4f4e89a98631265a10d3"
+  },
+  {
+   "name": "mdurl._parse:MutableURL.parse",
+   "line": 116,
+   "method": true,
+   "sites": 10,
+   "sha256": "e5c502d943fa11212b00d606d6a5895dbaa50a342267e28d7eb8238641cfd707"
+  },
+  {
+   "name": "pydantic.v1.schema:get_annotation_with_constraints",
+   "line": 1030,
+   "method": false,
+   "sites": 11,
+   "sha256": "4cdd827ca4c1c5d72e8343c4d68fdfd45557841c6286e44f6305a6ec32b05309"
+  },
+  {
+   "name": "pypdf._writer:PdfWriter.reattach_fields",
+   "line": 1082,
+   "method": true,
+   "sites": 6,
+   "sha256": "f73327b5ce6dc8d1c3c5e7f4d801bce8aae09e7f0f6d97edc11d14a1cfefd5cd"
+  },
+  {
+   "name": "werkzeug.security:safe_join",
+   "line": 145,
+   "method": false,
+   "sites": 1,
+   "sha256": "b4c6156b3c4c264e9fbddd288c3f2ae18d35fe4e4d7f8eb52fb2384189bcf419"
+  },
+  {
+   "name": "flask.cli:_called_with_wrong_args",
+   "line": 94,
+   "method": false,
+   "sites": 1,
+   "sha256": "53f1a7bc7d26df5e925f399b08554f7911e20971d88007c32182e4c0c128ee1b"
+  },
+  {
+   "name": "pydantic.types:Discriminator.__get_pydantic_core_schema__",
+   "line": 3062,
+   "method": true,
+   "sites": 1,
+   "sha256": "6f4b3842cf176122dde2ef48f6d1d4092b5efae01aba96f01b09db2f8a279776"
+  },
+  {
+   "name": "jinja2.loaders:PackageLoader.list_templates",
+   "line": 404,
+   "method": true,
+   "sites": 1,
+   "sha256": "cfc9ae675eea0ae66f00b8f1c3a3a9927f635b8fdc2d1034ede1fdb2ecb9b072"
+  },
+  {
+   "name": "pypdf.generic._image_xobject:_extended_image_from_bytes",
+   "line": 142,
+   "method": false,
+   "sites": 4,
+   "sha256": "b525c094a325f92bd06e0af91c6995f01259ed3fa5f8a4268675aea912b80623"
+  },
+  {
+   "name": "jinja2.filters:do_tojson",
+   "line": 1696,
+   "method": false,
+   "sites": 3,
+   "sha256": "97870bf6d58880f0f4075ae87c1fd15cfa6afd15d81d4789dc634b59d0c52878"
+  },
+  {
+   "name": "fpdf.output:OutputProducer._add_pages",
+   "line": 1146,
+   "method": true,
+   "sites": 1,
+   "sha256": "d113f61c92cafb3f344768b6c4c0231dcbd01832a1b9032111e440ee082dd79e"
+  },
+  {
+   "name": "pydantic._internal._generate_schema:GenerateSchema._arguments_schema",
+   "line": 1963,
+   "method": true,
+   "sites": 1,
+   "sha256": "f32c661c329e690ba28508e3a5d48fb0c5c81d682fd059d5fbeb64c852d0ddc0"
+  },
+  {
+   "name": "flask.app:Flask.dispatch_request",
+   "line": 879,
+   "method": true,
+   "sites": 1,
+   "sha256": "45b341d6441fa88ee0d33688263fc23d25d9ccde662a2b272d4d2bf3042acd4a"
+  },
+  {
+   "name": "werkzeug.datastructures.structures:HeaderSet.remove",
+   "line": 1085,
+   "method": true,
+   "sites": 1,
+   "sha256": "7b5eb496a8a0567a62700e4a9daaf4c903e31e50d3c589de7741786a9142c04c"
+  },
+  {
+   "name": "pydantic.types:Discriminator._convert_schema",
+   "line": 3074,
+   "method": true,
+   "sites": 4,
+   "sha256": "3cc0f2435d204c808115950e03ee18b9113bac20566a09042231aab30eed3285"
+  },
+  {
+   "name": "pydantic.json_schema:GenerateJsonSchema.typed_dict_field_schema",
+   "line": 1545,
+   "method": true,
+   "sites": 1,
+   "sha256": "5f7c91fe46882d9138c13e1cf2210db41778b633f0cb387455f419ad2c03aed8"
+  },
+  {
+   "name": "pydantic.json_schema:GenerateJsonSchema.kw_arguments_schema",
+   "line": 1857,
+   "method": true,
+   "sites": 9,
+   "sha256": "c0a95b9289d613444591020713009d4fe7a64286ee3db67b264267a73e917bc7"
+  },
+  {
+   "name": "werkzeug.utils:cached_property.__get__",
+   "line": 88,
+   "method": true,
+   "sites": 1,
+   "sha256": "36fefdac43e69a46ecd31093e21d41ec51058a929feec3e8fdaaa5525f0b53fa"
+  }
+ ]
+}

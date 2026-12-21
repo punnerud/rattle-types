@@ -1,8 +1,8 @@
 """Planted faults in the checking path: forgetting too little, wrong goals and facts, wrong trusted entries, and a helper
 or prover that says yes too easily. Each must be caught by a check of looser.py."""
 import dataclasses
-from pyport import lang, lock, project as PP
-from shared import check as K, linear, prove as P, project as SP, tree as T
+from pyport import declared as PD, lang, lock, mapkeys, project as PP
+from shared import check as K, demand, formulas, linear, prove as P, project as SP, tree as T
 
 real_forget, real_changed, real_escape, real_bound, real_havoc = K.State.forget, K.State.changed, K.State.escape, K.bound, K.Run.havoc
 real_index, real_fetch, real_made = K.Run.index, K.Run.fetch, K.Run.made
@@ -120,6 +120,56 @@ def blind_base(self, info, b):
 
 
 PP.Classes.real_base = PP.Classes.base
+real_declared, real_inv_goals, real_screen, real_parse, real_plan = K.Run.declared, K.Run.inv_goals, K.Run.screen, formulas.parse, P.Planner.plan
+real_suggested = demand.Suggested
+
+
+def never_none(self, s, ty, tags, name, fresh=False):
+    return real_declared(self, s, dataclasses.replace(ty, opt=False), tags, name, fresh)
+
+
+def unproved(*origins):
+    """Loop facts from these sources need no proof: nothing is stated of them, and the helper lets them through."""
+    def inv_goals(self, f, m, s, backs, origin):
+        return [] if origin in origins else real_inv_goals(self, f, m, s, backs, origin)
+
+    def screen(self, q, f, origin, entry=False):
+        return origin in origins or real_screen(self, q, f, origin, entry)
+    return [(K.Run, "inv_goals", inv_goals), (K.Run, "screen", screen)]
+
+
+def no_entry(self, f, m, s, backs, origin):
+    return real_inv_goals(self, f, m, s, backs, origin)[1:]
+
+
+def always_there(self, under=None, everything=False, spare=None):
+    """The keys that a declaration names come back after unknown code, also where the function removed one itself."""
+    real_forget(self, under, everything, spare)
+    for obj, keys in self.run.always.items():
+        for k in keys:
+            self.keys.setdefault((obj, k), frozenset())
+
+
+def stricter(text, value):
+    """Every <= of a loop fact from outside is read as <."""
+    got = real_parse(text, value)
+    return got and [(k, t + 1) if k == "le" else (k, t) for k, t in got]
+
+
+def unknown_plan(self, site):
+    r = real_plan(self, site)
+    if r.status == "not tried":
+        r.status = "unknown"
+    return r
+
+
+def bare_types(claims, types):
+    """A suggested type with no assumption."""
+    out = real_suggested.__new__(real_suggested)
+    out.claims, out.params = claims, {**(claims.params if claims is not None else {}), **{k: (t, ()) for k, (t, _) in types.items()}}
+    return out
+
+
 M = lang.PYTHON.methods
 FAULTS = [  # (what, the changes, the checks that may catch it)
     ("forget keeps names that a nested function rebinds", [(K.State, "forget", keeps("shared"))]),
@@ -163,4 +213,19 @@ FAULTS = [  # (what, the changes, the checks that may catch it)
     ("the lock does not compare the interfaces used", [(lock, "compare", lambda l, now: real_compare(l, {**now, "files": {f: {n: {**e, "uses": l["files"].get(f, {}).get(n, {}).get("uses", {})} for n, e in es.items()} for f, es in now["files"].items()}}))]),
     ("the top-level hash leaves out what a def runs on import", [(PP, "running", lambda n: None)]),
     ("a lazy import is taken for an eager one", [(PP, "import_text", lambda n: (PP.ast.dump(n, annotate_fields=False), False))]),
+    # milestone C
+    ("a stub's Optional result is taken as never None", [(K.Run, "declared", never_none)]),
+    ("the first overload is taken, whatever the arguments", [(PD, "pick", lambda defs, xs, ks, ty: defs[:1])]),
+    ("a version guard of a stub is ignored: the first branch counts", [(PD, "guard", lambda t, consts=None: True)]),
+    ("a borrowed proof is accepted without AnTT", [(demand, "verdicts", lambda antt, module, texts, seconds: (dict.fromkeys(texts, 0), True))]),
+    ("a borrowed loop fact is read with another comparison", [(formulas, "parse", stricter)]),
+    ("a borrowed loop fact counts without its proof", unproved("borrowed")),
+    ("a template's loop fact is not proved before the loop", [(K.Run, "inv_goals", no_entry), (K.Run, "screen", lambda self, q, f, origin, entry=False: entry or real_screen(self, q, f, origin))]),
+    ("a module-level map that is changed is taken as constant", [(mapkeys, "only_read", lambda tree, name: True)]),
+    ("a declared key comes back after the function deleted it", [(K.State, "forget", always_there)]),
+    ("a flag of a module is read though it is set twice", [(PD, "flags", lambda tree: {n.targets[0].id: n.value.value for n in tree.body if isinstance(n, PD.ast.Assign) and isinstance(n.value, PD.ast.Constant) and isinstance(n.value.value, bool)})]),
+    ("a suggested loop fact counts before it is checked", unproved("suggested")),
+    ("a suggested type is taken with no assumption", [(demand, "Suggested", bare_types)]),
+    ("over a budget is reported as unknown, not as not tried", [(demand, "missing", lambda run: ("unknown", "the checker gives no result for it")), (P.Planner, "plan", unknown_plan)]),
+    ("a check gives the caller's work budget back larger", [(K, "check", (lambda real: lambda f, language, context=None, extra=None, face=False: (real(f, language, context, extra, face), setattr(linear.Meter, "left", 10 ** 9))[0])(K.check))]),
 ]

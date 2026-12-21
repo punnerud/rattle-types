@@ -141,7 +141,7 @@ class Prover:
     def __init__(self, yes):
         self.yes, self.calls = yes, 0
 
-    def accepted(self, module, texts):
+    def accepted(self, module, texts, limit=None):
         self.calls += bool(texts)
         self.times = dict.fromkeys(texts, 1)
         return dict(self.times) if self.yes else {}

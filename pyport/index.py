@@ -48,7 +48,8 @@ VERSIONS = {"translator": files_digest("tool", "core.py", "front.py", "layout.py
             "checker": files_digest("tool", "check.py"),
             "model": files_digest("tool", "evaluate.py", "../antt/src/Core.antt", "../antt/src/Eval.antt"),
             "trusted": files_digest("tool", "trusted.json", "lang.py"),
-            "obligations": files_digest("tool", "loose.py", "refute.py", "project.py", *(f"../shared/{n}.py" for n in ("tree", "linear", "check", "prove", "project")),
+            "obligations": files_digest("tool", "loose.py", "refute.py", "project.py", "declared.py", "mapkeys.py",
+                                        *(f"../shared/{n}.py" for n in ("tree", "linear", "check", "prove", "project", "demand", "borrow", "templates", "formulas", "assume", "types")),
                                         "../antt/src/Floor.antt")}
 LANGUAGE = {"language": "python", "language version": ".".join(map(str, sys.version_info[:3]))}     # fields of every key
 

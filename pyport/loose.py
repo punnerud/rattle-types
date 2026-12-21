@@ -7,8 +7,8 @@ import ast
 import builtins
 from shared.tree import (Apply, Assign, Attr, Aug, Break, Call, Cases, Choose, Cmp, Comp, Const, Continue, Cut, Delete, Do, For,
                          Function, If, IsKind, Item, Later, Logic, Make, Method, Name, Op, Prim, Raise, Return, Sig, Star,
-                         Try, Un, Unknown, UnknownStmt, Walrus, While, With)
-from shared import prove
+                         Try, Typed, Un, Unknown, UnknownStmt, Walrus, While, With)
+from shared import demand, prove
 from . import refute
 from .lang import EAGER, FUNCTIONS, KIND, PYTHON, kind_of
 
@@ -109,6 +109,7 @@ class Module:
 
 class Translate:
     resolve = None          # (function expression, local names) -> the unit of the project that a call reaches, or None
+    claims = None           # declared.Unit: what annotations and stubs say of calls, values and annotated names, or None
 
     def __init__(self, module):
         self.m = module
@@ -131,7 +132,7 @@ class Translate:
                         self.shared |= set(y.names)
         self.shared &= self.local
         gen = isinstance(n, ast.AsyncFunctionDef) or any(isinstance(x, (ast.Yield, ast.YieldFrom)) for x in inner)
-        return Function(name, tuple(ps), self.block(body), gen, frozenset(self.shared), self.m.constants(), at=self.at(n))
+        return Function(name, tuple(ps), self.block(body), gen, frozenset(self.shared), self.m.constants(), at=self.at(n), claims=self.claims)
 
     def at(self, n):
         return tuple(getattr(n, f, 0) for f in ("lineno", "col_offset", "end_lineno", "end_col_offset"))
@@ -151,7 +152,8 @@ class Translate:
             case ast.Assign(targets=ts, value=v):
                 return [Assign(many(ts), ex(v), at=at)]
             case ast.AnnAssign(target=t, value=v):
-                return [Assign((ex(t),), ex(v), at=at)] if v else []
+                claim = self.claims.ann(n.annotation, t) if v and self.claims else None
+                return [Assign((ex(t),), Typed(ex(v), claim, at=at) if claim else ex(v), at=at)] if v else []
             case ast.AugAssign(target=t, op=op, value=v):
                 return [Aug(ex(t), OPS[type(op)], ex(v), at=at)]
             case ast.Delete(targets=ts):
@@ -214,7 +216,7 @@ class Translate:
         names = tuple(sorted({x.id for x in ast.walk(n) if isinstance(x, ast.Name)} & self.local))
         if a:
             inner = Translate(self.m)
-            inner.resolve = self.resolve
+            inner.resolve, inner.claims = self.resolve, self.claims and self.claims.inner()
             f = inner.function(n, getattr(n, "name", "<lambda>"), self.local | self.free)
             params, code = f.params, f.body
         else:
@@ -233,7 +235,9 @@ class Translate:
             case ast.Constant(value=v):
                 return Const(v, at=at)
             case ast.Name(id=id):
-                return self.name(id, at)
+                node = self.name(id, at)
+                claim = self.claims.value(n, self.local | self.free) if self.claims and node.where == "global" and isinstance(n.ctx, ast.Load) else None
+                return Typed(node, claim, at=at) if claim else node
             case ast.BinOp(left=l, op=op, right=r):
                 return Op(OPS[type(op)], ex(l), ex(r), at=at)
             case ast.UnaryOp(op=op, operand=e):
@@ -256,7 +260,8 @@ class Translate:
             case ast.Starred(value=e):
                 return Star(ex(e), at=at)
             case ast.Attribute(value=e, attr=a):
-                return Attr(ex(e), a, at=at)
+                claim = self.claims.value(n, self.local | self.free) if self.claims and isinstance(n.ctx, ast.Load) else None
+                return Typed(Attr(ex(e), a, at=at), claim, at=at) if claim else Attr(ex(e), a, at=at)
             case ast.NamedExpr(target=t, value=e):
                 return Walrus(t.id, ex(e), at=at)
             case ast.ListComp(elt=e) | ast.SetComp(elt=e):
@@ -292,11 +297,15 @@ class Translate:
             if made:
                 return made
         got = self.resolve(f, self.local | self.free) if self.resolve else None
+        claim = self.claims.call(f, xs, ks, self.local | self.free) if self.claims else None
         if got:
             reads = tuple(map(arg, xs)) + tuple(self.expr(k.value) for k in ks)
             if isinstance(f, ast.Attribute) and not isinstance(f.value, ast.Name):
                 reads = (self.expr(f.value), *reads)
-            return Call(got[0], reads, "call of a function of the project", f"the result of {ast.unparse(f)[:60]}()", assumes=got[1], at=at)
+            return Call(got[0], reads, "call of a function of the project", f"the result of {ast.unparse(f)[:60]}()", assumes=got[1], claim=claim, at=at)
+        if claim and isinstance(f, ast.Attribute):          # a function of a module, by its declaration: effects unknown, result declared
+            reads = (self.expr(f.value), *map(arg, xs), *(self.expr(k.value) for k in ks))
+            return Unknown(reads, "call of a declared function", f"the result of {ast.unparse(f)[:60]}()", claim=claim, at=at)
         if plain and isinstance(f, ast.Attribute):
             at_once = at_once and f.attr == "join" and isinstance(f.value, ast.Constant)
             got = (self.comp(xs[0], "now", [xs[0].elt]),) if at_once else tuple(map(self.expr, xs))
@@ -305,12 +314,12 @@ class Translate:
         reads = tuple(map(arg, xs)) + tuple(self.expr(k.value) for k in ks)
         shown = f"the result of {ast.unparse(f)[:60]}()"
         if isinstance(f, ast.Attribute):
-            return Unknown((self.expr(f.value), *reads), "method called with keywords or *", shown, at=at)
+            return Unknown((self.expr(f.value), *reads), "method called with keywords or *", shown, claim=("member", f.attr) if self.claims else None, at=at)
         if not named:
             return Unknown((self.expr(f), *reads), "call of a computed function", shown, at=at)
         why = {"builtin": f"builtin {f.id}", "global": "call of a module-level function or class",
                "local": "call of a local value", "shared": "call of a local value"}[named]
-        return Unknown(reads, why, shown, at=at)
+        return Unknown(reads, why, shown, claim=claim, at=at)
 
     def builtin(self, fn, xs, got, at):
         """The node for a builtin, or None if it is called in a way that the list does not cover."""
@@ -334,16 +343,17 @@ def function(module, n, name, resolve=None):
     return t.function(n, name)
 
 
-def results(module, n, name, lines, antt, folder_module, project=None, unit=None):
-    """The results of all obligations of a function, with the inputs that break one: shared/prove.py and refute.py.
-    project: pyport.project.Modules, whose interfaces the calls of the function `unit` then use."""
+def results(module, n, name, lines, antt, folder_module, project=None, unit=None, **steps):
+    """The results of all obligations of a function, with the inputs that break one: shared/demand.py and refute.py.
+    project: pyport.project.Modules, whose interfaces the calls of the function `unit` then use.
+    steps: bank, similar, suggestions for the later steps of demand.results."""
     if project is not None:
         from .project import translate
         f = translate(project, project.info(unit.partition(":")[0]), n, name)
         context = project.project.context(unit)
     else:
         f, context = function(module, n, name), None
-    plans, run, planner, yes = prove.results(f, PYTHON, antt, folder_module, context)
+    plans, run, planner, yes = demand.results(f, PYTHON, antt, folder_module, context, unit=unit or name, **steps)
     for key, args in refute.inputs(module, n, lines).items():
         r = plans.get(key)
         if r is None or r.status in ("proved", "none"):

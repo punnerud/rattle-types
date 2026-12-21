@@ -5,12 +5,15 @@ is `shared/`). Rattle-style types for ordinary Python functions, checked by [AnT
 proof checker. The goal is to give **many** Python functions types such as `0 <= i < len(xs)`, prove them
 automatically where possible, and recheck only what changed. Porting single functions to Rattle comes second.
 
-> **Status: milestone B built, and it moves almost nothing on the sample.** For division, indexing and shifts in ordinary
-> code, AnTT proves 25% of the obligations that are not trivial, on a fixed random sample of the standard library.
-> Almost all of these rest on stated assumptions about types. Milestone B adds checking across modules (calls resolved,
-> callees' checked interfaces, gateways per module, the receiver and its attributes, more map keys): tested against
-> CPython and with planted faults, but on the fixed sample it proves one more obligation (a trivial one) and settles
-> no more without assumptions. Written types are designed, not built.
+> **Status: milestone C built. Declared types help; templates and module-level maps do not.** For division, indexing
+> and shifts in ordinary code, AnTT proves 28% of the obligations that are not trivial, on a fixed random sample of the
+> standard library (milestones A and B: 25%). Milestone C reads written annotations and typeshed's stubs as claims,
+> and reports three grades: of all 298 proved obligations, 47 rest on no assumption (as before), 39 only on declared or
+> stated ones (before: 3), and 212 on a guess (before: 232). On a second fixed sample of annotated functions from
+> installed packages, 42 of 108 proved obligations have no guessed assumption. Most obligations stay unknown: a read by
+> a text key from a map that may lack it is not decided by any type. Loop templates settled nothing, borrowed proofs
+> 8 obligations in 3 functions, and no result in either sample rests on a module-level map that nothing changes.
+> No model was called: the step for suggestions reads a file, and nobody has written one.
 
 ## What works
 
@@ -28,7 +31,12 @@ automatically where possible, and recheck only what changed. Porting single func
 | Methods: the receiver as an instance of its class, attribute kinds from the class, `self.f()` resolved (`pyport/project.py`) | tested against CPython, with planted faults |
 | Lock file across files: interfaces used, gateways, module verdicts; still checked by plain Python | tested |
 | Shape hashes and stored subtrees (`shared/hashing.py`) | tested, measured; no result is reused by them yet |
-| Written types, whole call subtrees as proofs, Rattle functions in the same tree | designed in [DESIGN.md](DESIGN.md), or planned |
+| Declared types (milestone C): annotations in the code and typeshed's stubs for the library, read as claims that every result lists (`shared/types.py`, `pyport/declared.py`) | tested against CPython, with claims that are wrong on purpose and planted faults; measured |
+| Three grades of a result: no assumption, only declared or stated ones, at least one guessed (`shared/assume.py`) | in every report |
+| Module-level maps that nothing changes, and stores by a text key (`pyport/mapkeys.py`) | tested against CPython, with planted faults; measured |
+| Proofs on demand: trivial, `omega`, loop templates, borrowed proofs, suggestions read from a file; `not tried` apart from `unknown`; budgets for interfaces (`shared/demand.py`, `borrow.py`, `templates.py`, `formulas.py`) | tested through AnTT, with planted faults; measured |
+| A second fixed sample: 300 annotated functions of installed packages (`survey/typed.py`) | measured |
+| Rattle's own type annotations, whole call subtrees as proofs, Rattle functions in the same tree | designed in [DESIGN.md](DESIGN.md), or planned |
 
 The subset is small: int, bool, bytes and flat lists, with annotations. Everything else is rejected with a place and a
 reason. Of the 16,266 functions in Python's standard library, 2 fit it whole. So the checking path does not reject a
@@ -43,10 +51,21 @@ On the fixed sample of 300 library functions (816 obligations):
 | milestone B, all | 282 | 25 | 0 | 505, and 3 not tried |
 | milestone B, without the 106 that a trivial check settles | 176 (24.8%), 13 with no assumption, 15 with no guessed one | 25 | 0 | 505 (71.2%), and 3 not tried |
 
-Milestone B's results: [survey/SAMPLE-B.txt](survey/SAMPLE-B.txt) and DESIGN.md 11.4, with what a recheck saves when one
-library function changes (with gateways, 1 to 9 functions to work out again; without, 17 to 481).
+| milestone C, all | 298 | 21 | 0 | 412, and 3 not tried |
+| milestone C, without the 126 that a trivial check settles | 172 (28.3%), 13 with no assumption, 24 with no guessed one | 21 | 0 | 412 (67.8%), and 3 not tried |
 
-Median 0.32 s per function, 95th percentile 1.7 s, proofs checked by AnTT included.
+Milestone C counts 734 obligations, not 815: 81 more sites have no obligation, most of them a store by a text key
+into a value that is guessed to be one of the language's own containers (the guess is listed, and the site is not
+counted as proved). On the typed sample's test half (150 annotated functions of installed packages, 369 obligations):
+108 proved, 7 moved, 238 unknown, 16 not tried; of the 330 that are not trivial, 69 proved (20.9%), 5 with no
+assumption and 28 with no guessed one.
+
+Milestone B's results: [survey/SAMPLE-B.txt](survey/SAMPLE-B.txt) and DESIGN.md 11.4, with what a recheck saves when one
+library function changes (with gateways, 1 to 9 functions to work out again; without, 17 to 481). Milestone C's:
+[survey/SAMPLE-C.txt](survey/SAMPLE-C.txt) and DESIGN.md 11.5.
+
+Median 0.37 s per function, 95th percentile 2.9 s, at most 11.4 s, proofs checked by AnTT included; the whole sample
+takes 250 s (milestone B: 514 s).
 
 ## Try it
 
@@ -56,12 +75,15 @@ run at low priority on a Mac.
 ```sh
 ./run_tests.sh             # all checks, about a minute
 ./run_tests.sh --faults    # planted faults that the checks must catch, about two minutes
-./run_tests.sh --loose     # the checking path and milestone B, about 8 minutes; with --faults, its planted faults (--part=0/2 and 1/2: halves, about 13 minutes each)
+./run_tests.sh --loose     # the checking path, milestones B and C, about 8 minutes; with --faults, its planted faults (--part=0/3, 1/3, 2/3: thirds, about 18 minutes each)
 python3 -m pyport.lock write my.lock samples/*.py
 python3 -m pyport.lock prove my.lock samples/*.py      # needs AnTT; the results of each obligation
 python3 -m pyport.lock check my.lock      # what changed since, and why; never runs the checked code
 python3 survey/survey.py
 python3 survey/measure.py  # needs AnTT: the fixed sample of 300 library functions; it goes on where it stopped
+python3 survey/measure.py --typed    # the test half of the typed sample; --dev: a development half; --without stubs,annotations: levers off
+python3 survey/compare.py A=survey/sample-results.jsonl B=survey/sample-results-B.jsonl C=survey/sample-results-C.jsonl --moves
+python3 survey/ask.py      # writes the questions for suggestions (scratch/c/ask.json); it asks nobody
 python3 survey/recheck.py  # what one edit in a library module makes work out again, with gateways and without
 python3 survey/shapes.py   # how much of the library repeats, by exact and shape hashes
 antt/check.sh --no-cache   # needs a built checkout of Rattle in ../rattle, or ANTT=/path/to/antt
@@ -72,10 +94,12 @@ them: whoever can edit the file can write `proved`.
 
 ## Next
 
-1. Dependencies across files and imports, with Python and Rattle functions in the same tree, and one verdict for a whole
-   module or package. A module is reduced to its gateway: the interfaces that others use.
-2. Proofs on demand: only what the requested entry points reach, cheapest method first.
-3. Types for `self` and attributes, which the survey shows matter most.
+1. Suggestions for the unknown obligations that a loop fact or a type would settle: `survey/ask.py` writes the
+   questions, `shared/demand.py` reads the answers from a file, and AnTT checks every one. Nobody has been asked yet.
+2. Facts about maps: which keys a function's callers always give (a precondition on a key, moved to the caller), and
+   keys of maps held in attributes.
+3. Run-time checks where a stub's claim enters, so that a result rests on a check and not on the stub.
+4. Rattle functions in the same tree, and proofs for only what the requested entry points reach.
 
 ## Growing on demand
 

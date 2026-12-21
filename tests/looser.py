@@ -357,7 +357,10 @@ def asked(precondition, given):
     """Does this call keep the precondition? It reads `P and ..`, or `if Q and ..: P and ..`."""
     precondition = re.sub(r"the length of ([\w.]+)", r"len(\1)", precondition)
     when, _, then = precondition.removeprefix("if ").partition(": ") if precondition.startswith("if ") else ("True", "", precondition)
-    return not eval(when, {}, given) or eval(then, {}, given)
+    try:
+        return not eval(when, {}, given) or eval(then, {}, given)
+    except (ArithmeticError, TypeError, ValueError, LookupError):
+        return False                              # a precondition that cannot be worked out for these arguments does not hold
 
 
 def world(failed):

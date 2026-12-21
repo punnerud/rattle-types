@@ -435,6 +435,10 @@ the key. Each result lists what it rests on:
 | alias | two arguments are not the same object |
 | name | a module-level name keeps the value that the module gives it |
 
+Milestone B adds `self`, `closed` and `library` (11.1). Milestone C adds `stub` (a library stub says what the library
+does) and `suggested` (a suggested type is true), and sorts all classes into three grades: none, declared, guessed
+(11.5, `shared/assume.py`).
+
 - **No guess for `d[k]` with a key that is a text, a tuple or unknown.** The container may be a map, so the result is
   unknown.
 - **Assumptions that contradict each other,** or that contradict the path, prove nothing. Such a proof is thrown away.
@@ -855,13 +859,213 @@ caught. Two were missed at first (the open names, and the unseen base) and got t
 - Induction for recursive functions: a call inside its own cycle is not tried.
 - Reuse of a result by shape hash: the key is defined and tested; nothing reads it back.
 - A site with no obligation because an attribute is known to be a map does not list the assumptions (`self`,
-  `closed`) that this rests on.
-- A time budget for working out interfaces (two sample functions took over two minutes each).
-- One regression on the development set is not explained (`idlelib.pyparse:Parser._study2`, above).
+  `closed`) that this rests on. *(Milestone C: it does, and a test holds it; the reports count such sites by grade.)*
+- A time budget for working out interfaces (two sample functions took over two minutes each). *(Built in C, 11.5.)*
+- One regression on the development set is not explained (`idlelib.pyparse:Parser._study2`, above). *(Explained in C,
+  11.5: the helper's work budget was reset in the middle of a check.)*
 - The checking path reads Python 3.10 and 3.11 code (`ast.TryStar` is guarded; tried on 3.10.18), but the tests run on
   3.15 only.
 
-### 11.2 Proofs on demand (right after B)
+### 11.5 Milestone C: declared types, and proofs on demand (built; measured below)
+
+Milestone B changed little because the facts that the obligations need were not in the code that it read. C takes
+types from where somebody wrote them down, and tries further proof steps only where the first ones fail. The aim is
+what is proved **without a guessed assumption**.
+
+**Three grades of a result** (`shared/assume.py`). Every result lists the assumptions that it rests on, as before. They
+now fall into three grades:
+
+| Grade | The result rests on | Classes |
+|---|---|---|
+| none | the trusted parts alone | |
+| declared | only what somebody wrote down, or what the project's text shows | `declared` (a written annotation), `stub` (a library stub), and the stated ones of A and B: `name`, `self`, `closed`, `library`, `boundary` |
+| guessed | at least one assumption that nobody wrote | `guess`, `method`, `test`, `operators`, `fixed`, `alias`, `suggested` |
+
+A class that `assume.py` does not know counts as guessed, so a new kind of assumption is never taken for a declaration.
+A declaration is a **claim, not a proof**: Python does not enforce an annotation, and a stub describes a library from
+outside. `declared` and `stub` are therefore assumptions like the others, listed with the text of the claim
+(`typeshed: os.path.splitext() gives tuple[str, str]`). The reports show the three grades, and inside the second the
+results that rest on annotations and stubs alone.
+
+**Declared types** (`shared/types.py`, `pyport/declared.py`). A declared type is a `Ty`: a kind of the checker (int,
+bool, float, text, bytes, list, tuple, map, set, none, or an instance of a class), whether it may also be none, a
+tuple's shape, the type of each item, and for a map the keys that it always has. Whatever has no exact kind is `any`:
+nothing is claimed, and nothing follows. That covers unions of different kinds, type variables, and protocols such as
+`Sequence` and `Mapping`. The adapter reads two sources, with `ast` only:
+
+- **Annotations in the code that is read:** parameters, results, annotated assignments, class-level annotations
+  (dataclass fields among them), `self.x: T` in methods, `NamedTuple` and `TypedDict` classes, type aliases.
+- **The stubs of typeshed** for the standard library (a clone, read in place; `$TYPESHED` names it; nothing of it is in
+  this repository): the same, and overloads. A guard on `sys.version_info` is evaluated for the version that is
+  measured (3.15). A guard on anything else keeps both branches, and a name that then has two meanings has none.
+  In source a guard may also read a module's own flag (`MYPY = False`, bound once).
+
+What the checker does with a claim (`shared/check.py`): a parameter starts as its declared type; the result of a
+call of a declared function or method is its declared result; an attribute of an instance of a declared class has the
+declared type of that attribute; an annotated local and a module-level variable with a declaration have theirs; items
+of a `list[T]` and values of a `dict[K, V]` are `T` and `V`. A value that may be none is `any` until a test (`is None`,
+`is not None`, or its truth) says which. An overloaded function gives the join of the overloads that the call's
+arguments allow, by their number, their names and the kinds of literal arguments. A `TypedDict` gives the keys that
+are required; unknown code keeps them, and they are lost where the function itself deletes from the map. What the
+checker has found itself wins over a claim: a callee's checked interface is used unless it rests on a guess.
+
+What is NOT read from a declaration: lengths of lists, anything about `Sequence`, `Iterable` or `Mapping` values,
+generics beyond the item type, `Literal` values, protocols, `ParamSpec`, `Callable` results. A class that extends one of
+the language's own containers is not taken as a plain object (its instances are indexed by the container's rules).
+
+**A boundary check for a stub (designed, not built).** A stub's claim about a call result could be checked where the
+value enters: `v = lib.f(x)` becomes `v = lib.f(x); assert type(v) is tuple and len(v) == 2`, with one test per part of
+the `Ty` that a proof used (kind, shape, a required key; for `list[T]` only the items that are read). The result would
+then rest on `boundary` (checked at run time) in place of `stub`. The cost is constant per call for tuples, numbers and
+keys. It needs an insertion pass in the adapter, which milestone B also left unbuilt.
+
+**Module-level maps that nothing changes** (`pyport/mapkeys.py`). On the development half, 119 unknown items by a text
+or tuple key fell into these groups: a store `x['k'] = v` into a value of unknown type (45); a read by a literal key
+from a parameter (7), from an attribute of the receiver (10), from another object's attribute (4, `os.environ` and
+`sys.modules`), from a local that a call gave (about 20); a module-level literal map read by a name (5), by a literal
+(0); the rest keys by a name in local maps, tuple keys and maps inside containers. Two groups are decided:
+
+- a **store by a text, bytes or tuple into a value of unknown type** has no obligation if the value is one of the
+  language's own containers (a map takes any key; a sequence raises a type error, which is no obligation of this
+  kind). The site is reported as "no obligation", under the guess that says so. It is not counted as proved.
+- a **module-level literal map that is never changed**: `NAME = {..}` with literal keys, bound once, where every other
+  use in the project only reads it (`NAME[k]`, `k in NAME`, `.get`, `.keys`, `.values`, `.items`, `.copy`, `len`,
+  iteration). Its keys are then known in every function of the module, also after unknown code. The rule is by
+  syntax and strict: any other use anywhere (passing it on, another name for it, an attribute `.NAME` in any module,
+  an import of the name, `global`, `globals()`) leaves the map as before. It rests on `name` and `closed`.
+
+Everything else stays unknown, with the reason: "a map may lack the key" where the value is known to be a map (a
+parameter declared `dict[str, Any]`, an attribute that the class sets to a map), and "an item by a text: the
+container's type is not known" otherwise. `.get` and `setdefault` never had an obligation. The lock file does not use
+the frozen maps: whether a map is changed is read from every module, and the lock's gateways do not cover that yet.
+
+**Proofs on demand** (`shared/demand.py`), the first part of 11.2. For one function, in this order, each step only for
+what the steps before left unknown:
+
+| Step | What is tried | Limit |
+|---|---|---|
+| trivial | a goal without unknowns: AnTT computes it | AnTT's time |
+| omega | the helper picks hypotheses and the loop facts of milestone A's shapes; AnTT's `omega` proves the theorem | the helper's work budget, AnTT's time |
+| template | the function is checked again with loop templates as further candidates (`shared/templates.py`) | the checker's budget |
+| borrowed | a goal with no proof is tried from the hypotheses of an accepted goal of the same shape; loops are offered the facts of similar functions (`shared/borrow.py`) | 400 hypotheses tried per goal |
+| suggestion | candidates from a file that a person or a model wrote at another time | the checker's budget |
+
+Every step ends in AnTT (120 s per run), and only its yes counts. Each result records the step that settled it and
+every attempt with its time. Over a limit the result is `not tried`, with the reason; `unknown` means that the steps ran
+and failed. The helper's and the checker's limits count work, not seconds, so a result does not depend on the machine.
+
+- **Loop templates:** strict bounds by a length (`i < len(xs)`, `-len(xs) <= i`), the same with a gap of one, two
+  numbers that move together (`i + j` constant, `i < j`), a number that follows the count of turns, a start that bounds
+  from far. Each is a candidate only: check.py states that it holds before the loop and that a turn keeps it, and AnTT
+  must accept both.
+- **Borrowed proofs:** a bank keeps, for each theorem that AnTT accepted, the goal's text and the texts of the
+  hypotheses that its proof used, with the unknowns named in the order in which they turn up. A new goal with the same
+  text is tried with those of its own hypotheses that match the donor's under one naming. The theorem is the new
+  goal's own; the donor only says which hypotheses to pick, and the assumptions are those of the new goal's
+  hypotheses. Loop facts are kept as text over the function's names (`shared/formulas.py`) and offered to the five
+  functions with the most similar code (the fingerprints of `index/features.py`, Jaccard at least 0.15).
+- **Suggestions:** `demand.suggest(obligation)` reads `scratch/c/suggestions.json` (or `$SUGGESTIONS`). It calls
+  nothing. A suggested loop fact is proved like any other, so a result that rests on one has no new assumption. A
+  suggested type is an assumption of the class `suggested`, which is guessed. `survey/ask.py` writes the questions.
+
+**Budgets for interfaces.** Working out a callee's interface now has a budget of its own: 30,000 nodes for one
+interface (no loop facts, which an interface does not read), and 90,000 for all the interfaces below one. Over it, the
+interface is `not tried`, and so is every obligation that needed it. Interfaces are kept for the whole run. Milestone
+B's two functions of over two minutes were not caused by interface trees, though: the check of a callee's interface,
+run in the middle of a caller's check, reset the helper's work budget, so the caller went on without one. That is
+fixed (a nested check gives the outer budget back as it found it), and it explains the regression that B left open:
+with the old reset, `idlelib.pyparse:Parser._study2` gives B's results, and with the fix it gives A's again.
+
+**Measured.** The full tables are in [survey/SAMPLE-C.txt](survey/SAMPLE-C.txt). One run each, with the code frozen
+after the tests and planted faults had passed, on the frozen library sample of A and B and on the test half of the
+typed sample (`survey/typed-sample.json`: 300 functions with every parameter annotated, drawn once with a seed from 32
+installed pure-Python packages, read as text and never imported; 150 for development, 150 for the test). Tuning used
+the development halves only.
+
+| The frozen library sample (300 functions, 868 sites) | A | B | C |
+|---|---|---|---|
+| sites without an obligation | 52 | 53 | 134 (65 of them only under a guess) |
+| obligations | 816 | 815 | 734 |
+| every proved obligation | 281 | 282 | 298 |
+| - with no assumption | 46 | 47 | 47 |
+| - only declared or stated assumptions | 2 | 3 | 39 |
+| - with a guessed assumption | 233 | 232 | 212 |
+| the obligations that are not trivial or repeated | 711 | 709 | 608 |
+| - proved | 176 (24.8%) | 176 (24.8%) | 172 (28.3%) |
+| - proved with no guessed assumption | 14 (2.0%) | 15 (2.1%) | 24 (3.9%) |
+| - moved to the caller | 26 | 25 | 21 |
+| - refuted | 0 | 0 | 0 |
+| - unknown | 509 | 505 | 412 |
+| - not tried | 0 | 3 | 3 |
+| seconds for the 300 functions (wall, with reading the library) | | 514 | 250 |
+| the slowest function, seconds | 8.7 | 170.7 | 11.4 |
+
+| The typed sample, test half (150 functions, 432 sites) | every lever off | C |
+|---|---|---|
+| obligations | 391 | 369 |
+| every proved obligation | 99 | 108 |
+| - with no assumption | 14 | 13 |
+| - only declared or stated assumptions | 8 | 29 |
+| - with a guessed assumption | 77 | 66 |
+| the obligations that are not trivial or repeated | 354 | 330 |
+| - proved | 62 (17.5%) | 69 (20.9%) |
+| - proved with no guessed assumption | 12 (3.4%) | 28 (8.5%) |
+| - moved / unknown / not tried | 10 / 266 / 16 | 7 / 238 / 16 |
+
+What the numbers say, lever by lever:
+
+- **The count of obligations fell, and that is most of the fall in "unknown".** 81 more sites of the library sample
+  have no obligation, 60 of them stores by a text key under a guess. The percentages of C are of a smaller total; the
+  absolute rows are the fair comparison.
+- **Stubs** mostly replace a guess by a claim: "only declared or stated" 3 -> 39 and "guessed" 232 -> 212, with 9 more
+  proofs in all. The gain is narrow: 14 of the 16 results that became trivial are `codecs.x(..)[0]` in the modules of
+  `encodings`. Stubs also cost proofs: 9 obligations that B proved under the guess "a text, bytes or tuple, which no
+  call can change" are unknown now, because the value is declared a list or a `dict`, and a declared list's length or
+  a declared map's key is not guessed.
+- **Annotations** matter where the code has them. On the typed test half 36 of the 76 proved or moved obligations
+  rest on one, and the share proved without a guess goes from 3.4% to 8.5%. 10 reads by a text key are proved
+  because the map is a `TypedDict` with that key required. On the library sample they move 5 results, and cost 4.
+- **Maps that nothing changes: 0 results** on both samples. The rule is sound and tested, and the samples have almost
+  no map that meets it and is read by a key that is known.
+- **Loop templates: 0 of 131** obligations tried on the library sample, 0 of 67 on the typed test half. They prove
+  facts in the tests' own programs; in the samples, the loops that fail need a fact about a length that the loop's
+  own calls may change, or about a value of unknown type, and no template gives that.
+- **Borrowed proofs: 8 obligations in 3 functions** of the library sample (40 donors found in 312 lookups against a
+  bank of 118 accepted proofs from the development half), all under guessed assumptions; 0 on the typed test half and
+  on both development halves. The search cost 1.9 s in all (median 4 ms), AnTT 0.1 s for the 8 proofs.
+- **Suggestions: not used.** No model was called. `survey/ask.py` wrote 30 questions (of 92 candidates) from the
+  development halves to `scratch/c/ask.json`: per function the goal, what is known on the way, the loops, and the
+  source lines. Answers go into `scratch/c/suggestions.json` in the form that the file describes.
+- **Time:** 250 s for the library sample against B's 514 s; with every lever off the same code gives B's counts
+  again in 152 s of checking (B: 469 s).
+- **Most obligations stay unknown** (412 of 608, and 238 of 330). The largest reasons are as before: an item by a text
+  key of a container of unknown type (92), the result of a call (86), an attribute or its length (68). A declared
+  `dict[str, Any]` does not say that a key is there, so declared types cannot settle the largest group.
+
+**Tests.** Each new kind of fact is run against CPython (`tests/ctests.py`): programs with true annotations and stubs,
+with claims that are wrong on purpose (the result must then rest on `declared` or `stub`, which excuses it; with a true
+claim nothing may be wrong), `TypedDict` keys with deletion, module flags, maps that are changed in each way the rule
+forbids, each on-demand step with its settling step, borrowed proofs with a forged donor, the text form of loop
+facts, the budgets, and 2,400 runs of random programs with annotated parameters (796 obligations proved, 382 of them
+on a claim, 43 excused by a wrong claim, none wrong). 16 faults are planted for the new rules, among them: an
+`Optional` result taken as never none; the first overload taken whatever the arguments; a version guard ignored; a
+changed map taken as constant; a deleted key that comes back; a borrowed proof accepted without AnTT; a template or
+suggested fact that counts before it is proved; a suggested type with no assumption; over a budget reported as
+unknown. The suite finds all of them (54 faults with A's and B's, 0 missed) and passes with nothing planted.
+
+**Not built, or built and of no use so far:**
+
+- the boundary check for a stub (designed above), so every stub result rests on the stub;
+- preconditions on a map's keys moved to the caller, and keys of maps in attributes: the largest group of unknowns;
+- lengths from declarations (a `list[T]` says nothing of its length), `Sequence`, `Mapping`, `Literal`, generics;
+- declared types and frozen maps in the lock file: the lock's gateways do not cover them, so `pyport/lock.py`
+  checks as in milestone B;
+- floats: a divisor that a stub says is a float is unknown ("the divisor is a float");
+- proofs for only what the entry points reach, and graph search (the rest of 11.2);
+- a persistent bank: it is a file that a run is given, not part of the index of milestone 0;
+- templates and maps that nothing changes are built and tested, and moved nothing on either sample.
+
+### 11.2 Proofs on demand (the steps are built in milestone C, 11.5; entry points and graph search are not)
 
 - Prove only what the requested entry points reach.
 - **Cheapest method first:** a trivial check, then `omega` or `grind`, then an LLM's suggestion, which AnTT still checks.
@@ -896,6 +1100,10 @@ literal default), properties, and objects other than the receiver (`b.x` where `
 | SHA-256 | no collisions |
 | `shared/project.py`: that an interface says only what check.py held at every return, and that a call result is new only where no return gave away its object | **not proved.** Interfaces take constants and kinds from check.py's state, never the helper's opinion, so they add no proof obligation; what stands against a mistake: the project random programs and planted cases run in CPython, planted faults |
 | `pyport/project.py`: that a resolved call reaches the unit that it names, that the open names are all found, and that a class's attribute facts see every assignment in the project | **not proved.** Read from the syntax; tested with planted cases that rebind, patch, decorate, subclass and set from outside, each run in CPython |
+| `pyport/declared.py`: that an annotation or a stub is read as the type that it names, never as a narrower one | **not proved.** Whatever has no exact kind in the checker is read as nothing. `Mapping` and `MutableMapping` are read as maps: only what the protocol promises is used. Tested with claims that are true, claims that are wrong on purpose (the result must then list the claim), overloads, optionals, version guards, and random programs run in CPython |
+| The stubs of typeshed, and the annotations in the code | **claims, never facts.** Each result that uses one lists it (`stub`, `declared`), and the reports count such results apart from those with no assumption |
+| `pyport/mapkeys.py`: that a module-level map is changed nowhere in the project | **not proved.** By syntax, and strict; rests on `closed` and `name`. Tested with 25 ways to change such a map, each run in CPython. A map reached by a computed name (`getattr`, `vars()`) is not seen: that is what `closed` says |
+| `shared/demand.py`, `borrow.py`, `templates.py`, `formulas.py` | **not trusted for a result.** They only choose what AnTT is asked. Trusted of them: that a result is recorded only with AnTT's yes for every theorem, and that the goals of a loop fact (it holds before the loop, a turn keeps it) are stated for every candidate, wherever it came from. Planted faults stand against both |
 | Assumptions about the program | no monkeypatching that the project does not show, no other threads, arguments of exactly the annotated type. Milestone B adds stated ones that each result lists: a receiver is an instance of its class (`self`), the project shows every place that sets an attribute or replaces a method (`closed`), another library runs as its source reads (`library`) |
 
 Nothing here is a proof about Python code as CPython runs it, and no Rattle code has been written in this part.
@@ -918,6 +1126,8 @@ no language's parser. Python is the first adapter. There is no second one yet.
 | for a project: the units (functions, methods) by qualified name, every call that it can resolve as a `Call` node with what the resolution rests on, and nothing resolved where a name may be rebound | `project.py` |
 | for a project: a method's receiver and the facts of its class's attributes (`Function.me`), or none | `project.py`, `Classes` |
 | for a project: each module's top-level code that does more than define names, its open names, and its import policy | `project.py`, `lock.py` |
+| optional: what the language's declarations say, as `Function.claims`: the declared types (`shared/types.py`) of parameters, of call results and of members of classes, each with the assumption that it is (written in the code, or a claim from outside) | `declared.py` |
+| optional: module-level constants that nothing changes, with what that rests on | `mapkeys.py` |
 
 **Rules that differ between languages** are parameters or separate nodes:
 
@@ -949,4 +1159,8 @@ language needs them. From milestone B: `shared/project.py` and `shared/hashing.p
 `Function.me` (a receiver and its attributes) is modelled on Python's `self`; a language without methods leaves it empty.
 The import policy (`assumed`, `boundary`, `verified`) is language-neutral in meaning but lives in `pyport/project.py`,
 and the gateway's parts other than the hash (which names are open, what top-level code does more than define names) are
-worked out by the adapter. The lock file's module section is written by `pyport/lock.py`.
+worked out by the adapter. The lock file's module section is written by `pyport/lock.py`. From milestone C: the classes
+of assumption, the grades, the declared types, the steps of a proof on demand, the bank of borrowed proofs, the loop
+templates and the text form of loop facts are in `shared/` and read no language. `shared/formulas.py` writes `len(x)`
+for a length, which is Python's spelling; the measuring scripts and the similarity of functions (`index/features.py`,
+called from `survey/measure.py`) are Python's.

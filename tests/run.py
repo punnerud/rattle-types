@@ -17,6 +17,7 @@ from shared import linear
 from checks import CHECKS, LOOSE, SAMPLES, Failed
 if "--loose" in sys.argv:
     import looser
+    import ctests
     import loosefaults
     CHECKS, faults.FAULTS = LOOSE, loosefaults.FAULTS
 
@@ -27,7 +28,7 @@ for name, (f, size) in ({} if plant else CHECKS).items():
     try:
         n = f(random.Random(f"pyport1 {name}"), size)
         total += n
-        print(f"ok    {name:18} {n:6} cases  {time.time() - t:5.1f} s  {getattr(f, 'seen', '') or {'through AnTT': lambda: looser.end_to_end.seen, 'random programs, loose': lambda: looser.SEEN, 'random programs, project': lambda: looser.SEEN_B}.get(name, str)()}")
+        print(f"ok    {name:18} {n:6} cases  {time.time() - t:5.1f} s  {getattr(f, 'seen', '') or {'through AnTT': lambda: looser.end_to_end.seen, 'random programs, loose': lambda: looser.SEEN, 'random programs, project': lambda: looser.SEEN_B, 'random programs, declared': lambda: ctests.SEEN, 'proofs on demand': lambda: ctests.on_demand.seen}.get(name, str)()}")
     except Failed as x:
         bad += 1
         print(f"FAIL  {name}: {x}")
@@ -36,7 +37,7 @@ if not plant:
 
 part, parts = map(int, next((a[7:] for a in sys.argv if a.startswith("--part=")), "0/1").split("/"))      # --part=0/2: half of them
 MINE = faults.FAULTS[part::parts]
-small = {"random programs, loose": 40, "random programs, project": 25, "arithmetic": 600, "roundtrip": 2, "samples": 25, "random programs": 60, "recheck index": 2}
+small = {"random programs, loose": 40, "random programs, project": 25, "random programs, declared": 40, "arithmetic": 600, "roundtrip": 2, "samples": 25, "random programs": 60, "recheck index": 2}
 if plant:
     print("planted faults, and the checks that caught them")
     for what, change in [("nothing planted", [])] + MINE:      # first: a check that fails anyway catches nothing

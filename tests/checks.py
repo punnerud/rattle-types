@@ -14,6 +14,7 @@ from negative import NEGATIVE
 import locktests
 import looser
 import projecttests
+import ctests
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SAMPLES = {os.path.basename(p): open(p, "rb").read() for p in sorted(glob.glob(HERE + "/../samples/*.py"))}
@@ -429,4 +430,11 @@ LOOSE = {"the border": (lambda r, size: looser.border(need), 0), "forget": (lamb
          "facts across functions": (lambda r, size: projecttests.facts(need), 0),
          "gateways and the lock": (lambda r, size: projecttests.gateways(need), 0),
          "hashes of trees": (lambda r, size: projecttests.hashes(need), 0),
-         "random programs, project": (lambda r, size: looser.programs(need, r, size, True), 300)}
+         "random programs, project": (lambda r, size: looser.programs(need, r, size, True), 300),
+         # milestone C
+         "declared types": (lambda r, size: ctests.declared(need), 0),
+         "maps that nothing changes": (lambda r, size: ctests.frozen(need), 0),
+         "loop facts as text": (lambda r, size: ctests.texts(need), 0),
+         "budgets": (lambda r, size: ctests.budgets(need), 0),
+         "proofs on demand": (lambda r, size: ctests.on_demand(need, LOW), 0),
+         "random programs, declared": (lambda r, size: ctests.typed_programs(need, r, size), 300)}

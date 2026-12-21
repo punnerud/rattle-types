@@ -158,6 +158,8 @@ class Unknown(Loose):    # any value, any effect
     reads: tuple
     why: str
     shown: str = "a value"
+    claim: object = None # what a declaration says the value is, effects apart: (types.Ty, ((class, text), ..)), or
+                         # ("member", name): what the first read's declared class says its method `name` returns
 @node
 class Call(Loose):       # a call of a function that the adapter has resolved to one unit of the project, `fn` its
     fn: str              # qualified name. Its effects are unknown, as for Unknown; its result is what that function's
@@ -165,6 +167,11 @@ class Call(Loose):       # a call of a function that the adapter has resolved to
     why: str
     shown: str = "a value"
     assumes: tuple = ()  # (class, text) of what the resolution rests on, such as "no subclass replaces the method"
+    claim: object = None # the declared type of the result, as for Unknown, or None
+@node
+class Typed(Loose):      # e, which a declaration says is of a type: claim = (types.Ty, ((class, text), ..)). What the
+    e: object            # checker knows of the value itself comes first; the claim says the rest, under its assumption
+    claim: tuple
 
 
 # ---- statements. A target is a Name, Item, Cut, Attr, Make (list or tuple) or Star
@@ -244,6 +251,8 @@ class Function(Loose):
     me: object = None    # a method's receiver, or None: {"param": its name, "class": the class, "tag": (class, text) of
                          # the assumption that it is one, "attrs": {name: (kind, length, assumptions)} of attributes
                          # whose reads run no code, "data": names whose stores run no code}
+    claims: object = None # what declarations say, or None: .params {name: (types.Ty, ((class, text), ..))}, and
+                         # .member(class name, attribute) -> (attr | property | method, Ty, ((class, text), ..)) or None
 
 
 NODES = {c for c in list(globals().values()) if isinstance(c, type) and issubclass(c, Loose) and c is not Loose}

@@ -153,6 +153,7 @@ class Project:
     def __init__(self, adapter, language):
         self.adapter, self.lang = adapter, language
         self.trees, self.faces, self.groups, self.runs = {}, {}, {}, {}
+        self.own = {}                              # unit -> the nodes that its interface's run took: a count, not seconds
 
     def tree(self, fn):
         if fn not in self.trees:
@@ -175,12 +176,31 @@ class Project:
                 if f is None:
                     self.faces[g] = unknown(g, "the adapter has no tree for it")
                     continue
-                run = K.check(f, self.lang, Context(self, group))
-                self.runs[g] = run
+                if self.below(group) > K.TREE:           # the budget of an interface tree: not tried, and not run
+                    self.faces[g] = unknown(g, "the interfaces below it are over the budget", "not tried", tuple(f.params))
+                    continue
+                run = K.check(f, self.lang, Context(self, group), face=True)
+                self.runs[g], self.own[g] = run, run.steps
                 self.faces[g] = combine(g, run, tuple(f.params))
+                if self.faces[g].status != "not tried" and self.below(group) + sum(self.own.get(x, 0) for x in group) > K.TREE:
+                    self.faces[g] = unknown(g, "its interface tree is over the budget", "not tried", tuple(f.params))
             for g in group:
                 self.groups[g] = group
         return self.faces[fn]
+
+    def below(self, group):
+        """The work of the interfaces that a group of units rests on: the nodes run for every unit that it reaches,
+        each counted once. It depends on the units alone, never on what was worked out before, so an interface is
+        the same whoever asks first. The walk stops as soon as the sum is over the budget."""
+        seen, todo, total = set(group), [c for g in group for c in self.edges(g)], 0
+        while todo and total <= K.TREE:
+            c = todo.pop()
+            if c in seen:
+                continue
+            seen.add(c)
+            total += self.own.get(c, 0)
+            todo += self.edges(c)
+        return total
 
     def context(self, fn=None):
         """What a check of fn may take from the units that it calls."""

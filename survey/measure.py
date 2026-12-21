@@ -2,6 +2,12 @@
 
     measure.py [--dev] [--limit N]     run what is not done yet; each function is saved, so a stopped run goes on
     measure.py [--dev] --report        the tables
+    --typed            the typed sample (typed-sample.json) in place of the library's: its test half, or with --dev its
+                       development half; the project is then the packages of survey/typed.py
+    --tag X            results of their own, scratch/<which>-X.jsonl
+    --without a,b      levers switched off, to measure what each gives: stubs, annotations, templates, borrowed,
+                       mapkeys, narrow, suggestion
+    --bank FILE        the bank of accepted proofs to start from (borrow.py); --save-bank FILE: where it goes afterwards
 
 The library is read as text. Nothing of it is imported or run. Results of another version of the tools are dropped.
 """
@@ -19,11 +25,16 @@ HOME = os.path.dirname(HERE)
 sys.path[:0] = [HERE, HOME]
 from sample import sites
 from survey import Library, units
-from pyport import loose, project
+from pyport import declared, loose, project
 from pyport.index import LANGUAGE, VERSIONS
-from shared import check, prove, tree
+from shared import assume, borrow, check, demand, prove, tree
 
-WHICH = "development" if "--dev" in sys.argv else "sample"
+TYPED = "--typed" in sys.argv
+WHICH = ("typed-" if TYPED else "") + ("development" if "--dev" in sys.argv else "test" if TYPED else "sample")
+WITHOUT = set(sys.argv[sys.argv.index("--without") + 1].split(",")) if "--without" in sys.argv else set()
+option = lambda name: sys.argv[sys.argv.index(name) + 1] if name in sys.argv else None
+check.OFF |= WITHOUT & {"templates", "mapkeys", "narrow"}
+demand.OFF |= {{"templates": "template"}.get(w, w) for w in WITHOUT} & {"template", "borrowed", "suggestion"}
 TAG = sys.argv[sys.argv.index("--tag") + 1] if "--tag" in sys.argv else ""     # --tag X: results of their own
 SAVE = os.path.join(HOME, "scratch", WHICH + (f"-{TAG}" if TAG else "") + ".jsonl")
 TOOLS = VERSIONS["obligations"][:16] + VERSIONS["trusted"][:16]
@@ -32,7 +43,36 @@ CLASSES = {"declared": "a declared type is true", "guess": "a value has a kind t
            "alias": "two arguments are not the same object", "name": "a module-level name is not rebound",
            "self": "a method's receiver is an instance of its class", "closed": "the project shows every place that sets an attribute or replaces a method",
            "library": "another library runs as its source reads", "boundary": "a result is checked at run time"}
-GUESSED = {"guess", "method", "test", "operators", "fixed", "alias"}      # guessed from use; the others are stated
+CLASSES = {**assume.TEXT, **CLASSES}
+GUESSED = assume.GUESSED                       # guessed from use; the others are declared or stated
+
+
+def container(n, x, kw, params, assigned, module_names):
+    """Where the container of an item `c[k]` comes from, and what the key is: for the report on text keys."""
+    c, k = x.value, x.slice
+    key = "a literal" if isinstance(k, ast.Constant) else "a name" if isinstance(k, ast.Name) else "computed"
+    if isinstance(c, ast.Name):
+        if c.id == kw:
+            what = "the function's ** parameter"
+        elif c.id in params:
+            what = "a parameter"
+        elif c.id in assigned:
+            vs = assigned[c.id]
+            what = "a local map built in the function" if all(isinstance(v, (ast.Dict, ast.DictComp)) or isinstance(v, ast.Call) and isinstance(v.func, ast.Name) and v.func.id == "dict" for v in vs) \
+                else "a local from a call" if all(isinstance(v, ast.Call) for v in vs) else "a local from another value"
+        elif c.id in module_names:
+            what = "a module-level literal map" if isinstance(module_names[c.id], ast.Dict) else "a module-level value"
+        else:
+            what = "another local (a loop variable, a with target)"
+    elif isinstance(c, ast.Attribute):
+        what = "an attribute of the receiver" if isinstance(c.value, ast.Name) and c.value.id in ("self", "cls") else "an attribute of another value"
+    elif isinstance(c, ast.Subscript):
+        what = "an item of a container"
+    elif isinstance(c, ast.Call):
+        what = "a call's result"
+    else:
+        what = "a display" if isinstance(c, ast.Dict) else "another expression"
+    return what, key, "stored" if isinstance(x.ctx, ast.Store) else "deleted" if isinstance(x.ctx, ast.Del) else "read"
 
 
 def done():
@@ -46,39 +86,48 @@ def done():
 PROJECT = "--alone" not in sys.argv            # --alone: each function by itself, as milestone A did
 
 
-def one(antt, number, name, m, n, mod, lines, modules=None):
+def one(antt, number, name, m, n, mod, lines, modules=None, steps=None):
     t = time.perf_counter()
     f = loose.function(mod, n, name.split(":", 1)[1])
     spent = [0.0]
 
     class Timed:
-        times, build = {}, None
+        times, build, late = {}, None, False
 
-        def accepted(self, module, texts):
+        def accepted(self, module, texts, limit=None):
             t = time.perf_counter()
             try:
-                return antt.accepted(module, texts)
+                return antt.accepted(module, texts, limit)
             finally:
-                self.times = antt.times
-                spent[0] = time.perf_counter() - t
-    plans, run, planner, yes = loose.results(mod, n, f.name, lines, Timed(), f"F{number:03}", modules, name)
+                self.times, self.late = antt.times, antt.late
+                spent[0] += time.perf_counter() - t
+    plans, run, planner, yes = loose.results(mod, n, f.name, lines, Timed(), f"F{number:03}", modules, name, **(steps or {}))
     whole = time.perf_counter() - t
     nodes = list(tree.walk(f.body))
     out = {"name": name, "tools": TOOLS, "seconds": whole, "antt": spent[0], "theorems": len(yes), "nodes": len(nodes),
            "unknown": sum(isinstance(x, tree.Unknown) for x in nodes), "large": bool(getattr(run, "too_large", False)), "sites": [],
            "calls": sorted(run.context.used) if run.context else [], "known calls": sum(g not in run.context.group and modules.project.faces[g].known() for g in run.context.used) if run.context else 0}
+    params = {a.arg for a in n.args.posonlyargs + n.args.args + n.args.kwonlyargs}
+    assigned = {}
+    for x in ast.walk(n):
+        for tg in x.targets if isinstance(x, ast.Assign) else [x.target] if isinstance(x, ast.AnnAssign) and x.value else []:
+            if isinstance(tg, ast.Name):
+                assigned.setdefault(tg.id, []).append(x.value)
     for kind, x in sites(n):
         key = {"division": "divisor"}.get(kind, kind), (x.lineno, x.col_offset, x.end_lineno, x.end_col_offset)
         r = plans.get(key)
-        missing = ("not tried", "over the checker's budget") if getattr(run, "too_large", False) else ("unknown", "the checker gives no result for it")
-        out["sites"].append({"kind": kind, "line": x.lineno, "text": ast.unparse(x)[:80], "result": missing[0], "reason": missing[1]} if r is None else
-                            {"kind": kind, "line": x.lineno, "text": ast.unparse(x)[:80], "trivial": r.trivial, "repeat": r.repeat, **r.record(planner.texts)})
+        missing = demand.missing(run)
+        row = {"kind": kind, "line": x.lineno, "text": ast.unparse(x)[:80], "result": missing[0], "reason": missing[1]} if r is None else \
+            {"kind": kind, "line": x.lineno, "text": ast.unparse(x)[:80], "trivial": r.trivial, "repeat": r.repeat, **r.record(planner.texts)}
+        if kind == "index":
+            row["where"] = list(container(n, x, n.args.kwarg.arg if n.args.kwarg else None, params, assigned, mod.value))
+        out["sites"].append(row)
     return out
 
 
 def run(limit):
-    with open(os.path.join(HERE, "sample.json"), encoding="utf-8") as f:
-        want = json.load(f)[WHICH]
+    with open(os.path.join(HERE, "typed-sample.json" if TYPED else "sample.json"), encoding="utf-8") as f:
+        want = json.load(f)[WHICH.removeprefix("typed-")]
     have, folder = done(), os.path.join(HOME, "scratch", "measure-" + WHICH + (f"-{TAG}" if TAG else ""))
     if not have:                                                # a cache of its own, empty: every verdict is made in this run
         shutil.rmtree(folder, ignore_errors=True)
@@ -86,15 +135,35 @@ def run(limit):
     os.environ["ANTT_CACHE_DIR"] = os.path.join(folder, "cache")
     antt = prove.Antt(folder, HOME, low=["/usr/sbin/taskpolicy", "-b"])
     antt.accepted("Warm", dict([prove.theorem([], [("ne", check.Lin(1))])]))      # the libraries, once, outside the times
-    lib, all_, mods = Library(sysconfig.get_path("stdlib")), {}, {}
-    for m in sorted(lib.mods.values(), key=lambda m: m.name):      # as sample.eligible, from the same Library
-        for name, n, meth in units(m):
-            key = f"{m.name}:{name}"
-            if key in all_:
-                key += f"@{n.lineno}"
-            if sites(n):
-                all_[key] = (m, n, meth)
-    modules = project.stdlib(lib) if PROJECT else None
+    if TYPED:
+        import typed
+        lib, mods = typed.Corpus(), {}
+        all_ = typed.eligible(lib)
+    else:
+        lib, all_, mods = Library(sysconfig.get_path("stdlib")), {}, {}
+        for m in sorted(lib.mods.values(), key=lambda m: m.name):      # as sample.eligible, from the same Library
+            for name, n, meth in units(m):
+                key = f"{m.name}:{name}"
+                if key in all_:
+                    key += f"@{n.lineno}"
+                if sites(n):
+                    all_[key] = (m, n, meth)
+    use = {"annotations", "stubs"} - WITHOUT
+    said = (lambda ms: declared.Declared(ms, use=use)) if use else None
+    modules = project.Modules({name: (m.tree, m.lines, m.package) for name, m in lib.mods.items()}, declared=said) if PROJECT else None
+    bank, prints = borrow.Bank(), {}
+    if option("--bank") and os.path.exists(option("--bank")):
+        bank.load(option("--bank"))
+        with open(option("--bank") + ".prints", encoding="utf-8") as f:
+            prints = {k: set(v) for k, v in json.load(f).items()}
+    from index import features
+
+    def similar(unit):
+        """The units with loop facts in the bank whose code is most like this one's, by the index's fingerprints."""
+        mine = {h.hex() for h in features.features(all_[unit][1])}
+        scored = sorted(((len(mine & p) / max(1, len(mine | p)), u) for u, p in prints.items() if u != unit and u in bank.facts), reverse=True)
+        return [u for score, u in scored[:5] if score >= 0.15]
+    steps = {"bank": bank, "similar": similar, "suggestions": demand.suggest}
     with open(SAVE, "a", encoding="utf-8") as out:
         for i, w in enumerate(want):
             if w["name"] in have or limit == 0:
@@ -103,8 +172,16 @@ def run(limit):
             m, n, _ = all_[w["name"]]
             if m.name not in mods:
                 mods[m.name] = (modules.info(m.name).loose if modules else loose.Module(m.tree)), m.lines
-            out.write(json.dumps(one(antt, i, w["name"], m, n, *mods[m.name], modules)) + "\n")
+            row = one(antt, i, w["name"], m, n, *mods[m.name], modules, steps)
+            if w["name"] in bank.facts:
+                prints[w["name"]] = {h.hex() for h in features.features(n)}
+            out.write(json.dumps(row) + "\n")
             out.flush()
+    print(f"borrowing: {bank.searches} searches, {bank.found} donors found, {bank.micros / 1000:.1f} ms of search; the bank has {sum(map(len, bank.goals.values()))} proofs of {len(bank.goals)} goal shapes, and loop facts of {len(bank.facts)} functions")
+    if option("--save-bank"):
+        bank.save(option("--save-bank"))
+        with open(option("--save-bank") + ".prints", "w", encoding="utf-8") as f:
+            json.dump({k: sorted(v) for k, v in sorted(prints.items())}, f)
 
 
 def report():
@@ -127,7 +204,28 @@ def report():
     line("  the others", rest)
     for k in ("division", "index", "shift"):
         line(f"    {k}", [s for s in rest if s["kind"] == k or k == "division" and s["kind"] == "divisor"])
-    print(f"sites without an obligation (text formatting, storing in a map): {len(all_) - len(real)}")
+    none = [s for s in all_ if s["result"] == "none"]
+    print(f"sites without an obligation (text formatting, storing in a map): {len(none)}; of them {sum(assume.grade(s.get('assumes', ())) == 'guessed' for s in none)} only "
+          f"under a guess (a store by a text or tuple into a value that is guessed to be one of the language's own containers), {sum(assume.grade(s.get('assumes', ())) == 'declared' for s in none)} under a declaration")
+    print("\nthe other obligations, by what the result rests on        none  only declared or stated  (of these: only annotations and stubs)   guessed")
+    for st in ("proved", "moved"):
+        xs = [x for x in rest if x["result"] == st]
+        g = collections.Counter(assume.grade(x["assumes"]) for x in xs)
+        print(f"  {st:52}{g['none']:6}{g['declared']:14}{sum(assume.written(x['assumes']) for x in xs):26}{g['guessed']:26}")
+    xs = [x for x in real if x["result"] == "proved"]
+    g = collections.Counter(assume.grade(x["assumes"]) for x in xs)
+    print(f"  {'every proved one, the trivial and repeated too':52}{g['none']:6}{g['declared']:14}{sum(assume.written(x['assumes']) for x in xs):26}{g['guessed']:26}")
+    print("\nwhat the proved and moved ones of the others rest on, by lever (one result can rest on several)")
+    pm = [x for x in rest if x["result"] in ("proved", "moved")]
+    has = lambda x, cls, text="": any(a[0] == cls and text in a[1] for a in x["assumes"])
+    for what, test in (("a stub of the library (stub)", lambda x: has(x, "stub")), ("a written annotation (declared)", lambda x: has(x, "declared")),
+                       ("a module-level map that nothing changes", lambda x: has(x, "closed", "the map ")),
+                       ("a loop fact from a template", lambda x: x.get("settled") == "template"), ("a borrowed proof or loop fact", lambda x: x.get("settled") == "borrowed"),
+                       ("a suggestion", lambda x: x.get("settled") == "suggestion")):
+        print(f"  {sum(map(test, pm)):5}  {what}")
+    print("\nthe step that settled each of the other obligations that are proved or moved")
+    for k, v in collections.Counter(x.get("settled", "?") for x in rest if x["result"] in ("proved", "moved")).most_common():
+        print(f"  {v:5}  {k}")
     for s in ("proved", "moved"):
         xs = [x for x in rest if x["result"] == s]
         c = collections.Counter(k for x in xs for k in {a[0] for a in x["assumes"]})
@@ -138,6 +236,13 @@ def report():
     print("\nwhy unknown")
     for k, v in collections.Counter(x["reason"].split(":")[0] for x in rest if x["result"] == "unknown").most_common(14):
         print(f"  {v:5}  {k}")
+    print("\nwhy not tried")
+    for k, v in collections.Counter(x.get("reason", "").split(":")[0] for x in rest if x["result"] == "not tried").most_common():
+        print(f"  {v:5}  {k}")
+    keyed = [x for x in real if x["result"] in ("unknown", "none") and x.get("where") and (x.get("reason", "").startswith(("an item by a text", "an item by a tuple", "a map may lack")) or x["result"] == "none" and x["kind"] == "index")]
+    print(f"\nitems by a key that are unknown, or have no obligation: where the container comes from, the key, read or stored ({len(keyed)})")
+    for (st, where), v in sorted(collections.Counter((x["result"], " / ".join(x["where"])) for x in keyed).items(), key=lambda kv: (kv[0][0], -kv[1])):
+        print(f"  {v:5}  {'unknown      ' if st == 'unknown' else 'no obligation'}  {where}")
     whole = [all(x["result"] in ("proved", "none") for x in r["sites"]) for r in rows]
     print(f"\nfunctions with every obligation proved: {sum(whole)} of {len(rows)}; given up as too large for separate paths: {sum(r['large'] for r in rows)}")
     print(f"nodes {sum(r['nodes'] for r in rows)}, of them Unknown {sum(r['unknown'] for r in rows)} ({100 * sum(r['unknown'] for r in rows) / max(1, sum(r['nodes'] for r in rows)):.2f}%)")

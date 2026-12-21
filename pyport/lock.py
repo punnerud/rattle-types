@@ -276,7 +276,7 @@ def project_of(sources):
             continue
         names[path] = module_name(path)
         mods[names[path]] = (tree, src.decode("utf-8", "replace").split("\n"), path.endswith("__init__.py"))
-    return names, Modules(mods)
+    return names, Modules(mods, maps=False)
 
 
 def gateways(files, sources):

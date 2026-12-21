@@ -12,12 +12,17 @@ made under it, and whatever is proved from it carries it.
 """
 from dataclasses import dataclass, field
 from . import tree as T
+from . import formulas, templates
+from .assume import GUESSED
 from .linear import Lin, Meter, Work, atom, follows, lin, make
 
 CAP, STEPS, WORK, ROUNDS, DEPTH = 8, 30_000, 12_000, 6, 3    # paths kept apart, nodes run, work for the helper,
                                                              # turns of a loop's analysis, nested loops
 SCALAR = {"int", "bool", "float", "none", "text", "bytes"}
 SIZED = {"text", "bytes", "tuple", "list", "range"}
+FACE_STEPS, TREE = 30_000, 90_000                            # nodes run for one interface, and for the interfaces below one
+ALWAYS = ("always",)
+OFF = set()                                                  # levers switched off, for measuring: templates, mapkeys, narrow
 
 
 @dataclass(frozen=True)
@@ -42,11 +47,12 @@ class TooLarge(Exception):
 
 class V:
     """What is known of a value. num: its number, if it is one. obj: which object it is, where that matters."""
-    __slots__ = ("kind", "tags", "num", "obj", "items", "const", "name", "data")
+    __slots__ = ("kind", "tags", "num", "obj", "items", "const", "name", "data", "ty")
 
-    def __init__(self, kind, tags=frozenset(), num=None, obj=None, items=None, const=None, name="a value", data=None):
+    def __init__(self, kind, tags=frozenset(), num=None, obj=None, items=None, const=None, name="a value", data=None, ty=None):
         self.kind, self.tags, self.num, self.obj = kind, frozenset(tags), num, obj
         self.items, self.const, self.name, self.data = items, const, name, data
+        self.ty = ty               # (types.Ty, tags) if a declaration says what it is: its items, members, or "or none"
 
     def but(self, **kw):
         return V(**{**{k: getattr(self, k) for k in V.__slots__}, **kw})
@@ -175,10 +181,18 @@ class State:
                 self.lens[obj] = self.fresh("n", self.run.tags(t), why)
         for (obj, key), tags in list(self.keys.items()):
             if everything or obj in self.escaped and obj != spare:
+                if key == ALWAYS and not everything:
+                    continue
+                if under is not None and (obj, ALWAYS) in self.keys and key in self.run.always.get(obj, ()):
+                    continue                       # the declaration keeps this key, whatever the code does
                 if under is None:
                     del self.keys[obj, key]
                 else:
                     self.keys[obj, key] = tags | under
+        for (obj, key), tags in list(self.keys.items()):
+            if key == ALWAYS:                      # a map whose declaration names keys that are always there
+                for k in self.run.always[obj]:
+                    self.keys.setdefault((obj, k), tags)
         for k, v in list(self.attrs.items()):
             if under is None:
                 del self.attrs[k]
@@ -290,9 +304,12 @@ def bound(nodes):
 
 
 class Run:
-    def __init__(self, f, language, simple=False, context=None):
+    def __init__(self, f, language, simple=False, context=None, extra=None, limit=STEPS):
         language.check()
         self.f, self.lang, self.simple, self.context = f, language, simple, context
+        self.extra, self.limit, self.claims = extra or {}, limit, getattr(f, "claims", None)
+        self.always = {}                           # a declared map -> the keys that its declaration says it always has
+        self.origins, self.said = {}, {}           # of each loop fact: where the candidate came from; its text, if it has one
         self.returns = []                          # what each return gives a caller: project.summary
         self.count, self.info, self.sites, self.invs = 0, {}, {}, {}
         self.mute, self.steps, self.depth, self.shared, self.entry = 0, 0, 0, f.shared, set()
@@ -313,10 +330,15 @@ class Run:
         s = State(self)
         me = self.f.me
         for name, kind, how in self.f.params:
+            claim = self.claims.params.get(name) if self.claims is not None else None
             if me and name == me["param"] and how == "plain":       # the receiver: an object of a known class
                 self.count += 1
                 v = V("other", {Tag(*me["tag"])}, obj=self.count, name=name, data=("self",))
+                if claim and claim[0].cls:
+                    v.ty = (claim[0], frozenset())
                 s.escape(v)
+            elif how == "plain" and claim and claim[0].known():
+                v = self.declared(s, claim[0], {Tag(c, t) for c, t in claim[1]}, name)
             elif how == "plain":
                 tags = {Tag("declared", f"{name}: {kind}, as declared")} if kind else ()
                 v = s.new(kind, tags=tags, name=name) if kind else s.any(name)
@@ -331,6 +353,43 @@ class Run:
         if out.go:                                 # it may reach its end, and returns None
             self.returned(out.go[0], V("none", name="none"))
         return self
+
+    def declared(self, s, ty, tags, name, fresh=False):
+        """A value as a declaration says it is (types.Ty). Whatever follows from it carries the declaration's tags.
+        Others may hold the object, unless it is fresh."""
+        tags = frozenset(tags)
+        if not ty.known():
+            return s.any(name)
+        if ty.opt:                                 # it may be none: nothing follows until a test says which
+            v = s.any(name)
+            v.ty = (ty, tags)
+            return v
+        if ty.kind == "tuple" and ty.items is not None:
+            v = s.new("tuple", items=tuple(self.declared(s, t, tags, f"an item of {name}") for t in ty.items), tags=tags, name=name)
+        elif ty.kind == "other":
+            self.count += 1
+            v = V("other", tags, obj=self.count, name=name)
+        else:
+            v = s.new(ty.kind, tags=tags, name=name)
+            for key in ty.keys or () if ty.kind == "map" else ():
+                s.keys[v.obj, tuple(key)] = tags
+            if ty.kind == "map" and ty.keys:           # the declaration says that these keys are always there: unknown code
+                s.keys[v.obj, ALWAYS] = tags          # keeps them (State.forget), until this function removes a key itself
+                self.always[v.obj] = tuple(map(tuple, ty.keys))
+        if v.obj and not fresh:
+            s.escape(v)
+        v.ty = (ty, tags)
+        return v
+
+    def claimed(self, o, name):
+        """What a declaration says of an attribute or method of o: (how, Ty, tags), or None. how: attr (a plain
+        attribute: reading it runs no code), property, method (the type is the result's)."""
+        if o.ty is None or o.ty[0].cls is None or o.kind != "other" or self.claims is None:
+            return None
+        got = self.claims.member(o.ty[0].cls, name)
+        if got is None:
+            return None
+        return got[0], got[1], o.ty[1] | o.tags | {Tag(c, t) for c, t in got[2]}
 
     def returned(self, s, v):
         if not self.mute and not self.later_depth:
@@ -406,12 +465,17 @@ class Run:
         src = f"{name}, {why}"
         if kinds <= {"int", "bool"}:
             return V("int", tags, s.fresh("z", tags.union(*(self.tags(v.num) for v in vs if v.num is not None)), src), name=name)
+        ty = vs[0].ty if all(x.ty == vs[0].ty for x in vs) else None
         if len(kinds) == 1 and (k := next(iter(kinds))) not in ("any", "range"):
+            if ty is not None and not ty[0].opt and ty[0].kind == k:
+                return self.declared(s, ty[0], tags | ty[1], name)
             v = s.new(k, tags=tags, name=name)
             if v.obj:
                 s.escape(v)
             return v
         v = s.any(name, src)
+        if ty is not None and ty[0].opt:
+            v.ty = ty
         nums = [x.num for x in vs]
         if kinds <= {"any", "int"} and None not in nums:
             v.num = s.fresh("z", tags.union(*(self.tags(n) for n in nums)), src)
@@ -501,7 +565,7 @@ class Run:
 
     def step(self):
         self.steps += 1
-        if self.steps > STEPS:
+        if self.steps > self.limit:
             raise TooLarge
 
     def havoc(self, s, nodes):
@@ -563,12 +627,14 @@ class Run:
         lid = None
         if cands:
             lid = self.loops = self.loops + 1
-            cands = [(f[0], f[1].put({a: atom(*b) for a, (b, _) in zip(plan["heads"], m)})) for f in cands]
-            h.hyps += tuple((f, frozenset(), ("inv", lid, i)) for i, f in enumerate(cands))
+            cands = [((f[0], f[1].put({a: atom(*b) for a, (b, _) in zip(plan["heads"], m)})), origin) for f, origin in cands]
+            h.hyps += tuple((f, frozenset(), ("inv", lid, i)) for i, (f, _) in enumerate(cands))
         backs, exits = self.turn(h.copy(), x, seq, k)
         if lid is not None and not self.mute:
-            for i, f in enumerate(cands):
-                self.invs["inv", lid, i] = [Goal((self.at(f, m, q),), q.hyps, frozenset(), q.typed) for q in [s, *backs]]
+            for i, (f, origin) in enumerate(cands):
+                self.invs["inv", lid, i] = self.inv_goals(f, m, s, backs, origin)
+                self.origins["inv", lid, i] = origin
+                self.said["inv", lid, i] = (x.at[0], self.say(f, h))
         for q in exits:
             q.env.pop(k, None)
         self.depth -= 1
@@ -653,6 +719,45 @@ class Run:
             env[a] = v if v is not None else s.fresh("z", (), "a value that is not known")
         return f[0], f[1].put(env)
 
+    def inv_goals(self, f, m, s, backs, origin):
+        """What must be proved of a loop fact, wherever the candidate came from: it holds before the loop, and a turn
+        keeps it. A candidate is only ever a guess; these goals, accepted by AnTT, are what makes it a fact."""
+        return [Goal((self.at(f, m, q),), q.hyps, frozenset(), q.typed) for q in [s, *backs]]
+
+    def screen(self, q, f, origin, entry=False):
+        """The helper's opinion of a candidate in one state (entry: before the loop): it only saves work, and settles
+        nothing."""
+        return self.holds(q, f)
+
+    def say(self, f, h):
+        """A loop fact in words that formulas.parse reads again, over the names of the function; None if some unknown
+        in it has no name."""
+        names = {}
+        for n, v in h.env.items():
+            if n.startswith("#"):
+                continue
+            if v.num is not None and len(v.num.parts) == 1 and not v.num.const and v.num.parts[0][1] == 1:
+                names.setdefault(v.num.parts[0][0], n)
+            t = h.lens.get(v.obj) if v.obj else None
+            if t is not None and len(t.parts) == 1 and not t.const and t.parts[0][1] == 1:
+                names.setdefault(t.parts[0][0], f"len({n})")
+        return formulas.show(f, names)
+
+    def proposed(self, h, x):
+        """Candidates from outside for this loop, as (formula, origin): suggested or borrowed texts over the function's
+        names. One that cannot be read here is dropped."""
+        out = []
+        given = self.extra.get("formulas", {})
+        for origin, text in [*given.get(x.at[0], ()), *given.get(None, ())]:       # for this loop, and for any loop
+            def value(name, size):
+                v = h.env.get(name)
+                if v is None or name.startswith("#"):
+                    return None
+                return (h.length(v) if v.kind in SIZED | {"any"} else None) if size else h.number(v) if v.kind in ("int", "bool", "any") else None
+            for f in formulas.parse(text, value) or ():
+                out.append((f, origin))
+        return out
+
     def invariants(self, s, x, seq, k, plan):
         """Facts of a few simple shapes that hold before the loop and after every turn, by the helper's opinion."""
         h, m = self.head(s, plan)
@@ -676,16 +781,26 @@ class Run:
                 if f[0] == "le" and f[1].atoms() & tops and all(a in tops or a in self.entry or a in {c for g in h.hyps for c in g[0][1].atoms()} or self.old(a, h) for a in f[1].atoms()):
                     out += [f, ("le", f[1] - 1)]
         out = [f for f in dict.fromkeys(out) if f[1].parts][:60]
-        out = [f for f in out if self.holds(s, self.at(f, m, s))]
+        origin = dict.fromkeys(out, "auto")
+        if self.extra.get("templates") and "templates" not in OFF:      # tried in this order, after the simple shapes
+            counters = [atom(*a) for a, (what, n) in m if what == "name" and n.startswith("#")]
+            for f in templates.candidates([(atom(*a), t) for a, t in known[:8]], sizes, counters):
+                if f[1].parts and origin.setdefault(f, "template") == "template" and f not in out and len(out) < 110:
+                    out.append(f)
+        for f, where in self.proposed(h, x):
+            if f[1].parts and f not in origin:
+                origin[f] = where
+                out.append(f)
+        out = [f for f in out if self.screen(s, self.at(f, m, s), origin[f], True)]
         for _ in range(ROUNDS):
             if not out:
                 break
             q = h.copy()
             q.hyps += tuple((f, frozenset(), ("inv", 0, i)) for i, f in enumerate(out))
             backs, _ = self.turn(q, x, seq, k)
-            keep = [f for f in out if all(self.holds(b, self.at(f, m, b)) for b in backs)]
+            keep = [f for f in out if all(self.screen(b, self.at(f, m, b), origin[f]) for b in backs)]
             if len(keep) == len(out):
-                return out
+                return [(f, origin[f]) for f in out]
             out = keep
         return []
 
@@ -759,6 +874,8 @@ class Run:
     def item(self, s, seq):
         """Some item of a sequence."""
         name = f"an item of {seq.name}"
+        if seq.ty is not None and seq.ty[0].item is not None and seq.kind in ("list", "tuple", "set"):
+            return self.declared(s, seq.ty[0].item, seq.ty[1] | seq.tags, name)
         if seq.kind == "text":
             return s.new("text", Lin(1), seq.tags, name)
         if seq.kind == "bytes":
@@ -834,7 +951,13 @@ class Run:
             self.site("index", node).void.append(o.tags)
             return [s]
         self.operator(s, o, j)
-        self.index(s, node, o, j)
+        if o.kind == "any" and o.obj and j.kind in ("text", "bytes", "tuple") and "mapkeys" not in OFF:
+            # a list refuses such a key with another error than this obligation's, and a map takes any key: so there is
+            # no obligation, if o is one of the language's own containers. That is a guess, and it is listed
+            guess = Tag("guess", f"{o.name}: a map or a sequence of the language itself", o.obj)
+            self.site("index", node).void.append(o.tags | {guess})
+        else:
+            self.index(s, node, o, j)
         for obj in [obj for obj in s.lens if s.kind[obj] in ("map", "set") and obj in s.escaped]:
             s.lens[obj] = s.fresh("n", (), "the length of a map")      # o may be another name of it
         if o.kind == "any" and o.obj and j.key() and j.kind not in ("int", "bool", "any"):
@@ -1014,13 +1137,38 @@ class Run:
                     out.append((a, V("other", name="a nested function")))
                 self.later(e)
                 return out
+            case T.Typed(e=x, claim=claim):
+                out = []
+                for a, v in self.ev(s, x):
+                    ty, tags = claim[0], {Tag(c, t) for c, t in claim[1]}
+                    if v.kind == "any" and v.ty is None and ty.known():      # what is known of a value beats a declaration
+                        memo = ("typed", v.obj)                # the same value read again is the same declared value
+                        if not v.obj or memo not in a.attrs:
+                            w = self.declared(a, ty, v.tags | tags, v.name)
+                            if not v.obj:
+                                out.append((a, w))
+                                continue
+                            a.attrs[memo] = w
+                        v = a.attrs[memo]
+                    elif v.ty is None and v.kind == ty.kind and not ty.opt and v.kind in ("list", "tuple", "set", "map", "other") and v.items is None:
+                        v = v.but(ty=(ty, frozenset(tags)))
+                        if ty.cls and not v.obj:
+                            v = self.declared(a, ty, v.tags | tags, v.name)
+                    out.append((a, v))
+                return out
             case T.Unknown(reads=rs, why=why, shown=shown):
                 out = []
                 for a, vs in self.many(s, rs):
                     for v in vs:
                         a.escape(v)
+                    claim = e.claim
+                    if claim is not None and claim[0] == "member":        # a method of the first value, if a declaration has it
+                        got = self.claimed(vs[0], claim[1]) if vs else None
+                        claim = (got[1], got[2]) if got and got[0] == "method" else None
+                    elif claim is not None:
+                        claim = claim[0], {Tag(c, t) for c, t in claim[1]}
                     a.forget()
-                    out.append((a, a.any(shown)))
+                    out.append((a, self.declared(a, *claim, shown) if claim else a.any(shown)))
                 return out
             case T.Call(fn=fn, reads=rs, shown=shown, assumes=assumes):
                 face = self.context.result(fn) if self.context is not None else None
@@ -1029,12 +1177,18 @@ class Run:
                     for v in vs:
                         a.escape(v)
                     a.forget()                     # what the call does is not known: only what it gives back
+                    claim = e.claim                # a declared result is used unless the interface knows without a guess
+                    if claim is not None and not (face is not None and face.known() and not {c for c, _ in face.assumes} & GUESSED):
+                        out.append((a, self.declared(a, claim[0], {Tag(c, t) for c, t in (*claim[1], *assumes)}, shown)))
+                        continue
                     out.append((a, self.called(a, face, shown, assumes)))
                 return out
         raise TypeError(f"{type(e).__name__} is no expression of the checking tree")
 
     def called(self, s, face, shown, assumes=()):
         """The result of a call of a unit of the project, as its interface says, with the callee's assumptions."""
+        if face is not None and face.status == "not tried":
+            return s.any(f"{shown}, whose interface was not tried ({face.why})")
         if face is None or not face.known():
             return s.any(shown)
         tags = frozenset(Tag(c, t) for c, t in (*face.assumes, *assumes))
@@ -1092,6 +1246,16 @@ class Run:
             return V("int", tags, s.linked(Lin(data), tags, n), name=n)
         if kind in ("none", "float", "bool"):
             return V(kind, tags, const=data, name=n)
+        if kind == "map" and isinstance(data, tuple):      # a map that the adapter found to be changed nowhere: (length, keys, why)
+            if "mapkeys" in OFF:
+                data = data[0]
+            else:
+                tags |= {Tag(c, t) for c, t in data[2]}
+                v = s.new("map", tags=tags, name=n)
+                s.lens[v.obj] = s.linked(Lin(data[0]), tags, f"the length of {n}")
+                for key in data[1]:
+                    s.keys[v.obj, tuple(key)] = frozenset(tags)
+                return v                               # not escaped: no code that is seen or unseen changes it, by the claim
         v = s.new(kind, tags=tags, name=n)
         s.lens[v.obj] = s.linked(Lin(data), tags, f"the length of {n}")
         s.escape(v)
@@ -1104,7 +1268,16 @@ class Run:
             if key not in s.attrs:
                 s.attrs[key] = self.held(s, fact, f"{o.name}.{e.name}", o.tags)
             return s.attrs[key]
+        got = self.claimed(o, e.name)
+        if got and got[0] == "attr":               # a plain attribute by its declaration: reading it runs no code
+            key = (o.obj, e.name)
+            if key not in s.attrs:
+                s.attrs[key] = self.declared(s, got[1], got[2], f"{o.name}.{e.name}")
+            return s.attrs[key]
         self.operator(s, o)
+        if got and got[0] == "property":
+            s.forget()
+            return self.declared(s, got[1], got[2], f"{o.name}.{e.name}")
         key = (o.obj, e.name)
         if o.obj and key not in s.attrs:
             s.attrs[key] = s.any(f"{o.name}.{e.name}")
@@ -1203,10 +1376,13 @@ class Run:
                 s.changed(o, s.linked(new, tags))
                 return V("none", tags)
         if sig is None:
+            got = self.claimed(o, e.name)
             s.escape(o)
             for v in args:
                 s.escape(v)
             s.forget()
+            if got and got[0] == "method":
+                return self.declared(s, got[1], got[2], shown)
             return s.any(shown)
         self.operator(s, o if o.kind in ("list", "tuple", "map", "set") else V("none"), *args)
         if sig.keeps:
@@ -1286,7 +1462,7 @@ class Run:
                     had = a.length(v)
                     n = a.fresh("n", v.tags, f"the length of a copy of {v.name}", had)
                     a.add("eq", n - had, self.tags(had) | {OPERATORS}, "link")
-                w = a.new(e.data, n, v.tags, name=f"a copy of {v.name}")
+                w = a.new(e.data, n, v.tags if n is not None else (), name=f"a copy of {v.name}")      # with no length taken from v, nothing of v is used
                 out.append((a, w))
             else:
                 raise T.Unsupported(f"primitive {op}")
@@ -1428,6 +1604,8 @@ class Run:
             return [(s, o.items[j.num.const])]
         if o.kind == "range":
             return [(s, s.new("int", tags=o.tags, name="an item of a range"))]
+        if o.kind == "map" and o.ty is not None and o.ty[0].item is not None:
+            return [(s, self.declared(s, o.ty[0].item, o.ty[1] | o.tags, show(e)))]
         return [(s, self.item(s, o) if o.kind not in ("map",) else s.any(show(e)))]
 
     def index(self, s, e, o, j):
@@ -1538,6 +1716,11 @@ class Run:
             case T.Prim(op="truth", args=(x,)):
                 if isinstance(x, (T.Cmp, T.Logic, T.IsKind)) or isinstance(x, T.Un) and x.op == "not":
                     return self.cond(s, x)
+                v = s.env.get(x.id) if isinstance(x, T.Name) and x.where == "local" and x.id not in self.shared else None
+                if v is not None and v.kind == "any" and v.ty is not None and v.ty[0].opt and "narrow" not in OFF:
+                    no = s.copy()                  # none, or not none and false; if it is true, it is not none
+                    w = s.env[x.id] = self.declared(s, v.ty[0].sure(), v.ty[1] | v.tags, v.name)
+                    return [(q, True) for q, ok in self.truth(s, w) if ok] + [(no, False)]
                 return [y for a, v in self.ev(s, x) for y in self.truth(a, v)]
             case T.Const(v=bool(c)):
                 return [(s, c)]
@@ -1597,6 +1780,8 @@ class Run:
                 yes, no = s, s.copy()
                 if isinstance(n, T.Name) and n.id in yes.env:
                     yes.env[n.id] = V("none", name=v.name)
+                    if v.ty is not None and v.ty[0].opt and yes.env is not no.env and n.id not in self.shared and "narrow" not in OFF:
+                        no.env[n.id] = self.declared(no, v.ty[0].sure(), v.ty[1] | v.tags, v.name)      # declared X or none, and not none
                 return [(yes, op == "same"), (no, op != "same")]
             return [(s, True), (s.copy(), False)]
         self.operator(s, a, b)
@@ -1677,23 +1862,26 @@ class Run:
         return out
 
 
-WEIGHT = {"declared": 4, "test": 2, "name": 3, "self": 3, "closed": 5, "guess": 20, "method": 12, "operators": 60, "fixed": 300, "alias": 100}
+WEIGHT = {"declared": 4, "stub": 4, "test": 2, "name": 3, "self": 3, "closed": 5, "guess": 20, "method": 12, "operators": 60, "fixed": 300, "alias": 100}
 
 
 def weight(h):
-    return (sum(WEIGHT[t.cls] for t in h[1]), h[2] == "after", isinstance(h[2], tuple), repr(h[0]))
+    return (sum(WEIGHT.get(t.cls, 5) for t in h[1]), h[2] == "after", isinstance(h[2], tuple), repr(h[0]))
 
 
-def check(f, language, context=None):
+def check(f, language, context=None, extra=None, face=False):
     """The obligations of a function, as a Run. A function too large is run again with less care for its loops.
-    context: the interfaces of the units that it calls (project.Context), or None: every call is unknown."""
-    for simple in (False, True):
-        run, Meter.left = Run(f, language, simple, context), WORK
+    context: the interfaces of the units that it calls (project.Context), or None: every call is unknown.
+    extra: {"templates": try the loop templates too, "formulas": {a loop's line: [(origin, text)]} candidates from outside}.
+    face: the run is for an interface only: no loop facts (an interface reads none), and a smaller budget."""
+    outer = Meter.left                             # a check inside a check (a callee's interface) has a budget of its own,
+    for simple in ((True,) if face else (False, True)):      # and gives the outer one back as it was
+        run, Meter.left = Run(f, language, simple, context, extra, FACE_STEPS if face else STEPS), WORK
         try:
             return run.run()
         except (TooLarge, Work):
             pass
         finally:
-            Meter.left = 10 ** 9
+            Meter.left = outer
     run.sites, run.too_large = {}, True
     return run

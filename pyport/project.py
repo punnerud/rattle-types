@@ -168,14 +168,19 @@ class Modules:
       verified   its interfaces are used with no assumption of their own. Nothing marks a library as verified yet
     strict: only verified libraries are used; a call into any other is unknown."""
 
-    def __init__(self, sources, policy=None, strict=False):
-        self.policy, self.strict = dict(policy or {}), strict
+    def __init__(self, sources, policy=None, strict=False, declared=None, maps=True):
+        """declared: a function (this) -> declared.Declared, for what annotations and stubs say; None: nothing.
+        maps: use the module-level maps that nothing changes (mapkeys.py). The lock file switches it off: whether a map
+        is changed is read from every module of the project, and the lock's gateways do not cover that yet."""
+        self.policy, self.strict, self.maps = dict(policy or {}), strict, maps
         self.infos = {name: Info(name, *x) for name, x in sources.items()}
         self.open = {}                                       # module -> names that some module assigns from outside
         for info in self.infos.values():
             self.patches(info)
         self.project = P.Project(self, PYTHON)
         self._classes = None
+        self.declared = declared(self) if declared else None
+        self.frozen = {}                                     # module -> its maps that nothing changes: mapkeys.py
 
     @property
     def classes(self):
@@ -302,8 +307,17 @@ def translate(mods, info, n, name):
             me = {"param": r, "class": q, "tag": ("self", f"{r}: an instance of {cls}, or of a subclass"), "attrs": got[0], "data": frozenset(got[1])}
     t = loose.Translate(info.loose)
     t.resolve = lambda f, local: mods.callee(info.name, f, local, owner)
+    if mods.declared is not None:
+        t.claims = mods.declared.unit(info, n, name)
     f = t.function(n, name)
     f.me = me
+    if info.name not in mods.frozen and not mods.maps:
+        mods.frozen[info.name] = {}
+    if info.name not in mods.frozen:
+        from . import mapkeys
+        mods.frozen[info.name] = mapkeys.frozen(mods, info)
+    if mods.frozen[info.name]:
+        f.constants = {**f.constants, **mods.frozen[info.name]}
     return f
 
 

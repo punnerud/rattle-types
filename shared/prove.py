@@ -145,6 +145,8 @@ class Result:
     repeat: bool = False                # the same obligation has been met before on every path
     attempts: tuple = ()                # of (method, microseconds, did it work): measured, never estimated. "search" is the
                                         # helper's, which settles nothing; the others are AnTT's, summed over the theorems
+    settled: str = ""                   # the step of demand.py that settled it: trivial, omega, template, borrowed, suggestion
+    facts: tuple = ()                   # the loop facts that the proof rests on, as check.py's keys
 
     def record(self, texts):
         """What a lock file keeps. `proof` is the hash of all the theorems' texts, statements and proofs."""
@@ -159,6 +161,10 @@ class Result:
             out["reason"] = self.reason
         if self.attempts:
             out["attempts"] = [list(x) for x in self.attempts]
+        if self.status == "not tried":
+            out["reason"] = self.reason
+        if self.settled:
+            out["settled"] = self.settled
         return out
 
 
@@ -194,6 +200,7 @@ class Planner:
 
     def __init__(self, run):
         self.run, self.texts, self.facts = run, {}, {}
+        self.made, self.seen = {}, set()         # theorem -> (the goal's formulas, the hypotheses used); loop facts met
 
     def put(self, named_text):
         self.texts[named_text[0]] = named_text[1]
@@ -225,6 +232,7 @@ class Planner:
             got = self.fact(k)
             if got is None:
                 return None
+            self.seen.add(k)
             names |= got[0]
             tags |= got[1]
             todo += got[2]
@@ -234,7 +242,9 @@ class Planner:
         got = proof(self.run, goal)
         if got is None:
             return None
-        whole = self.closed({self.put(theorem([h[0] for h in got[0]], list(goal.formulas)))}, set(got[1]), got[2])
+        name = self.put(theorem([h[0] for h in got[0]], list(goal.formulas)))
+        self.made[name] = goal.formulas, [h[0] for h in got[0]]
+        whole = self.closed({name}, set(got[1]), got[2])
         if whole is None or not agree(whole[1]):
             return None
         if any(t.kinds for t in whole[1]) and got[0] and clash([h[0] for h in got[0] if h[0][0] != "prop"]):
@@ -305,6 +315,7 @@ class Planner:
             res.assumptions = said(tags)
             return res
         trivial = repeat = True
+        self.seen = set()
         for g in site.goals:
             got = self.prove(g)
             if got:
@@ -319,6 +330,8 @@ class Planner:
             got = self.move(g)
             if got is None:
                 res.reason = self.why(g)
+                if res.reason.startswith(NOT_TRIED):
+                    res.status = "not tried"
                 return res
             names |= got[0]
             tags |= got[1]
@@ -330,11 +343,15 @@ class Planner:
         res.status = "moved" if pre else "proved"
         res.assumptions, res.theorems, res.preconditions = said(tags), tuple(sorted(names)), tuple(dict.fromkeys(pre))
         res.example, res.trivial, res.repeat = example, trivial, repeat and not trivial
+        res.facts = tuple(sorted(self.seen))
         return res
 
     def why(self, goal):
         """The kind of fact that is missing: where the unknowns of the goal come from."""
         srcs = [self.run.info[a][1] for f in goal.formulas for a in sorted(atoms(f), key=repr) if a in self.run.info]
+        late = next((s for s in srcs if "whose interface was not tried (" in s), None)
+        if late:
+            return f"{NOT_TRIED}: {late.partition('whose interface was not tried (')[2].partition(')')[0]}"
         for words_, reason in REASONS:
             if any(any(w in s for w in words_) for s in srcs):
                 return reason
@@ -343,6 +360,7 @@ class Planner:
         return "nothing is known of an argument or its length, and the condition could not be moved"
 
 
+NOT_TRIED = "the interface of a call was not tried"
 REASONS = (
     (("unknown call may change",), "a length that an unknown call may change"),
     (("which a loop changes", "a loop sets", "a loop's counter"), "a number or length that a loop changes"),
@@ -394,9 +412,10 @@ class Antt:
                 "RattleIntegers": rel(rattle, "rattle", "logic", "semantics", "integers"), "pyport": rel(home, "antt")},
                 "native-extensions": ["nat"]}, f)
 
-    def accepted(self, module, texts):
-        """{name: microseconds} of the theorems that the kernel has admitted, of {name: text}. self.times has all."""
-        self.times = {}
+    def accepted(self, module, texts, limit=None):
+        """{name: microseconds} of the theorems that the kernel has admitted, of {name: text}. self.times has all.
+        limit: seconds; if the checker takes longer, nothing is accepted and self.late is set."""
+        self.times, self.late = {}, False
         if not texts:
             return {}
         body = HEADER + "".join(f"\n{texts[n]}" for n in sorted(texts))
@@ -405,7 +424,11 @@ class Antt:
             f.write(body)
         with open(os.path.join(self.folder, "src", "Lib.antt"), "w", encoding="utf-8") as f:
             f.write(f"pub mod {module}\n")
-        p = subprocess.run([*self.low, self.antt, "report", "--no-advice", path], capture_output=True, env=self.env)
+        try:
+            p = subprocess.run([*self.low, self.antt, "report", "--no-advice", path], capture_output=True, env=self.env, timeout=limit)
+        except subprocess.TimeoutExpired:
+            self.late = True
+            return {}
         try:
             report = json.loads(p.stdout)
         except ValueError:
