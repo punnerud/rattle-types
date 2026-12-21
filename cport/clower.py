@@ -43,6 +43,9 @@ class Claims:
     def member(self, cls, name):
         return None
 
+    def __repr__(self):                      # by content: hashing.exact writes it out, and an address is no content
+        return f"Claims({sorted(self.params.items())!r})"
+
 
 def ref_claim(text):
     """A pointer to a struct, or a struct by value, as a claim of class `declared`: a reference to a record."""
