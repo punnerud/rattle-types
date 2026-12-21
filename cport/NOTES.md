@@ -87,3 +87,48 @@ and `patched` in the same way. `patch -p1` of the patch file onto a fresh copy o
   in `patched2` and the run in `patched` gave the same counts throughout.
 - **AnTT as the judge** for a part of it (`--antt N`): the theorems of the border functions and of the first N random
   programs go through `shared/prove.results` to AnTT's kernel. Numbers in the README.
+
+# Notes on structs and pointers to structs (the record model)
+
+Nothing in `shared/` was changed for this. The model of commit 9d382a4 (`Record`, `Field`, `Ref`, `NonNil`, the kind
+`nil`, aliasing by class) is used as it is. What is in `cport/README.md` is not repeated here; these are the choices
+that someone merging or extending the work should know.
+
+- **Two passes** (`clower.lowered`). The old lowering runs first and unchanged; the second pass (`records=True`) runs
+  only on what it refuses. Every new branch in `clower.py` is behind `self.rec`. A refusal reason that is reported is
+  the second pass's. One consequence: whether `struct S q` is three parameters (`q.x`, ..) or one (`q`, kind `ref`)
+  depends on the body. `Function.mode` says which (`flat`, `records`), and the evaluator spreads a record over the
+  parameters of a `flat` callee. A `Call` node of a records caller always passes one `Record` per struct argument.
+  If C ever gets project interfaces (`shared/project.py`), a `flat` callee needs the same spreading there.
+- **The exact hash of a C function was never the same twice.** `Function.claims` is an object of `clower.Claims`;
+  `hashing.text` writes `repr()` of it, which held a memory address. `Claims.__repr__` now writes the content. The
+  shape hash never included it.
+- **A struct is copied twice at a call**: the caller writes a `Record` of the fields read, and a records callee
+  begins with `q = Record(fields of q)`. One would do for the evaluator. Both are there for the checker, which sees
+  each function alone: the caller's variable stays a record that nobody else holds (the argument is another one), and
+  the callee's parameter is one that no pointer parameter can be.
+- **Assignment to an existing struct is a store into each field**, never a new binding: `p = &s; s = t;` must show
+  through `p`. A dereferenced side is taken once into a temporary (`$1 = NonNil(p)`), so one C dereference is one
+  obligation.
+- **A copy evaluates its source once**: `Record(.., (Field(Walrus($1, NonNil(p)), ..), Field($1, ..), ..))`. The
+  Walrus stands where C reads the struct, so the order among the arguments of a call is kept.
+- **Alias class of a struct held by value** is `rec`. No store ever targets such a place (a struct assignment stores
+  the leaves), so the class only decides how long the checker keeps the identity of the inner record; any class is
+  sound there.
+- **The lifetime rule is stricter than the task asked** in one place: the address of a local is not passed to a
+  function without a body in the file, since that function may keep it (`init(&s)` with `init` from a header is
+  refused: "the address of a local passed to a call that may keep it"). For a callee in the file the lowering looks at
+  the callee's own tree (`Function.keeps`, by parameter position). Loosening it means stating an assumption about
+  the callee on the `Call` node (`assumes`); not done.
+- **`int *` is still a list**, with no connection to records in the evaluator: the harness never passes the address
+  of a struct's integer field as an array. The checker allows for it (an item store drops the fields of records that
+  others hold); the edge case `probeitem` and the generator's probes with an array store in the middle run that path,
+  but only with arrays that do not overlap a struct.
+- **The sanitizer table.** "member access within null pointer", and "load of / store to null pointer of type
+  'struct ..'" are `nil`; the same words for a scalar type stay `index` (a null `int *`). A whole struct read
+  through NULL (`s = *p`, `g(*p)`, `return *p`) has no UBSan check: it faults at address 0 under ASan, and "SEGV on
+  unknown address 0x000000000000" is `nil`. A null `int *` never gets that far (UBSan reports first), so the old
+  cases are as they were. The harness programs use only `struct` names for structs, never a typedef.
+- **What the checker gets out of it** today: a `nil` obligation is proved after a test or an earlier dereference
+  of the same variable, and moved to the caller for a parameter. A field read is a fresh number unless the function
+  stored it before and no store of the same class through another reference came between.
