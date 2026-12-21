@@ -40,7 +40,8 @@ class Language:
             raise Unsupported(f"{self.name}: an error for each of {', '.join(OBLIGATIONS)} is needed")
 
 
-OBLIGATIONS = ("divisor", "shift", "index")     # divisor != 0, shift >= 0, index in range
+OBLIGATIONS = ("divisor", "shift", "index", "overflow")   # divisor != 0, shift >= 0, index in range; overflow: a Fits node,
+                                                # a value that must lie in its width (a language where leaving it is an error)
 KINDS = ("int", "bool", "float", "none", "text", "bytes", "tuple", "list", "map", "set", "range", "other", "any")
 SEQUENCES = ("text", "bytes", "tuple", "list", "range")
 FIXED = ("int", "bool", "float", "none", "text", "bytes", "tuple", "range", "other")       # no call changes such a value
@@ -171,6 +172,12 @@ class Reslice(Loose):    # Go's seq[lo:hi:max]: the items lo .. hi-1 of seq, sha
     hi: object           # and max is not written
     max: object
 @node
+class Fits(Loose):       # e, an unbounded integer that MUST lie in `bits` bits (two's complement if signed, else unsigned):
+    bits: int            # an obligation of kind `kind`, and the value is e itself. For a language where leaving a range is
+    signed: bool         # an error and not a wrap. kind is one of OBLIGATIONS: overflow (C's signed arithmetic), shift (a
+    e: object            # count in [0, width), a shifted value), index (the bound of a declared array). Refused in a
+    kind: str = "overflow"   # language whose errors[kind] is None
+@node
 class Unknown(Loose):    # any value, any effect
     reads: tuple
     why: str
@@ -270,6 +277,9 @@ class Function(Loose):
                          # whose reads run no code, "data": names whose stores run no code}
     claims: object = None # what declarations say, or None: .params {name: (types.Ty, ((class, text), ..))}, and
                          # .member(class name, attribute) -> (attr | property | method, Ty, ((class, text), ..)) or None
+    given: tuple = ()    # facts that hold at entry, each a claim: (le | lt | ge | gt | eq, left, right, (class, text)).
+                         # left and right are Const, Name of a parameter, Prim len of one, or add / sub of those. Whatever
+                         # follows from one carries its assumption: the width of a parameter, the declared length of an array
 
 
 NODES = {c for c in list(globals().values()) if isinstance(c, type) and issubclass(c, Loose) and c is not Loose}

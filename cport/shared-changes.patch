@@ -1,0 +1,130 @@
+diff -ruN a/javaport/rules.py b/javaport/rules.py
+--- a/javaport/rules.py
++++ b/javaport/rules.py
+@@ -30,10 +30,12 @@
+     "divisor": "java.lang.ArithmeticException",          # integer / and % by zero; floating division never raises
+     "index": "java.lang.IndexOutOfBoundsException",      # arrays: ArrayIndexOutOfBoundsException, String: StringIndexOutOf..
+     "shift": None,                                       # never: the count is masked
++    "overflow": None,                                    # never: fixed-width arithmetic wraps
+ }
+ JAVA_MORE = {"null": "java.lang.NullPointerException", "cast": "java.lang.ClassCastException",
+              "size": "java.lang.NegativeArraySizeException"}
+-KOTLIN_ERRORS = {"divisor": "java.lang.ArithmeticException", "index": "java.lang.IndexOutOfBoundsException", "shift": None}
++KOTLIN_ERRORS = {"divisor": "java.lang.ArithmeticException", "index": "java.lang.IndexOutOfBoundsException", "shift": None,
++                 "overflow": None}
+ KOTLIN_MORE = {"null": "java.lang.NullPointerException",            # `!!` on null; a platform type from Java
+                "step": "java.lang.IllegalArgumentException",        # `step k` with k <= 0
+                "cast": "java.lang.ClassCastException"}
+diff -ruN a/pyport/lang.py b/pyport/lang.py
+--- a/pyport/lang.py
++++ b/pyport/lang.py
+@@ -70,5 +70,5 @@
+ 
+ PYTHON = Language(
+     name="python", version=".".join(map(str, sys.version_info[:3])), ints="unbounded", index="from_end", text_mod="format",
+-    bool_is_int=True, division="floor", errors={"divisor": "ZeroDivisionError", "shift": "ValueError", "index": "IndexError"},
++    bool_is_int=True, division="floor", errors={"divisor": "ZeroDivisionError", "shift": "ValueError", "index": "IndexError", "overflow": None},
+     methods=METHODS, only=ONLY)
+diff -ruN a/shared/check.py b/shared/check.py
+--- a/shared/check.py
++++ b/shared/check.py
+@@ -349,11 +349,24 @@
+             for t in (v.num, s.length(v) if v.kind != "none" else None):
+                 if t is not None and not self.f.generator and name not in self.shared:
+                     self.entry |= t.atoms()
++        for fact in getattr(self.f, "given", ()):
++            self.given(s, *fact)
+         out = self.block([s], self.f.body)
+         if out.go:                                 # it may reach its end, and returns None
+             self.returned(out.go[0], V("none", name="none"))
+         return self
+ 
++    def given(self, s, op, l, r, assume):
++        """A fact at entry that a declaration claims (Function.given). It is a hypothesis under its assumption."""
++        got = self.many(s, (l, r))
++        nums = [got[0][0].number(v) if v.kind in ("int", "bool") else None for v in got[0][1]] if len(got) == 1 else [None]
++        if len(got) != 1 or got[0][0] is not s or None in nums or op not in ("le", "lt", "ge", "gt", "eq"):
++            raise T.Unsupported("a given fact that is no comparison of two numbers known at entry")
++        tags = frozenset({Tag(*assume)}).union(*(v.tags for v in got[0][1]))
++        t = nums[0] - nums[1]
++        kind, t = {"le": ("le", t), "lt": ("le", t + 1), "ge": ("le", -t), "gt": ("le", -t + 1), "eq": ("eq", t)}[op]
++        s.add(kind, t, tags, "given")
++
+     def declared(self, s, ty, tags, name, fresh=False):
+         """A value as a declaration says it is (types.Ty). Whatever follows from it carries the declaration's tags.
+         Others may hold the object, unless it is fresh."""
+@@ -1102,6 +1115,8 @@
+                 return [y for a, (o, j) in self.many(s, (x, i)) for y in self.get(a, e, o, j)]
+             case T.Wrap():
+                 return [y for a, v in self.ev(s, e.e) for y in self.wrap(a, e, v)]
++            case T.Fits():
++                return [(a, self.fits(a, e, v)) for a, v in self.ev(s, e.e)]
+             case T.Cut(seq=x, parts=ps):
+                 return [y for a, vs in self.many(s, (x, *(p for p in ps if p))) for y in self.cut(a, ps, vs)]
+             case T.Make(kind=kind, items=items):
+@@ -1620,6 +1635,19 @@
+                 w = V("int", v.tags, t, name=f"{v.name}, wrapped")
+             done.append((a, w))
+         return done
++
++    def fits(self, s, e, v):
++        """Obligation of kind e.kind: v lies in the width. The value is v; past this point it is known to fit."""
++        if e.kind not in T.OBLIGATIONS or self.lang.errors.get(e.kind) is None:
++            raise T.Unsupported(f"a Fits node of kind {e.kind} in {self.lang.name}, where that never fails")
++        lo, hi = (-(1 << (e.bits - 1)), (1 << (e.bits - 1)) - 1) if e.signed else (0, (1 << e.bits) - 1)
++        n = s.number(v) if v.kind in ("int", "bool") else None
++        if n is None:
++            self.operator(s, v)
++            self.site(e.kind, e).stuck.append("the value is no number")
++            return v
++        self.goal(s, e.kind, e, [("le", Lin(lo) - n), ("le", n - Lin(hi))], v.tags)
++        return v
+ 
+     def shift(self, s, e, a, b):
+         """Obligation: the count is not negative. None in a language whose adapter masks the count."""
+diff -ruN a/shared/hashing.py b/shared/hashing.py
+--- a/shared/hashing.py
++++ b/shared/hashing.py
+@@ -99,4 +99,5 @@
+     """The key under which a result about f may be reused: its shape, the interfaces it used, the constants and
+     receiver facts it saw, the language. Equal code in another context is another claim."""
+     return _h(repr([shape(f), sorted(context_used.items()), sorted((k, repr(v)) for k, v in f.constants.items()),
+-                    repr(f.me), language.name, language.version, list(extra)]))
++                    repr(f.me), language.name, language.version, list(extra),
++                    *(["".join(text(f.given))] if getattr(f, "given", ()) else [])]))
+diff -ruN a/shared/tree.py b/shared/tree.py
+--- a/shared/tree.py
++++ b/shared/tree.py
+@@ -40,7 +40,8 @@
+             raise Unsupported(f"{self.name}: an error for each of {', '.join(OBLIGATIONS)} is needed")
+ 
+ 
+-OBLIGATIONS = ("divisor", "shift", "index")     # divisor != 0, shift >= 0, index in range
++OBLIGATIONS = ("divisor", "shift", "index", "overflow")   # divisor != 0, shift >= 0, index in range; overflow: a Fits node,
++                                                # a value that must lie in its width (a language where leaving it is an error)
+ KINDS = ("int", "bool", "float", "none", "text", "bytes", "tuple", "list", "map", "set", "range", "other", "any")
+ SEQUENCES = ("text", "bytes", "tuple", "list", "range")
+ FIXED = ("int", "bool", "float", "none", "text", "bytes", "tuple", "range", "other")       # no call changes such a value
+@@ -163,6 +164,12 @@
+     signed: bool         # high bits; Op itself stays unbounded in every language
+     e: object
+ @node
++class Fits(Loose):       # e, an unbounded integer that MUST lie in `bits` bits (two's complement if signed, else unsigned):
++    bits: int            # an obligation of kind `kind`, and the value is e itself. For a language where leaving a range is
++    signed: bool         # an error and not a wrap. kind is one of OBLIGATIONS: overflow (C's signed arithmetic), shift (a
++    e: object            # count in [0, width), a shifted value), index (the bound of a declared array). Refused in a
++    kind: str = "overflow"   # language whose errors[kind] is None
++@node
+ class Unknown(Loose):    # any value, any effect
+     reads: tuple
+     why: str
+@@ -262,6 +269,9 @@
+                          # whose reads run no code, "data": names whose stores run no code}
+     claims: object = None # what declarations say, or None: .params {name: (types.Ty, ((class, text), ..))}, and
+                          # .member(class name, attribute) -> (attr | property | method, Ty, ((class, text), ..)) or None
++    given: tuple = ()    # facts that hold at entry, each a claim: (le | lt | ge | gt | eq, left, right, (class, text)).
++                         # left and right are Const, Name of a parameter, Prim len of one, or add / sub of those. Whatever
++                         # follows from one carries its assumption: the width of a parameter, the declared length of an array
+ 
+ 
+ NODES = {c for c in list(globals().values()) if isinstance(c, type) and issubclass(c, Loose) and c is not Loose}

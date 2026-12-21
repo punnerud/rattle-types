@@ -1,0 +1,277 @@
+# cport: an adapter for a small C subset
+
+C has no safe subset by itself, so here the mapping to the checking tree (`shared/tree.py`) is the type checker.
+Every piece of undefined behaviour (UB) that the subset can have becomes an obligation in the tree, and whatever the
+tree cannot say is refused by name: a function is lowered whole or not at all. C is parsed by
+`/usr/bin/clang -Xclang -ast-dump=json -fsyntax-only`; the lowering never works out a promotion or a conversion by
+itself, it follows clang's `ImplicitCastExpr` nodes one by one.
+
+Platform, asked of clang and recorded in the `Language` (name `c`, version = clang's version line, plus the target):
+**Apple clang version 21.0.0 (clang-2100.4.1.1), arm64-apple-darwin25.6.0, LP64** (char 8 bits and signed, short 16,
+int 32, long 64, long long 64, pointer 64), `__STDC_VERSION__` 201710L. No result crosses to another target.
+
+The two things C needs from `shared/` that it does not have (an obligation kind `overflow` with a node `Fits`, and
+facts at entry `Function.given`) are NOT applied in the working tree. They are in `shared-changes.patch`, explained
+in `NOTES.md`. Without the patch the lowering, the harness, the faults, the coverage and the cross-check all run
+(`proposed.py` supplies the node); only `patchtest.py` needs a patched copy.
+
+## What is here
+
+| File | What it does |
+|---|---|
+| `rules.py` | every rule, stated; the platform facts (asked of clang per target); the `Language`; reference `wrap`, `fits`, `truncdiv`, `truncmod` |
+| `cdump.py` | runs clang, reads the JSON AST from a file under `scratch/cport` (never more than 150 MB of JSON in memory), fills in the delta-coded locations, collects typedefs, enums, structs, constant globals and the functions with a body in the file itself |
+| `clower.py` | the lowering: `functions(unit)` gives `(name, decl, tree or None, (reason, detail) or None)` |
+| `proposed.py` | the `Fits` node where `shared/tree.py` has none, `given` on a `Function`, `needs_shared()` |
+| `evaluate.py` | a reference evaluator of the tree with C's rules; records every obligation met and whether it held |
+| `harness.py` | edge cases, refusal snippets and random programs: evaluator against the compiled binary under the sanitizers and against a plain `-O2` build |
+| `faults.py`, `planted.py` | 11 planted faults and which check catches each |
+| `patchtest.py` | the lowering through the patched `shared/check.py` and `shared/prove.py`, and through AnTT (run in a patched copy) |
+| `coverage.py` | share of functions lowered in musl, zlib and zstd as found on this disk; refusal reasons ranked |
+| `samples/cross.c`, `crosscheck.py` | javaport's 25 sample functions in C; what the trees of C, Python and Java share |
+| `shared-changes.patch`, `NOTES.md` | the proposed change to `shared/`, and why |
+
+## The subset
+
+**Lowered:** functions whose parameters and result are integer types (`char` to `long long`, signed and unsigned,
+typedefs of them, enums), `_Bool`, `void` results; arrays of integers as parameters (`T a[]`, `T *a`, `T a[n]`,
+`T a[static n]`, `const` or not) used only as `a[i]`, `*a` (which is `a[0]`) and as an argument of a call; local
+arrays of constant size with an initialiser; structs of integer fields by value as parameters and locals (flattened
+to one variable per field; whole-struct assignment and initialiser lists); `if`, `while`, `do`, `for`, `switch`
+without fall-through, `break`, `continue`, `return`; `+ - * / % << >> & | ^ ~ !`, comparisons, `&& || ?:`, casts
+between integer types and to `_Bool`, `sizeof` of an integer type or expression; `=`, `op=`, `++`, `--` as statements
+and `for` clauses; calls of named functions with integer and array arguments; `const` integer globals and enum
+constants (inlined); `__builtin_expect`.
+
+**Refused by name** (`clower.Refused`; 57 snippets in `harness.REFUSALS` fix the names): pointer arithmetic, a cast
+between pointer types, a cast between a pointer and an integer, a union, a function pointer, a call through a
+function pointer, varargs, a call of a variadic function, goto, setjmp or longjmp, floating point, volatile, inline
+asm, a pointer to a struct, a pointer as a result, a void pointer, a pointer to a pointer, a local pointer, the
+address of a variable, a global variable, a string literal, a bit-field, a variable-length array, an array of
+arrays, a struct as a result, a struct passed to a call, a switch with fall-through, a side effect inside an
+expression, a comma inside an expression, a 128-bit integer, an atomic type, a statement expression, a compound
+literal, a call of a builtin, and some eighty more of the same kind (`grep 'Refused("' clower.py`).
+
+## Every UB of the subset, and what it became
+
+| UB (C17) | In the tree | Kind |
+|---|---|---|
+| index out of bounds, `a[i]` | `Item(a, i)` with `index="from_start"`: `0 <= i < len(a)`. The length is the constant size of a local array, or what the parameter's declaration claims: `T a[static n]` and `T a[n]` give the fact at entry `len(a) >= n`, an assumption of class `declared` that every proof resting on it lists. `T *a` and `T a[]` claim nothing: a list of unknown length, never proved. A null pointer is a list of length 0 | `index` |
+| `T a[static n]` or `T a[n]` with `n < 1` at entry | an obligation at entry, `Do(Fits(31, unsigned, n - 1, "index"))` for an `int n`; the planner moves it to the caller. (UBSan: "variable length array bound evaluates to non-positive value") | `index` |
+| division or remainder by zero | `truncdiv`, `truncmod`: the operator's own obligation | `divisor` |
+| `INT_MIN / -1`, `INT_MIN % -1` (each signed width) | `Choose(r == -1, Fits(neg(l)), truncdiv(l, r))`; for `%`, `Choose(r == -1, mul(Fits(neg(l)), 0), truncmod(l, r))`. Only written where the ranges of the operands allow the least value and -1 | `overflow` |
+| signed overflow in `+ - *`, unary minus, `++`, `--`, `op=` | `Fits(bits, signed, Op)`: the unbounded result must lie in the width. Never a `Wrap`. Left out where the operand ranges show it cannot happen (`char + char`) | `overflow` |
+| unsigned `+ - *`, unary minus | not UB: `Wrap(bits, unsigned, Op)` | none |
+| shift by a negative count or by the width or more (signed and unsigned) | `Fits(5 or 6, unsigned, n, "shift")`, that is `0 <= n < width` of the promoted left operand | `shift` |
+| left shift of a negative value, or into or past the sign bit | `Fits(bits - 1, unsigned, shl(x, n), "shift")`: one obligation, after both operands, as clang checks it. `1 << 31` fails (it is UB in C17; UBSan agrees) | `shift` |
+| `>>` of a negative value | implementation-defined; clang shifts arithmetically: `ashr` | none |
+| conversion to a narrower signed type | implementation-defined; clang reduces modulo 2^N: `Wrap(bits, signed, e)`. To an unsigned type: defined, `Wrap(bits, unsigned, e)`. To `_Bool`: `e != 0` | none |
+| integer promotions, usual arithmetic conversions | exactly clang's `ImplicitCastExpr` nodes (and `computeLHSType` / `computeResultType` of a compound assignment); a comparison is made at the type the casts give | none |
+| read of an uninitialised local | **refused**, not an obligation: a definite-assignment flow check refuses "a local that may be read before it is assigned". A local array must have an initialiser | refusal |
+| unsequenced modification | **refused**: a side effect is a statement of its own or a clause of `for`, so nothing is modified twice or modified and read without a sequence point | refusal |
+| unspecified order of evaluation | a call beside another call or a memory read in one expression is refused. For what is left the order only decides which of two failing obligations is met first; the tree has clang's order (operands left to right; for `a[i] = e` and `a[i] op= e` the right side first) | refusal |
+| the end of a non-void function reached | refused where the flow check cannot rule it out | refusal |
+| null dereference, dangling pointers, aliasing, pointer provenance | no kind for them. Null is the list of length 0 (so an index obligation); everything else is kept out by refusing local pointers, address-of, pointer results, pointer casts and pointer arithmetic | refusal |
+
+`_Bool` is the tree's bool (`bool_is_int=False`); a comparison is a `Cmp`, wrapped in `Prim int` where C uses it as a
+number.
+
+## How to run
+
+Python 3.12+, standard library only. Everything is written under `scratch/cport/` and
+`/Volumes/StorSSD/cache/cport-tmp` (clang's TMPDIR). From the root of the repository:
+
+    python3 -B -m cport.harness --programs 300 --runs 12 --seed 1    # reference check; exit 1 on any disagreement
+    python3 -B -m cport.faults                                       # 11 planted faults; exit 1 unless all are caught
+    python3 -B -m cport.coverage                                     # musl, zlib, zstd (or name one of them)
+    python3 -B -m cport.crosscheck                                   # C against Python and Java
+
+The patch test runs in a copy of the tree with the patch applied (`ROOT` = the repository):
+
+    mkdir -p scratch/cport && rsync -a --exclude scratch --exclude .git --exclude cport --exclude goport ./ scratch/cport/patched2/
+    (cd scratch/cport/patched2 && patch -p1 < ../../../cport/shared-changes.patch)
+    ln -sfn /Volumes/StorSSD/rattle scratch/cport/rattle             # where shared/prove.py looks for AnTT, for --antt
+    (cd scratch/cport/patched2 && PYTHONPATH=.:../../.. python3 -B -m cport.patchtest --programs 300 --runs 12 --seed 1 --antt 25)
+    (cd scratch/cport/patched2 && python3 -B tests/run.py --loose)    # Python's own loose checks, with the patch
+
+## The reference check (harness)
+
+A batch is one C file of lowered functions and one driver that includes it, with a stub per (function, input).
+Arrays are allocated between two 64 KiB guards that ASan poisons, so an access outside an array is seen whatever a
+declaration claims. The file is built twice: `-O0 -fsanitize=undefined,address -fno-sanitize-recover=all`, and
+plain `-O2`. The sanitized binary runs the stubs in one process until one traps and is then started again after it.
+For each run the evaluator's answer must match: a failed obligation of kind K against a sanitizer report of kind K
+(table `harness.KINDS`), and a value against the same value from BOTH builds (result and the final contents of every
+array). Each array argument is given exactly its declared length, so the claim `len(a) >= n` is tested, not assumed.
+
+Measured on the final code, 21 December 2026, `--programs 300 --runs 12 --seed 1` (76 s):
+
+| | |
+|---|---|
+| functions (109 edge cases + 300 random programs and their helpers) | 410, all lowered |
+| runs (function, input) | 4,013 |
+| same value in the evaluator, the sanitized build and the `-O2` build | 1,803 |
+| failed obligation = sanitizer report of the same kind | 2,206 (index 705, divisor 665, shift 460, overflow 376) |
+| **disagreements** | **0** |
+| not comparable | 4: an index so far out that it lands beyond the guard, where ASan sees nothing |
+| obligations met in the evaluator, and held | 37,020 (overflow 15,664, index 12,789, divisor 6,669, shift 1,898) |
+| refusal snippets with the expected reason (or lowered, where that is expected) | 57 of 57 |
+
+Earlier runs, on earlier code, found five real mistakes that are fixed: the layout of clang's `array_filler` in an
+initialiser list; the order of the checks in `p <<= (.. a[i] ..)`; `T a[n]` with `n <= 0` (UB that had no
+obligation); and two sanitizer messages for a far index that the kind table did not know.
+
+## Planted faults
+
+`faults.py` plants each fault in the lowering (or the evaluator) and runs the refusal snippets and the harness on the
+edge cases and 40 random programs with 6 inputs each (653 runs). Final code: **11 of 11 caught, and "nothing
+planted" passes** (0 disagreements, 0 refusal problems), 143 s.
+
+| Fault | Caught by | Runs that disagree |
+|---|---|---|
+| signed overflow taken as a wrap | harness | 60 |
+| no promotion for `char + char` | harness | 12 |
+| unsigned comparison taken as signed | harness | 7 |
+| shift bound off by one (count = width let through) | harness | 7 |
+| least value over -1 forgotten | harness | 8 |
+| array length from the wrong parameter | harness | 111 |
+| `%` taken as floor | harness | 10 |
+| narrowing to a signed type keeps the value | harness | 29 |
+| conversion to `_Bool` without `!= 0` | harness | 32 |
+| a read of a maybe-unassigned local let through | refusal snippets | (1 snippet) |
+| `a[i] = e` checks the index before `e` (in the evaluator) | harness | 1 |
+
+The first seven are the ones the task names. The last is caught by one edge case only (`xs[a / b] = xs[a + 5]`).
+
+## Through the patched checker
+
+`patchtest.py`, in `scratch/cport/patched2` (the working tree as it is now, plus `shared-changes.patch`), final code,
+`--programs 300 --runs 12 --seed 1 --antt 25` (47 s). The same 410 functions and 4,013 runs as the harness; each
+function is checked by the patched `shared/check.py` and planned by `shared/prove.py` (the helper's opinion, AnTT not
+asked), then run in the evaluator with every obligation watched.
+
+| | |
+|---|---|
+| functions checked / checker crashes | 410 / 0 (5 of them too large for the checker's budget: no claim about those) |
+| obligation sites | 5,242 |
+| proved | 2,696 (index 943, overflow 727, divisor 564, shift 462); 634 of them by constants alone |
+| moved to the caller | 717 |
+| unknown | 1,829 |
+| proved, by grade | declared 1,560; none 588; guessed 548 |
+| failed obligations in the runs | 2,075: 1,309 at unknown sites, 721 at moved sites (the caller broke the precondition), 45 in the too-large functions |
+| failed obligations inside a callee, checked against the callee's sites | 135 |
+| **proved, and it failed** | **0** |
+| a failed obligation that is no site | 0 |
+| border test (10 small functions, and what must be refused) | 0 problems |
+
+The `guessed` grade is not a guess of the adapter: after a store into an array parameter the checker keeps what it
+knows only under its guess that operators run no code (see `NOTES.md`). The most common reasons for unknown: a number
+that a loop changes (606), the result of a call (419), an array item (288), a value that differs between paths (258).
+
+The border test, in words: with `int xs[static n]`, `xs[0]`, `xs[n - 1]` and `xs[i]` in `for (i = 0; i < n; i++)` are
+proved, each proof lists "xs: at least n items, as its declaration says" (grade `declared`), `n - 1` is proved not
+to overflow because `n >= 1` was moved to the caller, and without the claim (`int *xs`) nothing is proved.
+`a * 1000` under `-1000 < a < 1000` is proved; `a + a` is moved to the caller; `signed char a; a + a` has no site.
+
+**AnTT as the judge** (kernel build `src-3634ee2a...`, found at `/Volumes/StorSSD/rattle`): the 10 border functions
+and the first 25 random programs, 35 functions with 454 sites. The helper said 237 proved, 48 moved, 169 unknown;
+with every theorem checked by AnTT's kernel the result is the same 237 / 48 / 169. Nothing was withdrawn. The
+other 275 programs were not sent to AnTT.
+
+**Python is unchanged by the patch:** `tests/run.py --loose` in a copy of the tree with the patch and in one
+without, with AnTT: 30,368 cases and 0 checks failed in each, and the two outputs are the same line for line once
+the timings are cut (`NOTES.md`).
+
+## Coverage on real code
+
+Found on this disk under /Volumes/StorSSD (nothing was downloaded; Xcode's SDK headers were not counted): musl as
+bundled with Zig (`rscode-build/zig/lib/libc/musl`; Zig leaves out the files it has its own code for, such as most of
+`string/`), zlib's inflate side as FreeType carries it (`freetype-sys-0.20.1/freetype2/src/gzip`), and zstd 1.6.0
+(`zstd-sys-2.2.0+zstd.1.6.0`). sqlite's amalgamation is on disk too (libsqlite3-sys) and was not used: its AST is far
+over the memory budget in one piece, and three other code bases were there.
+
+Only parsed, never compiled or run. A function counts once, under the FIRST thing the lowering refuses in it, so the
+ranking says what to add first, not how much each addition would gain. A lowered function may call functions that
+are not lowered (a call is an unknown to the checker).
+
+Measured on the final code (clang parses musl for `aarch64-unknown-linux-musl`, the others for the host):
+
+| | musl (Zig's copy) | zlib (inflate side) | zstd 1.6.0 (common, compress, decompress) |
+|---|---|---|---|
+| files | 1,061 | 6 | 26, and 4 more skipped: AST over the memory budget |
+| functions with a body in the file | 1,698 | 45 | 384 |
+| **lowered whole** | **171 (10.1 %)** | **14 (31.1 %)** | **42 (10.9 %)** |
+| of those, with at least one obligation | 23 | 3 | 15 |
+| array parameters of lowered functions / with a declared length | 40 / 0 | 6 / 0 | 14 / 0 |
+| files clang could not parse with these flags | 0 | 0 | 0 |
+
+Refusals, by the first reason met:
+
+| musl | | zlib | | zstd | |
+|---|---|---|---|---|---|
+| a pointer to a struct | 534 | a pointer to a struct | 22 | a pointer to a struct | 202 |
+| floating point | 262 | a pointer as a result | 3 | a void pointer | 79 |
+| a pointer as a result | 218 | a pointer or array as a value | 2 | a pointer as a result | 25 |
+| a void pointer | 87 | a side effect inside an expression | 2 | a struct as a result | 12 |
+| a pointer to a pointer | 54 | a global variable | 1 | a struct with a field that is no integer | 5 |
+| a struct that is not defined here | 49 | a pointer to a pointer | 1 | a local pointer | 4 |
+| a cast between a pointer and an integer | 43 | | | |
+| varargs | 40 | | | |
+| a local pointer | 39 | | | |
+| a function pointer | 26 | | | |
+
+What it says: the subset covers about a tenth of the functions of real C libraries, mostly small integer helpers
+(most lowered functions have no obligation at all). Pointers to structs are the first thing to add. **No array
+parameter in any of the three code bases declares its length** (`[static n]` is not used), so every index into a
+parameter in real code would be unknown: a length convention from documentation or an annotation would have to be
+the declared claim there. That is not built.
+
+## Cross-check with Python and Java
+
+`samples/cross.c` has javaport's 25 functions (20 that mean the same in Python and Java, 5 `d_` ones that differ by
+design). A list is `int n, const int xs[static n]`. Final code:
+
+| | C against Python | C against Java |
+|---|---|---|
+| same group (20): body shape equal as lowered | 1 (`clamp`) | 2 (`clamp`, `sign`) |
+| same group: equal after erasing `Fits`, `Wrap`, `Typed`, the entry bound, the `-1` division pattern, `n` for `len(xs)` | 12 | 13 |
+| different group (5): equal after erasing | 3 | 4 |
+| result keys (`hashing.reuse_key`) differ between the languages | 25 of 25 | |
+
+The eight that stay different from Python, and why: `sum_items`, `count_positive`, `contains`, `xor_all` (Python
+iterates the list, C has only the index loop); `gcd`, `digit_sum`, `lower_bound` (`truncmod` / `truncdiv` against
+Python's floor operators; not erased, since they mean different things; Java's samples use `floorMod` and `floorDiv`
+in two of them, and `%` and `/` in `digit_sum`, which is why that one matches Java); `max3` (`max()` against `?:`).
+In the different group `d_divide` and `d_remainder` differ from Python by the operator and are equal to Java;
+`d_multiply`, `d_shift` and `d_last` have the same shape as Python once `Fits` is erased, and that is the point of
+the node: the difference between the languages is exactly the obligation. `d_shift` differs from Java, which masks
+the count.
+
+Outputs, 76 inputs: on the 64 where C is defined, compiled C (`-O2` and sanitized) gives CPython's value in all 20
+functions of the same group; `d_divide` and `d_remainder` give other values, as they should. On 12 inputs C is
+undefined, and the evaluator names the same kind as the sanitizer on each: 7 are an empty list (not expressible
+under `[static n]`, so an `index` failure at entry), and `d_multiply`, `d_shift` (twice each) and `d_last` (once)
+fail where Python gives a big number or counts the index from the end. Evaluator against compiled C: 0 disagreements.
+
+## What is not done
+
+- **The patch is not applied**, and goport needs one line when it is (`NOTES.md`).
+- **Proof strength.** `truncdiv`, `truncmod`, `shl`, the bit operators and array items have no lemma or range in the
+  checker, so obligations after them are unknown or moved although the lowering's own interval analysis knows more.
+  Parameter ranges (`int` lies in 32 bits) are not handed to the checker either.
+- **Pointers beyond "an array of integers passed in".** No pointers to structs (the first refusal reason in every
+  corpus), no pointer results, no `void *`, no local pointers, no address-of. That is most of real C: coverage is
+  low, by design of the subset.
+- **Side effects inside expressions** (`while (n--)`, `a[i++]`, `x = y = 0`) are refused, not rewritten.
+- **Structs** only by value as parameters and locals: not as results, not as arguments of calls, no arrays of them.
+- **Uninitialised reads** are refused by a flow check, never an obligation, so `int x; if (c) x = 1; if (c) use(x);`
+  is refused though it is fine.
+- **Globals** other than `const` integers, string literals, floating point, VLAs, bit-fields, unions: refused.
+- **Other targets.** The harness ran on arm64 macOS only. `coverage.py` parses musl for aarch64-linux-musl and asks
+  clang for that target's widths, but nothing was run there. Implementation-defined rules (narrowing, `>>`) are
+  clang's; no other compiler was tried.
+- **What the sanitizers do not see** is not checked by the harness: an index so far out that it lands beyond the
+  64 KiB guard in mapped memory is counted as "not comparable", and unspecified evaluation order is only ever
+  compared with clang's choice at -O0 and -O2.
+- **Calls in the harness** go to functions of the same file, lowered too; recursion is not generated.
+- **AnTT** judged only a sample (see above), not every site of the 300 programs.

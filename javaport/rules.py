@@ -30,10 +30,12 @@ JAVA_ERRORS = {
     "divisor": "java.lang.ArithmeticException",          # integer / and % by zero; floating division never raises
     "index": "java.lang.IndexOutOfBoundsException",      # arrays: ArrayIndexOutOfBoundsException, String: StringIndexOutOf..
     "shift": None,                                       # never: the count is masked
+    "overflow": None,                                    # never: fixed-width arithmetic wraps
 }
 JAVA_MORE = {"null": "java.lang.NullPointerException", "cast": "java.lang.ClassCastException",
              "size": "java.lang.NegativeArraySizeException"}
-KOTLIN_ERRORS = {"divisor": "java.lang.ArithmeticException", "index": "java.lang.IndexOutOfBoundsException", "shift": None}
+KOTLIN_ERRORS = {"divisor": "java.lang.ArithmeticException", "index": "java.lang.IndexOutOfBoundsException", "shift": None,
+                 "overflow": None}
 KOTLIN_MORE = {"null": "java.lang.NullPointerException",            # `!!` on null; a platform type from Java
                "step": "java.lang.IllegalArgumentException",        # `step k` with k <= 0
                "cast": "java.lang.ClassCastException"}

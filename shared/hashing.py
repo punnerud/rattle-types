@@ -32,6 +32,8 @@ def text(x, rename=None, out=None):
             if f.name == "at":
                 continue
             v = getattr(x, f.name)
+            if f.name == "given" and not v:      # a field added later: a function without entry facts keeps its old hash
+                continue
             if rename is not None and (local and f.name == "id" or isinstance(x, T.Walrus) and f.name == "name"):
                 out.append("$%d," % rename.setdefault(v, len(rename)))
                 continue
@@ -99,4 +101,5 @@ def reuse_key(f, context_used, language, extra=()):
     """The key under which a result about f may be reused: its shape, the interfaces it used, the constants and
     receiver facts it saw, the language. Equal code in another context is another claim."""
     return _h(repr([shape(f), sorted(context_used.items()), sorted((k, repr(v)) for k, v in f.constants.items()),
-                    repr(f.me), language.name, language.version, list(extra)]))
+                    repr(f.me), language.name, language.version, list(extra),
+                    *(["".join(text(f.given))] if getattr(f, "given", ()) else [])]))

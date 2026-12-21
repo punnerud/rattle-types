@@ -351,10 +351,23 @@ class Run:
             for t in (v.num, s.length(v) if v.kind != "none" else None):
                 if t is not None and not self.f.generator and name not in self.shared:
                     self.entry |= t.atoms()
+        for fact in getattr(self.f, "given", ()):
+            self.given(s, *fact)
         out = self.block([s], self.f.body)
         if out.go:                                 # it may reach its end, and returns None
             self.returned(out.go[0], V("none", name="none"))
         return self
+
+    def given(self, s, op, l, r, assume):
+        """A fact at entry that a declaration claims (Function.given). It is a hypothesis under its assumption."""
+        got = self.many(s, (l, r))
+        nums = [got[0][0].number(v) if v.kind in ("int", "bool") else None for v in got[0][1]] if len(got) == 1 else [None]
+        if len(got) != 1 or got[0][0] is not s or None in nums or op not in ("le", "lt", "ge", "gt", "eq"):
+            raise T.Unsupported("a given fact that is no comparison of two numbers known at entry")
+        tags = frozenset({Tag(*assume)}).union(*(v.tags for v in got[0][1]))
+        t = nums[0] - nums[1]
+        kind, t = {"le": ("le", t), "lt": ("le", t + 1), "ge": ("le", -t), "gt": ("le", -t + 1), "eq": ("eq", t)}[op]
+        s.add(kind, t, tags, "given")
 
     def declared(self, s, ty, tags, name, fresh=False):
         """A value as a declaration says it is (types.Ty). Whatever follows from it carries the declaration's tags.
@@ -1104,6 +1117,8 @@ class Run:
                 return [y for a, (o, j) in self.many(s, (x, i)) for y in self.get(a, e, o, j)]
             case T.Wrap():
                 return [y for a, v in self.ev(s, e.e) for y in self.wrap(a, e, v)]
+            case T.Fits():
+                return [(a, self.fits(a, e, v)) for a, v in self.ev(s, e.e)]
             case T.Cut(seq=x, parts=ps):
                 return [y for a, vs in self.many(s, (x, *(p for p in ps if p))) for y in self.cut(a, ps, vs)]
             case T.Reslice(seq=x, lo=lo, hi=hi, max=top):
@@ -1666,6 +1681,19 @@ class Run:
                 w = V("int", v.tags, t, name=f"{v.name}, wrapped")
             done.append((a, w))
         return done
+
+    def fits(self, s, e, v):
+        """Obligation of kind e.kind: v lies in the width. The value is v; past this point it is known to fit."""
+        if e.kind not in T.OBLIGATIONS or self.lang.errors.get(e.kind) is None:
+            raise T.Unsupported(f"a Fits node of kind {e.kind} in {self.lang.name}, where that never fails")
+        lo, hi = (-(1 << (e.bits - 1)), (1 << (e.bits - 1)) - 1) if e.signed else (0, (1 << e.bits) - 1)
+        n = s.number(v) if v.kind in ("int", "bool") else None
+        if n is None:
+            self.operator(s, v)
+            self.site(e.kind, e).stuck.append("the value is no number")
+            return v
+        self.goal(s, e.kind, e, [("le", Lin(lo) - n), ("le", n - Lin(hi))], v.tags)
+        return v
 
     def shift(self, s, e, a, b):
         """Obligation: the count is not negative. None in a language whose adapter masks the count."""
