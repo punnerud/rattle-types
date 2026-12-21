@@ -17,17 +17,22 @@ sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__))
 HOME = os.path.dirname(HERE)
 sys.path[:0] = [HERE, HOME]
-from sample import eligible, sites
-from pyport import loose
+from sample import sites
+from survey import Library, units
+from pyport import loose, project
 from pyport.index import LANGUAGE, VERSIONS
 from shared import check, prove, tree
 
 WHICH = "development" if "--dev" in sys.argv else "sample"
-SAVE = os.path.join(HOME, "scratch", WHICH + ".jsonl")
+TAG = sys.argv[sys.argv.index("--tag") + 1] if "--tag" in sys.argv else ""     # --tag X: results of their own
+SAVE = os.path.join(HOME, "scratch", WHICH + (f"-{TAG}" if TAG else "") + ".jsonl")
 TOOLS = VERSIONS["obligations"][:16] + VERSIONS["trusted"][:16]
 CLASSES = {"declared": "a declared type is true", "guess": "a value has a kind that its use suggests", "method": "a method name means a builtin kind",
            "test": "a test says what kind a value has", "fixed": "unknown code does not change a length", "operators": "operators of unknown values run no code that matters",
-           "alias": "two arguments are not the same object", "name": "a module-level name is not rebound"}
+           "alias": "two arguments are not the same object", "name": "a module-level name is not rebound",
+           "self": "a method's receiver is an instance of its class", "closed": "the project shows every place that sets an attribute or replaces a method",
+           "library": "another library runs as its source reads", "boundary": "a result is checked at run time"}
+GUESSED = {"guess", "method", "test", "operators", "fixed", "alias"}      # guessed from use; the others are stated
 
 
 def done():
@@ -38,7 +43,10 @@ def done():
     return {r["name"]: r for r in rows if r["tools"] == TOOLS}
 
 
-def one(antt, number, name, m, n, mod, lines):
+PROJECT = "--alone" not in sys.argv            # --alone: each function by itself, as milestone A did
+
+
+def one(antt, number, name, m, n, mod, lines, modules=None):
     t = time.perf_counter()
     f = loose.function(mod, n, name.split(":", 1)[1])
     spent = [0.0]
@@ -53,15 +61,17 @@ def one(antt, number, name, m, n, mod, lines):
             finally:
                 self.times = antt.times
                 spent[0] = time.perf_counter() - t
-    plans, run, planner, yes = loose.results(mod, n, f.name, lines, Timed(), f"F{number:03}")
+    plans, run, planner, yes = loose.results(mod, n, f.name, lines, Timed(), f"F{number:03}", modules, name)
     whole = time.perf_counter() - t
     nodes = list(tree.walk(f.body))
     out = {"name": name, "tools": TOOLS, "seconds": whole, "antt": spent[0], "theorems": len(yes), "nodes": len(nodes),
-           "unknown": sum(isinstance(x, tree.Unknown) for x in nodes), "large": bool(getattr(run, "too_large", False)), "sites": []}
+           "unknown": sum(isinstance(x, tree.Unknown) for x in nodes), "large": bool(getattr(run, "too_large", False)), "sites": [],
+           "calls": sorted(run.context.used) if run.context else [], "known calls": sum(g not in run.context.group and modules.project.faces[g].known() for g in run.context.used) if run.context else 0}
     for kind, x in sites(n):
         key = {"division": "divisor"}.get(kind, kind), (x.lineno, x.col_offset, x.end_lineno, x.end_col_offset)
         r = plans.get(key)
-        out["sites"].append({"kind": kind, "line": x.lineno, "text": ast.unparse(x)[:80], "result": "unknown", "reason": "the checker gives no result for it"} if r is None else
+        missing = ("not tried", "over the checker's budget") if getattr(run, "too_large", False) else ("unknown", "the checker gives no result for it")
+        out["sites"].append({"kind": kind, "line": x.lineno, "text": ast.unparse(x)[:80], "result": missing[0], "reason": missing[1]} if r is None else
                             {"kind": kind, "line": x.lineno, "text": ast.unparse(x)[:80], "trivial": r.trivial, "repeat": r.repeat, **r.record(planner.texts)})
     return out
 
@@ -69,14 +79,22 @@ def one(antt, number, name, m, n, mod, lines):
 def run(limit):
     with open(os.path.join(HERE, "sample.json"), encoding="utf-8") as f:
         want = json.load(f)[WHICH]
-    have, folder = done(), os.path.join(HOME, "scratch", "measure-" + WHICH)
+    have, folder = done(), os.path.join(HOME, "scratch", "measure-" + WHICH + (f"-{TAG}" if TAG else ""))
     if not have:                                                # a cache of its own, empty: every verdict is made in this run
         shutil.rmtree(folder, ignore_errors=True)
         open(SAVE, "w").close()
     os.environ["ANTT_CACHE_DIR"] = os.path.join(folder, "cache")
     antt = prove.Antt(folder, HOME, low=["/usr/sbin/taskpolicy", "-b"])
     antt.accepted("Warm", dict([prove.theorem([], [("ne", check.Lin(1))])]))      # the libraries, once, outside the times
-    all_, mods = eligible(sysconfig.get_path("stdlib")), {}
+    lib, all_, mods = Library(sysconfig.get_path("stdlib")), {}, {}
+    for m in sorted(lib.mods.values(), key=lambda m: m.name):      # as sample.eligible, from the same Library
+        for name, n, meth in units(m):
+            key = f"{m.name}:{name}"
+            if key in all_:
+                key += f"@{n.lineno}"
+            if sites(n):
+                all_[key] = (m, n, meth)
+    modules = project.stdlib(lib) if PROJECT else None
     with open(SAVE, "a", encoding="utf-8") as out:
         for i, w in enumerate(want):
             if w["name"] in have or limit == 0:
@@ -84,8 +102,8 @@ def run(limit):
             limit -= 1
             m, n, _ = all_[w["name"]]
             if m.name not in mods:
-                mods[m.name] = loose.Module(m.tree), m.lines
-            out.write(json.dumps(one(antt, i, w["name"], m, n, *mods[m.name])) + "\n")
+                mods[m.name] = (modules.info(m.name).loose if modules else loose.Module(m.tree)), m.lines
+            out.write(json.dumps(one(antt, i, w["name"], m, n, *mods[m.name], modules)) + "\n")
             out.flush()
 
 
@@ -97,7 +115,7 @@ def report():
     easy = [s for s in real if s.get("trivial")]
     again = [s for s in real if s.get("repeat")]
     rest = [s for s in real if not s.get("trivial") and not s.get("repeat")]
-    states = ("proved", "refuted", "moved", "unknown")
+    states = ("proved", "refuted", "moved", "unknown", "not tried")
 
     def line(what, xs):
         c = collections.Counter(x["result"] for x in xs)
@@ -113,7 +131,8 @@ def report():
     for s in ("proved", "moved"):
         xs = [x for x in rest if x["result"] == s]
         c = collections.Counter(k for x in xs for k in {a[0] for a in x["assumes"]})
-        print(f"\nof the other obligations that are {s}: {sum(not x['assumes'] for x in xs)} with no assumption, {sum(bool(x['assumes']) for x in xs)} with")
+        print(f"\nof the other obligations that are {s}: {sum(not x['assumes'] for x in xs)} with no assumption, {sum(bool(x['assumes']) for x in xs)} with; "
+              f"{sum(not {a[0] for a in x['assumes']} & GUESSED for x in xs)} with no guessed assumption (only stated ones, or none)")
         for k, v in c.most_common():
             print(f"  {v:5}  {k:10} {CLASSES.get(k, '')}")
     print("\nwhy unknown")
@@ -140,5 +159,7 @@ if __name__ == "__main__":
     if "--report" in sys.argv:
         report()
     else:
+        t0 = time.perf_counter()
         run(int(sys.argv[sys.argv.index("--limit") + 1]) if "--limit" in sys.argv else -1)
+        print(f"wall time of this run, reading the library and building the project included: {time.perf_counter() - t0:.0f} s")
         report()

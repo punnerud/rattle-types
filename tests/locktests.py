@@ -62,7 +62,8 @@ LOCKS = [  # what, the edit, what must be proved again, where only the subtree's
     ("a body, deep below", R(("0x7F", "0x3F")), "low", "both top loose above"),
     ("a body that another function only passes on", R((">> 7", ">> 8")), "high", "both top hands_on"),
     ("a body in the middle", R(("low(x) + high(x)", "high(x) + low(x)")), "both", "top"),
-    ("an interface", R(("def low(x: int)", "def low(w: int)"), ("x & ", "w & ")), "low both loose", "top above"),
+    # the checked interface of both names low's parameter in the assumption that it rests on, so top is proved again too
+    ("an interface", R(("def low(x: int)", "def low(w: int)"), ("x & ", "w & ")), "low both loose top", "above"),
     ("one of a recursive pair", R(("return False if n", "return n > 9 if n")), "odd", "even"),
     ("a body outside the subset", R(("low(k)", "low(k + 1)")), "loose", "above"),
     ("an interface outside the subset", R(("k=LIMIT", "k=4")), "loose above", ""),
@@ -172,6 +173,13 @@ def results(need):
         need(gone in {x for _, x, _ in K.stale(forged, new)}, what, "is not seen behind forged hashes")
         need(K.prove(new, Prover(False), forged)["files"]["m.py"][gone]["result"] != "proved", what, "is taken over from a forged lock")
         n += 3
+    need(old["modules"]["m.py"]["verdict"] == "proved", "one verdict for the module", old["modules"]["m.py"])
+    bad = K.prove({"m.py": b"def f(a, b): return a // b[0]\n"}, yes)
+    need(bad["modules"]["m.py"]["verdict"] == "not proved", "a module with an unknown", bad["modules"])
+    forged = json.loads(json.dumps(old))
+    forged["modules"]["m.py"]["verdict"] = "not proved"
+    need(K.stale(forged, src), "a module verdict that its functions do not give")
+    n += 3
     lie = json.loads(json.dumps(K.prove({"m.py": b"def f(a, b): return a // b[0]\n"}, yes)))
     e = lie["files"]["m.py"]["f"]
     need(e["result"] == "not proved", e)

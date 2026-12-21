@@ -1,0 +1,208 @@
+"""Many functions in many modules: interfaces, the order in which they are worked out, and gateways.
+
+Nothing here reads a language. An adapter gives a `Project` the checking tree of each unit (a function or method, by its
+qualified name `module:name`), with every call that it could resolve as a `tree.Call`. This module then gives each unit
+
+  own        its obligations, worked out by check.py on its own tree (prove.py turns them into results)
+  interface  what a caller may take from it: the kind of its result, and bounds that check.py computed as constants at
+             every return. Never the helper's opinion, so no proof is needed for it beyond the trust in check.py. Its
+             assumptions come with it, and are listed in every result that uses it
+
+and each module a gateway: one hash of the interfaces that other modules use, of the top-level code that does more than
+define names, and of every name that may be rebound. If a gateway is unchanged, nothing outside the module is worked out
+again. DESIGN.md section 11.1.
+
+A call inside its own cycle of calls is "not tried": the interface of a recursive function is not used for its own
+calls (that would need the induction of DESIGN.md 10.1). "not tried" differs from "unknown": unknown means it was worked
+out, and nothing is known.
+"""
+import hashlib
+import json
+from dataclasses import dataclass, field
+from . import check as K, tree as T
+
+FORMAT = "project-1"
+pack = lambda x: json.dumps(x, separators=(",", ":"), sort_keys=True, ensure_ascii=True).encode()
+
+
+def digest(tag, x):
+    return hashlib.sha256(f"{FORMAT}/{tag}\0".encode() + pack(x)).hexdigest()
+
+
+@dataclass(frozen=True)
+class Interface:
+    """What a caller may take from a call of `fn`. status: known, unknown or not tried."""
+    fn: str
+    status: str
+    kind: str = "any"
+    length: tuple = (None, None)      # constant bounds of the length of a sized result
+    value: tuple = (None, None)       # constant bounds of an int result
+    fresh: bool = False               # every result is a new object that nothing else holds
+    assumes: tuple = ()               # (class, text) of what the facts rest on, the callee's own assumptions
+    why: str = ""
+    signature: tuple = ()             # the parameters, as the tree has them
+
+    def facts(self):
+        return [self.status, self.kind, list(self.length), list(self.value), self.fresh, [list(a) for a in self.assumes]]
+
+    def digest(self):
+        """The interface hash: the signature and the facts. A changed body with the same facts gives the same hash."""
+        return digest("interface", [[list(p) for p in self.signature], self.facts()])
+
+    def sig(self):
+        low, high = self.length
+        return T.Sig(self.kind if self.kind in T.KINDS else "any", (0 if low is None else low, high), self.value)
+
+    def known(self):
+        return self.status == "known" and self.kind != "any"
+
+
+def unknown(fn, why, status="unknown", signature=()):
+    return Interface(fn, status, why=why, signature=signature)
+
+
+def summary(run, s, v):
+    """What one return gives: (kind, length, value, fresh, tags). Only what check.py holds as a constant."""
+    kind, length, value = v.kind if v.kind in T.KINDS and v.kind != "range" else "any", None, None
+    tags = set(v.tags)
+    if kind == "tuple" and v.items is not None:
+        length = len(v.items)
+    elif kind in ("text", "bytes") and v.const is not None:
+        length = len(v.const)
+    elif kind in K.SIZED and v.obj in s.lens:
+        t = s.lens[v.obj]
+        tags |= run.tags(t)
+        length = t.const if not t.parts else None
+    if kind == "int" and v.num is not None:
+        tags |= run.tags(v.num)
+        if not v.num.parts:
+            value = (v.num.const, v.num.const)
+        elif v.num.const >= 0 and all(a[0] == "n" and k > 0 for a, k in v.num.parts):
+            value = (0, None)                      # a sum of naturals: lengths and counts
+    if kind == "bool":
+        value = (0, 1)
+    fresh = v.obj is None or v.obj not in s.escaped
+    return kind, length, value, fresh, frozenset(tags)
+
+
+def combine(fn, run, signature):
+    """The interface of a function from what check.py saw at its returns."""
+    if getattr(run, "too_large", False):
+        return unknown(fn, "too large for the checker", "not tried", signature)
+    if run.f.generator:
+        return Interface(fn, "known", "other", fresh=True, signature=signature, why="a generator or coroutine")
+    rets = run.returns
+    if not rets:
+        return Interface(fn, "known", "none", why="it never returns", signature=signature)
+    kinds = {r[0] for r in rets}
+    kind = kinds.pop() if len(kinds) == 1 else "int" if kinds <= {"int", "bool"} else "any"
+    if kind == "any":
+        return unknown(fn, "its returns differ in kind, or are not known", signature=signature)
+    lens = [r[1] for r in rets]
+    length = (min(lens), max(lens)) if kind in K.SIZED and None not in lens else (None, None)
+    vals = [r[2] for r in rets]
+    value = (None, None)
+    if kind in ("int", "bool") and None not in vals:
+        lows, highs = [v[0] for v in vals], [v[1] for v in vals]
+        value = (None if None in lows else min(lows), None if None in highs else max(highs))
+    tags = frozenset().union(*(r[4] for r in rets))
+    assumes = tuple(sorted({(t.cls, f"in {fn}: {t.text}") for t in tags}))
+    return Interface(fn, "known", kind, length, value, all(r[3] for r in rets), assumes, signature=signature)
+
+
+def components(graph, roots):
+    """Tarjan's strongly connected components of what the roots reach, without recursion; callees first."""
+    num, low, stack, on, out = {}, {}, [], set(), []
+    for root in roots:
+        work = [(root, iter(sorted(graph(root))))] if root not in num else []
+        while work:
+            v, rest = work[-1]
+            if v not in num:
+                num[v] = low[v] = len(num)
+                stack.append(v)
+                on.add(v)
+            for w in rest:
+                if w not in num:
+                    work.append((w, iter(sorted(graph(w)))))
+                    break
+                if w in on:
+                    low[v] = min(low[v], num[w])
+            else:
+                work.pop()
+                if work:
+                    low[work[-1][0]] = min(low[work[-1][0]], low[v])
+                if low[v] == num[v]:
+                    group = set()
+                    while v not in group:
+                        group.add(stack.pop())
+                    on -= group
+                    out.append(frozenset(group))
+    return out
+
+
+def calls(f):
+    """The units that a tree calls, as the adapter resolved them."""
+    return {x.fn for x in T.walk(f.body) if isinstance(x, T.Call)}
+
+
+class Project:
+    """The units of a program, and their interfaces, worked out on demand and from the bottom up.
+
+    adapter.tree(fn) gives the checking tree of a unit or None, adapter.module(fn) the module that it belongs to."""
+
+    def __init__(self, adapter, language):
+        self.adapter, self.lang = adapter, language
+        self.trees, self.faces, self.groups, self.runs = {}, {}, {}, {}
+
+    def tree(self, fn):
+        if fn not in self.trees:
+            self.trees[fn] = self.adapter.tree(fn)
+        return self.trees[fn]
+
+    def edges(self, fn):
+        f = self.tree(fn)
+        return calls(f) if f is not None else set()
+
+    def interface(self, fn):
+        """The interface of fn, working out what it rests on first."""
+        if fn in self.faces:
+            return self.faces[fn]
+        for group in components(self.edges, [fn]):
+            for g in sorted(group):
+                if g in self.faces:
+                    continue
+                f = self.tree(g)
+                if f is None:
+                    self.faces[g] = unknown(g, "the adapter has no tree for it")
+                    continue
+                run = K.check(f, self.lang, Context(self, group))
+                self.runs[g] = run
+                self.faces[g] = combine(g, run, tuple(f.params))
+            for g in group:
+                self.groups[g] = group
+        return self.faces[fn]
+
+    def context(self, fn=None):
+        """What a check of fn may take from the units that it calls."""
+        return Context(self, self.groups.get(fn, frozenset({fn}) if fn else frozenset()))
+
+
+class Context:
+    """The interfaces that one check may use. A call inside the same cycle is not tried."""
+
+    def __init__(self, project, group):
+        self.project, self.group, self.used = project, group, {}
+
+    def result(self, fn):
+        if fn in self.group:
+            face = unknown(fn, "a call inside its own cycle of calls", "not tried")
+        else:
+            face = self.project.interface(fn)
+        self.used[fn] = face.digest()
+        return face
+
+
+def gateway(exports, top, open_names):
+    """The hash of a module as other modules see it. exports: {name: interface hash} of what they use; top: the hash of
+    top-level code that does more than define names (or None); open_names: names that something may rebind."""
+    return digest("gateway", [sorted(exports.items()), top, sorted(open_names)])

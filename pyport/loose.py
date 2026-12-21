@@ -5,7 +5,7 @@ are evaluated, in order, and then anything may have happened.
 """
 import ast
 import builtins
-from shared.tree import (Apply, Assign, Attr, Aug, Break, Cases, Choose, Cmp, Comp, Const, Continue, Cut, Delete, Do, For,
+from shared.tree import (Apply, Assign, Attr, Aug, Break, Call, Cases, Choose, Cmp, Comp, Const, Continue, Cut, Delete, Do, For,
                          Function, If, IsKind, Item, Later, Logic, Make, Method, Name, Op, Prim, Raise, Return, Sig, Star,
                          Try, Un, Unknown, UnknownStmt, Walrus, While, With)
 from shared import prove
@@ -18,6 +18,7 @@ OPS = {ast.Add: "add", ast.Sub: "sub", ast.Mult: "mul", ast.Div: "truediv", ast.
 CMPS = {ast.Eq: "eq", ast.NotEq: "ne", ast.Lt: "lt", ast.LtE: "le", ast.Gt: "gt", ast.GtE: "ge", ast.Is: "same",
         ast.IsNot: "notsame", ast.In: "in", ast.NotIn: "notin"}
 FUNCS = (ast.FunctionDef, ast.AsyncFunctionDef)
+TRYSTAR = getattr(ast, "TryStar", ast.Try)          # try/except*, from Python 3.11; on 3.10 the pattern is ast.Try again
 SCOPES = (*FUNCS, ast.Lambda, ast.ClassDef)
 
 
@@ -107,6 +108,8 @@ class Module:
 
 
 class Translate:
+    resolve = None          # (function expression, local names) -> the unit of the project that a call reaches, or None
+
     def __init__(self, module):
         self.m = module
 
@@ -173,7 +176,7 @@ class Translate:
                 return [Break(at=at)]
             case ast.Continue():
                 return [Continue(at=at)]
-            case ast.Try(body=b, handlers=hs, orelse=o, finalbody=f) | ast.TryStar(body=b, handlers=hs, orelse=o, finalbody=f):
+            case ast.Try(body=b, handlers=hs, orelse=o, finalbody=f) | TRYSTAR(body=b, handlers=hs, orelse=o, finalbody=f):
                 return [Try(self.block(b), tuple((many([h.type] if h.type else []), h.name, self.block(h.body)) for h in hs),
                             self.block(o), self.block(f), at=at)]
             case ast.With(items=items, body=b) | ast.AsyncWith(items=items, body=b):
@@ -211,6 +214,7 @@ class Translate:
         names = tuple(sorted({x.id for x in ast.walk(n) if isinstance(x, ast.Name)} & self.local))
         if a:
             inner = Translate(self.m)
+            inner.resolve = self.resolve
             f = inner.function(n, getattr(n, "name", "<lambda>"), self.local | self.free)
             params, code = f.params, f.body
         else:
@@ -280,11 +284,19 @@ class Translate:
         named = isinstance(f, ast.Name) and self.name(f.id, at).where
         arg = lambda x: self.expr(x.value if isinstance(x, ast.Starred) else x)
         at_once = len(xs) == 1 and isinstance(xs[0], ast.GeneratorExp)      # used up before the call returns?
+        if named == "builtin" and f.id == "dict" and not xs and ks and all(k.arg for k in ks):      # dict(a=1): a new map, these keys
+            return Make("map", tuple(y for k in ks for y in (Const(k.arg, at=at), self.expr(k.value))), at=at)
         if plain and named == "builtin" and f.id in FUNCTIONS:
             got = (self.comp(xs[0], "now", [xs[0].elt]),) if at_once and f.id in EAGER else tuple(map(self.expr, xs))
             made = self.builtin(f.id, xs, got, at)
             if made:
                 return made
+        got = self.resolve(f, self.local | self.free) if self.resolve else None
+        if got:
+            reads = tuple(map(arg, xs)) + tuple(self.expr(k.value) for k in ks)
+            if isinstance(f, ast.Attribute) and not isinstance(f.value, ast.Name):
+                reads = (self.expr(f.value), *reads)
+            return Call(got[0], reads, "call of a function of the project", f"the result of {ast.unparse(f)[:60]}()", assumes=got[1], at=at)
         if plain and isinstance(f, ast.Attribute):
             at_once = at_once and f.attr == "join" and isinstance(f.value, ast.Constant)
             got = (self.comp(xs[0], "now", [xs[0].elt]),) if at_once else tuple(map(self.expr, xs))
@@ -315,14 +327,23 @@ class Translate:
         return Prim(op, got, data, at=at)
 
 
-def function(module, n, name):
+def function(module, n, name, resolve=None):
     """The checking tree of one function or method. It never rejects."""
-    return Translate(module).function(n, name)
+    t = Translate(module)
+    t.resolve = resolve
+    return t.function(n, name)
 
 
-def results(module, n, name, lines, antt, folder_module):
-    """The results of all obligations of a function, with the inputs that break one: shared/prove.py and refute.py."""
-    plans, run, planner, yes = prove.results(function(module, n, name), PYTHON, antt, folder_module)
+def results(module, n, name, lines, antt, folder_module, project=None, unit=None):
+    """The results of all obligations of a function, with the inputs that break one: shared/prove.py and refute.py.
+    project: pyport.project.Modules, whose interfaces the calls of the function `unit` then use."""
+    if project is not None:
+        from .project import translate
+        f = translate(project, project.info(unit.partition(":")[0]), n, name)
+        context = project.project.context(unit)
+    else:
+        f, context = function(module, n, name), None
+    plans, run, planner, yes = prove.results(f, PYTHON, antt, folder_module, context)
     for key, args in refute.inputs(module, n, lines).items():
         r = plans.get(key)
         if r is None or r.status in ("proved", "none"):

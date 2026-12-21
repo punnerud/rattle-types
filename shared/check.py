@@ -241,7 +241,7 @@ def show(e):
             return f"a slice of {show(x)}"
         case T.Method(e=x, name=n):
             return f"the result of {show(x)}.{n}()"
-        case T.Apply(shown=s) | T.Unknown(shown=s):
+        case T.Apply(shown=s) | T.Unknown(shown=s) | T.Call(shown=s):
             return s
     return "a value"
 
@@ -290,9 +290,10 @@ def bound(nodes):
 
 
 class Run:
-    def __init__(self, f, language, simple=False):
+    def __init__(self, f, language, simple=False, context=None):
         language.check()
-        self.f, self.lang, self.simple = f, language, simple
+        self.f, self.lang, self.simple, self.context = f, language, simple, context
+        self.returns = []                          # what each return gives a caller: project.summary
         self.count, self.info, self.sites, self.invs = 0, {}, {}, {}
         self.mute, self.steps, self.depth, self.shared, self.entry = 0, 0, 0, f.shared, set()
         self.cache, self.loops, self.dyn = {}, 0, set()
@@ -310,8 +311,13 @@ class Run:
     # ---- the function
     def run(self):
         s = State(self)
+        me = self.f.me
         for name, kind, how in self.f.params:
-            if how == "plain":
+            if me and name == me["param"] and how == "plain":       # the receiver: an object of a known class
+                self.count += 1
+                v = V("other", {Tag(*me["tag"])}, obj=self.count, name=name, data=("self",))
+                s.escape(v)
+            elif how == "plain":
                 tags = {Tag("declared", f"{name}: {kind}, as declared")} if kind else ()
                 v = s.new(kind, tags=tags, name=name) if kind else s.any(name)
                 s.escape(v)
@@ -321,8 +327,15 @@ class Run:
             for t in (v.num, s.length(v) if v.kind != "none" else None):
                 if t is not None and not self.f.generator and name not in self.shared:
                     self.entry |= t.atoms()
-        self.block([s], self.f.body)
+        out = self.block([s], self.f.body)
+        if out.go:                                 # it may reach its end, and returns None
+            self.returned(out.go[0], V("none", name="none"))
         return self
+
+    def returned(self, s, v):
+        if not self.mute and not self.later_depth:
+            from .project import summary
+            self.returns.append(summary(self, s, v))
 
     def site(self, kind, node):
         if self.mute:
@@ -430,7 +443,8 @@ class Run:
                     out.go += self.loop(a, x, bound(x), v).go
                 return out
             case T.Return(e=e):
-                self.ev(s, e)
+                for a, v in self.ev(s, e):
+                    self.returned(a, v)
                 return Out()
             case T.Raise(reads=es):
                 self.many(s, es)
@@ -763,12 +777,15 @@ class Run:
             case T.Name(id=n, where=w):
                 if w in ("local", "shared") and n in self.shared or w == "local":
                     s.env[n] = v if v.name not in ("a new value", "a value") else v.but(name=n)
+                if w != "local" or n in self.shared:      # a module-level name, or one that a nested function sees
+                    s.escape(v)
                 s.attrs.pop(("module", n), None)
                 return [s]
             case T.Attr(e=e, name=n):
                 out = []
                 for a, o in self.ev(s, e):
-                    self.operator(a, o)
+                    if not (self.f.me and o.data == ("self",) and n in self.f.me["data"]):
+                        self.operator(a, o)        # a store may run code, unless the class says that it does not
                     a.escape(v)
                     for key in [key for key in a.attrs if key[1] == n]:
                         del a.attrs[key]
@@ -820,6 +837,8 @@ class Run:
         self.index(s, node, o, j)
         for obj in [obj for obj in s.lens if s.kind[obj] in ("map", "set") and obj in s.escaped]:
             s.lens[obj] = s.fresh("n", (), "the length of a map")      # o may be another name of it
+        if o.kind == "any" and o.obj and j.key() and j.kind not in ("int", "bool", "any"):
+            s.keys[o.obj, j.key()] = o.tags        # stored by a key that no sequence takes: if o is a map, it has it now
         return [s]
 
     def known(self, s):
@@ -1003,7 +1022,28 @@ class Run:
                     a.forget()
                     out.append((a, a.any(shown)))
                 return out
+            case T.Call(fn=fn, reads=rs, shown=shown, assumes=assumes):
+                face = self.context.result(fn) if self.context is not None else None
+                out = []
+                for a, vs in self.many(s, rs):
+                    for v in vs:
+                        a.escape(v)
+                    a.forget()                     # what the call does is not known: only what it gives back
+                    out.append((a, self.called(a, face, shown, assumes)))
+                return out
         raise TypeError(f"{type(e).__name__} is no expression of the checking tree")
+
+    def called(self, s, face, shown, assumes=()):
+        """The result of a call of a unit of the project, as its interface says, with the callee's assumptions."""
+        if face is None or not face.known():
+            return s.any(shown)
+        tags = frozenset(Tag(c, t) for c, t in (*face.assumes, *assumes))
+        if face.kind in ("none", "other"):
+            return V(face.kind, tags, name=shown)
+        v = self.result(s, face.sig(), None, shown, tags)
+        if not face.fresh:                         # others may hold it, and change it
+            s.escape(v)
+        return v
 
     def opaque(self, s, v, n):
         """The result of an operator on a value of unknown type; a number if the value is one."""
@@ -1058,11 +1098,32 @@ class Run:
         return v
 
     def attr(self, s, o, e):
+        fact = self.f.me["attrs"].get(e.name) if self.f.me and o.data == ("self",) else None
+        if fact is not None:                       # an attribute of the receiver whose class says what it holds
+            key = (o.obj, e.name)
+            if key not in s.attrs:
+                s.attrs[key] = self.held(s, fact, f"{o.name}.{e.name}", o.tags)
+            return s.attrs[key]
         self.operator(s, o)
         key = (o.obj, e.name)
         if o.obj and key not in s.attrs:
             s.attrs[key] = s.any(f"{o.name}.{e.name}")
         return s.attrs[key] if o.obj else s.any(show(e))
+
+    def held(self, s, fact, name, tags):
+        """A value of an attribute as the class's facts say; others may hold it too."""
+        kind, length, assumes = fact
+        tags = frozenset(tags) | {Tag(c, t) for c, t in assumes}
+        if kind == "tuple" and length is not None:
+            v = s.new("tuple", items=tuple(s.any(f"an item of {name}") for _ in range(length)), tags=tags, name=name)
+        elif kind in ("none", "other", "float", "bool"):
+            return V(kind, tags, name=name)
+        else:
+            v = s.new(kind, tags=tags, name=name)
+            if kind in SIZED and length is not None:
+                s.lens[v.obj] = Lin(length)
+        s.escape(v)
+        return v
 
     def made(self, s, kind, items, vs):
         for v in vs:
@@ -1078,6 +1139,14 @@ class Run:
             v = s.new(kind)
             if kind in ("list", "tuple"):
                 s.add("le", (Lin(len(vs) - len(stars)) if n is None else n) - s.lens[v.obj])
+            i = 0
+            while kind == "map" and i < len(items):      # a spread adds keys, and removes none
+                if isinstance(items[i], T.Star):
+                    i += 1
+                    continue
+                if vs[i].key():
+                    s.keys[v.obj, vs[i].key()] = frozenset()
+                i += 2
             return v
         if kind == "text":
             self.operator(s, *vs)
@@ -1156,6 +1225,8 @@ class Run:
             if how[0] != "more":
                 for key in [key for key in s.keys if key[0] == o.obj or key[0] in s.escaped]:
                     del s.keys[key]
+        if sig.key and args and args[0].key() and o.obj:
+            s.keys[o.obj, args[0].key()] = frozenset(tags)     # the first argument is a key of the receiver now
         return out
 
     def prim(self, s, e):
@@ -1606,17 +1677,18 @@ class Run:
         return out
 
 
-WEIGHT = {"declared": 4, "test": 2, "name": 3, "guess": 20, "method": 12, "operators": 60, "fixed": 300, "alias": 100}
+WEIGHT = {"declared": 4, "test": 2, "name": 3, "self": 3, "closed": 5, "guess": 20, "method": 12, "operators": 60, "fixed": 300, "alias": 100}
 
 
 def weight(h):
     return (sum(WEIGHT[t.cls] for t in h[1]), h[2] == "after", isinstance(h[2], tuple), repr(h[0]))
 
 
-def check(f, language):
-    """The obligations of a function, as a Run. A function too large is run again with less care for its loops."""
+def check(f, language, context=None):
+    """The obligations of a function, as a Run. A function too large is run again with less care for its loops.
+    context: the interfaces of the units that it calls (project.Context), or None: every call is unknown."""
     for simple in (False, True):
-        run, Meter.left = Run(f, language, simple), WORK
+        run, Meter.left = Run(f, language, simple, context), WORK
         try:
             return run.run()
         except (TooLarge, Work):

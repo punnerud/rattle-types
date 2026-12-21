@@ -1,8 +1,8 @@
 """Planted faults in the checking path: forgetting too little, wrong goals and facts, wrong trusted entries, and a helper
 or prover that says yes too easily. Each must be caught by a check of looser.py."""
 import dataclasses
-from pyport import lang, lock
-from shared import check as K, linear, prove as P, tree as T
+from pyport import lang, lock, project as PP
+from shared import check as K, linear, prove as P, project as SP, tree as T
 
 real_forget, real_changed, real_escape, real_bound, real_havoc = K.State.forget, K.State.changed, K.State.escape, K.bound, K.Run.havoc
 real_index, real_fetch, real_made = K.Run.index, K.Run.fetch, K.Run.made
@@ -81,6 +81,45 @@ def entry(table, key, **kw):
     return table, key, dataclasses.replace(table[key], **kw)
 
 
+real_gateway, real_combine, real_classes_init, real_delete, real_callee, real_compare = SP.gateway, SP.combine, PP.Classes.__init__, K.Run.delete, PP.Modules.callee, lock.compare
+STALE = {}
+
+
+def stale_interface(self, fn):
+    """Interfaces kept by name, across projects: an edited callee keeps its old interface."""
+    if fn not in STALE:
+        STALE[fn] = SP.Project.real_interface(self, fn)
+    return STALE[fn]
+
+
+SP.Project.real_interface = SP.Project.interface
+
+
+def blind_classes(self, mods):
+    real_classes_init(self, mods)
+    self.outside = set()
+
+
+def kept_keys(self, s, t):
+    keys = dict(s.keys)
+    out = real_delete(self, s, t)
+    for a in out:
+        a.keys.update(keys)
+    return out
+
+
+def fresh_always(fn, run, signature):
+    import dataclasses
+    face = real_combine(fn, run, signature)
+    return dataclasses.replace(face, fresh=True)
+
+
+def blind_base(self, info, b):
+    got = PP.Classes.real_base(self, info, b)
+    return "builtin" if got == "*" else got
+
+
+PP.Classes.real_base = PP.Classes.base
 M = lang.PYTHON.methods
 FAULTS = [  # (what, the changes, the checks that may catch it)
     ("forget keeps names that a nested function rebinds", [(K.State, "forget", keeps("shared"))]),
@@ -110,4 +149,18 @@ FAULTS = [  # (what, the changes, the checks that may catch it)
     ("the lock file does not compare the obligations", [(lock, "stale", lambda lock, sources: [])]),
     ("the lock file says proved if anything is", [(lock, "verdict", lambda obs: "proved" if any(o["result"] == "proved" for o in obs or ()) else "not proved")]),
     ("what AnTT refuses counts as accepted", [(P, "admitted", lambda d: True)]),
+    # milestone B
+    ("a gateway hash misses the names that may be rebound", [(SP, "gateway", lambda exports, top, open_names: real_gateway(exports, top, []))]),
+    ("a call result is taken from a stale interface", [(SP.Project, "interface", stale_interface)]),
+    ("a call result that others hold is taken as new", [(SP, "combine", fresh_always)]),
+    ("an attribute fact ignores assignments from outside", [(PP.Classes, "__init__", blind_classes)]),
+    ("a family with a base that the project does not show has facts", [(PP.Classes, "base", blind_base)]),
+    ("a method of self is resolved though a subclass replaces it", [(PP.Classes, "replaced", lambda self, q, name: False)]),
+    ("a key survives a deletion", [(K.Run, "delete", kept_keys)]),
+    ("pop leaves its key", [(M, ("map", "pop"), dataclasses.replace(M["map", "pop"], key=True))]),
+    ("monkeypatching from another module is not seen", [(PP.Modules, "patches", lambda self, info: None)]),
+    ("a call into another library has no assumption", [(PP.Modules, "callee", lambda self, mod, f, local, owner=None: PP.Modules.callee1(self, mod, f, local, owner))]),
+    ("the lock does not compare the interfaces used", [(lock, "compare", lambda l, now: real_compare(l, {**now, "files": {f: {n: {**e, "uses": l["files"].get(f, {}).get(n, {}).get("uses", {})} for n, e in es.items()} for f, es in now["files"].items()}}))]),
+    ("the top-level hash leaves out what a def runs on import", [(PP, "running", lambda n: None)]),
+    ("a lazy import is taken for an eager one", [(PP, "import_text", lambda n: (PP.ast.dump(n, annotate_fields=False), False))]),
 ]

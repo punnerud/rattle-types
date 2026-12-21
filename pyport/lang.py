@@ -60,7 +60,7 @@ METHODS |= {("text", "encode"): octets, ("text", "format"): text, ("text", "case
             ("tuple", "index"): S("int", value=(0, "self")), ("tuple", "count"): S("int", value=(0, "self")),
             ("map", "get"): S("any"), ("map", "keys"): S("any"), ("map", "values"): S("any"), ("map", "items"): S("any"),
             ("map", "copy"): S("map"), ("map", "pop"): S("any", change=("any",)), ("map", "clear"): S("none", change=("any",)),
-            ("map", "update"): S("none", change=("more",), keeps=True), ("map", "setdefault"): S("any", change=("more",), keeps=True),
+            ("map", "update"): S("none", change=("more",), keeps=True), ("map", "setdefault"): S("any", change=("more",), keeps=True, key=True),
             ("map", "popitem"): S("tuple", length=(2, 2), change=("any",)),
             ("set", "add"): S("none", change=("any",), keeps=True), ("set", "discard"): S("none", change=("any",)),
             ("set", "remove"): S("none", change=("any",))}

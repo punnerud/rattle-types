@@ -199,17 +199,60 @@ class Watched(ast.NodeTransformer):
         return self.generic_visit(n)
 
 
-class Programs:
-    """Functions on ints i.., lists xs.., and a map d, where calls in between change what they can reach."""
+HELPERS = """
+GL = [1, 2, 3]
+def two(): return [1, 2]
+def pair(a): return (a, a)
+def text(): return 'abc'
+def held(): return GL
+def made_kept():
+    ys = [1, 2]
+    keep(ys)
+    return ys
+def some_list(i):
+    if i > 0: return [1, 2, 3]
+    return []
+def down(n):
+    if n <= 0: return [1]
+    return down(n - 1) + []
+class KBase:
+    size = (1, 2)
+    def __init__(self):
+        self.t = (1, 2)
+        self.xs = [1, 2]
+        self.d = {'k': 1}
+        self.n = 3
+    def h(self): return (1, 2)
+    def wipe(self): self.xs = []
+    def other(self): pass
+"""
 
-    def __init__(self, r):
-        self.r = r
+
+class Programs:
+    """Functions on ints i.., lists xs.., and a map d, where calls in between change what they can reach. With
+    project: also calls of the program's own functions, whose results the checker takes from their interfaces, and
+    half of the time f is a method, whose receiver's attributes the class describes."""
+
+    def __init__(self, r, project=False):
+        self.r, self.project, self.method = r, project, project and r.random() < .5
 
     def make(self):
         r = self.r
         self.ints, self.lists, self.n = ["i1", "i2"], ["xs", "ys"], 0
+        if not self.project:
+            body = self.block(1, r.randint(3, 7), False)
+            return f"def f(i1, i2, xs, ys, o):\n{body}\n"
+        head = self.text = HELPERS
+        if r.random() < .3:                       # an assignment in the class that changes what the attributes hold
+            head = head.replace("    def other(self): pass", r.choice(["    def other(self): self.t = (0,)", "    def other(self): self.xs = ()", "    def other(self): self.t = []"]))
+        if r.random() < .2:
+            head += r.choice(["def spoil(b): b.t = ()\n", "def spoil(b): b.xs = 0\n", "two = some_list\n"])
+        self.text = head
+        if self.method:
+            body = "\n".join("    " + x for x in self.block(1, r.randint(3, 7), False).split("\n"))
+            return f"{head}\nclass K(KBase):\n    def f(self, i1, i2, xs, ys, o):\n{body}\n"
         body = self.block(1, r.randint(3, 7), False)
-        return f"def f(i1, i2, xs, ys, o):\n{body}\n"
+        return f"{head}\ndef f(i1, i2, xs, ys, o):\n{body}\n"
 
     def int(self, d=2):
         r = self.r
@@ -240,6 +283,7 @@ class Programs:
     def stmt(self, depth, loop):
         r, pad, xs = self.r, " " * depth, self.r.choice(self.lists)
         k = r.choice(["int", "int", "get", "get", "get", "set", "append", "pop", "new", "alias", "call", "slice", "attr", "divide", "shift", "keys", "guard"]
+                     + ["result", "result", "mine"] * self.project
                      + ["if", "if", "for", "while", "each", "try", "nested", "comp"] * (depth < 4) + ["jump"] * loop)
         inner = lambda m=2: self.block(depth + 1, r.randint(1, m), loop)
         turn = lambda m=3: self.block(depth + 1, r.randint(1, m), True)
@@ -248,6 +292,18 @@ class Programs:
             s = f"{pad}{v} = {self.int()}" if r.random() < .7 or v == "j" else f"{pad}{v} {r.choice(['+=', '-='])} {self.int(1)}"
             self.ints += [v] if v not in self.ints else []
             return s
+        if k == "result":                         # a list or tuple from a function of the program
+            v = r.choice(["xs", "ys", "zs"])
+            self.lists += [v] if v not in self.lists else []
+            between = r.choice(["", "", f"{pad}shrink_kept()\n", f"{pad}keep({v})\n", f"{pad}GL.clear()\n", f"{pad}o.touch()\n"])
+            return f"{pad}{v} = {r.choice(['two()', 'some_list(i1)', 'pair(i2)', 'held()', 'made_kept()', 'down(i1)', 'text()'])}\n{between}{pad}{v}[{r.choice(['0', '1', '-1', '2'])}]"
+        if k == "mine":
+            me = "self" if self.method else "o2"
+            pre = "" if self.method else f"{pad}o2 = KBase()\n"
+            return pre + pad + r.choice([f"{me}.t[{r.choice(['0', '1', '-1', self.int(1)])}]", f"{me}.xs[{r.choice(['0', '1', self.int(1)])}]",
+                                         f"if len({me}.xs) > 1: {me}.xs[1]", f"{me}.xs = []", f"{me}.xs.pop()", f"{me}.wipe()", f"{me}.other()",
+                                         f"poke({me})", f"spoil({me})" if "spoil" in self.text else f"{me}.n = 0", f"7 // {me}.n", f"{me}.h()[1]",
+                                         f"{me}.d['k']", f"del {me}.d['k']", f"{me}.d.clear()", f"{me}.size[1]"])
         if k == "get":
             return f"{pad}{xs}[{r.choice([self.int(), self.int(1), '0', '-1'])}]"
         if k == "set":
@@ -343,24 +399,48 @@ def world(failed):
 
     def shrink(xs):
         del xs[1:]
-    return {"_op": op, "_get": get, "_set": put, "tick": tick, "shrink": shrink, "keep": kept.append, "some": lambda i: i - 1,
+    def poke(x):                                  # outside the program: the project cannot see this
+        x.t, x.xs = (), []
+    return {"_op": op, "_get": get, "_set": put, "tick": tick, "shrink": shrink, "keep": kept.append, "some": lambda i: i - 1, "poke": poke,
             "shrink_kept": lambda: [x() if callable(x) else x.clear() for x in kept]}, Box
 
 
-SEEN = {}
+SEEN, SEEN_B = {}, {}
 
 
-def programs(need, r, size):
-    """No site that the checker would prove may fail in a run in which its assumptions hold."""
-    SEEN.clear()
-    SEEN.update({"sites": 0, "proved": 0, "moved": 0, "runs": 0, "failures": 0, "moved failures": 0, "excused": 0})
+def project_plans(src, unit):
+    from pyport.project import Modules, translate
+    mods = Modules({"m": (ast.parse(src), src.split("\n"), False)})
+    info, n = mods.node(unit)
+    run = K.check(translate(mods, info, n, unit.partition(":")[2]), lang.PYTHON, mods.project.context(unit))
+    p = P.Planner(run)
+    return {key: p.plan(s) for key, s in run.sites.items()}, run
+
+
+def programs(need, r, size, project=False):
+    """No site that the checker would prove may fail in a run in which its assumptions hold. With project: the
+    program has functions and a class of its own, whose interfaces and attributes the checker uses."""
+    seen = SEEN if not project else SEEN_B
+    seen.clear()
+    seen.update({"sites": 0, "proved": 0, "moved": 0, "runs": 0, "failures": 0, "moved failures": 0, "excused": 0, "with a fact": 0, "not tried": 0})      # with a fact: proved, and not without the project
     for _ in range(size):
-        src = Programs(r).make()
-        rs, run = plans(src)["f"]
+        prog = Programs(r, project)
+        src = prog.make()
+        if project:
+            rs, run = project_plans(src, "m:K.f" if prog.method else "m:f")
+            tree = ast.parse(src)
+            node = next(n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name == "f")
+            alone = K.check(loose.function(loose.Module(tree), node, "f"), lang.PYTHON)       # the same, as milestone A sees it
+            pa = P.Planner(alone)
+            seen["with a fact"] += sum(x.status == "proved" and (k not in alone.sites or pa.plan(alone.sites[k]).status != "proved") for k, x in rs.items())
+        else:
+            rs, run = plans(src)["f"]
+        tried = not getattr(run, "too_large", False)      # over the checker's budget: no result, nothing claimed ("not tried")
+        seen["not tried"] += not tried
         code = compile(ast.fix_missing_locations(Watched().visit(ast.parse(src))), "<random>", "exec")
-        SEEN["sites"] += len(rs)
-        SEEN["proved"] += sum(x.status == "proved" for x in rs.values())
-        SEEN["moved"] += sum(x.status == "moved" for x in rs.values())
+        seen["sites"] += len(rs)
+        seen["proved"] += sum(x.status == "proved" for x in rs.values())
+        seen["moved"] += sum(x.status == "moved" for x in rs.values())
         for _ in range(12):
             failed = set()
             env, Box = world(failed)
@@ -370,26 +450,26 @@ def programs(need, r, size):
             given = {"i1": args[0], "i2": args[1], "xs": list(xs), "ys": list(args[3]), "o": world(set())[1]()}      # as at the call
             try:
                 exec(code, env)
-                env["f"](*args)
+                (env["K"]().f if project and prog.method else env["f"])(*args)
             except (ZeroDivisionError, IndexError, KeyError, ValueError, TypeError, AttributeError, OverflowError, MemoryError, UnboundLocalError, NameError):
                 pass
-            SEEN["runs"] += 1
-            SEEN["failures"] += len(failed)
-            for key in failed:
+            seen["runs"] += 1
+            seen["failures"] += len(failed)
+            for key in failed if tried else ():
                 x = rs.get(key)
                 need(x is not None, "a site without a result", key, src)
                 if x.status == "moved":
-                    SEEN["moved failures"] += 1
+                    seen["moved failures"] += 1
                     if not all(asked(p, given) for p in x.preconditions):
                         continue                              # the caller broke it
                 elif x.status != "proved":
                     continue
                 classes = {c for c, _ in x.assumptions}
-                if classes & {"fixed", "alias"}:              # these arguments are lists, and may be one
-                    SEEN["excused"] += 1
+                if classes & {"fixed", "alias"} or project and "closed" in classes:      # these arguments are lists, and may
+                    seen["excused"] += 1                  # be one; poke() sets attributes where the project cannot see
                     continue
                 need(False, x.status, "and it failed in CPython", key, x, args, "\n" + src)
-    return SEEN["runs"]
+    return seen["runs"]
 
 
 # ---- the trusted lists, against CPython
@@ -435,6 +515,7 @@ def trusted(need, r, size):
             after, c = len(me), sig.change
             need(after == before if c is None else after == before + c[1] if c[0] == "by" else after == c[1] if c[0] == "to" else after >= before if c[0] == "more" else True,
                  "a trusted method's change", kind, name, before, after)
+            need(not sig.key or args[0] in me, "a trusted method's key", kind, name, args, me)
         n += worked
         untried += [f"{kind}.{name}"] * (not worked)
     for name, sig in lang.FUNCTIONS.items():

@@ -16,7 +16,8 @@ says what has to be trusted, and section 13 what another language would need.
 | Core AST and evaluator in AnTT (`antt/`) | built; AnTT admits all of it, with no axiom and no hole |
 | Survey of the standard library (`survey/`) | built, measured |
 | Checking path: obligations for division, indexing and shifts (`shared/`, `loose.py`, `lang.py`, `refute.py`) | built, tested, measured on a fixed sample |
-| Written types, types for attributes and `self`, subtree results, porting proofs | **designed only** |
+| Milestone B: units across modules, call results from checked interfaces, receivers and attribute kinds, map keys, gateways, lock file across files, import policy, shape hashes (`shared/project.py`, `shared/hashing.py`, `pyport/project.py`) | built, tested, measured (11.1, 11.4) |
+| Written types, subtree results as proofs, porting proofs, Rattle functions in the tree | **designed only** |
 
 Commands: `./run_tests.sh`, `./run_tests.sh --faults`, `antt/check.sh [--no-cache]`,
 `python3 survey/survey.py`, `python3 survey/measure.py`, `python3 -m pyport.lock write|prove|check`. The checking path has its own
@@ -659,25 +660,206 @@ The list then names the failing function.
 
 ## 11. Next steps
 
-### 11.1 Milestone B: across files, with gateways
+### 11.1 Milestone B: across files, with gateways (built; measured in 11.4)
 
-Names qualified by module, imports, one verdict per module, and Rattle functions in the same tree.
+Names qualified by module, imports followed, one verdict per module. **Rattle nodes in the same tree: not done.** Nothing
+of it fell out cheaply: the checking tree has no node for a Rattle function, and a Rattle function's contract would need
+the type language of 9.4, which is not built.
 
-**A module is reduced to its gateway:** the interfaces of the functions, constants and classes that other modules use. If
-those hashes are unchanged, the search for what must be proved again stops at the module's edge. The subtree results
-above it are still worked out again, since they depend on what is below.
+**The units.** `pyport/project.py` reads a set of modules as text and names each function `module:name` and each method
+`module:Class.method`. A call becomes a `tree.Call` node to a unit only where the text leaves no other reading:
 
-The gateway must also cover:
+| Call | Resolved when |
+|---|---|
+| `f(..)` | `f` is bound once in the module, by a `def` without decorators, or by `from m import f` of such a name (followed through re-exports) |
+| `m.f(..)`, `a.b.f(..)` | `m` is bound once by an import of a module of the project, and `f` is as above in it |
+| `self.f(..)` in a method of `C` | `C`'s whole family of classes is in the project (no base that it can't see, no metaclass, no class decorator), `f` is defined once in `C` or in its chain of single bases, no other class of the family defines `f`, and no instance attribute `f` is set. The result lists `closed`: no subclass outside the project replaces `f` |
 
-- **top-level code that runs on import.** It can change other modules, register things and raise. A module whose top level
-  does more than define names has that code's hash in its gateway;
-- **anything that can rebind names:** `global`, star imports, `setattr` on a module or class, `globals()`, monkeypatching
-  seen in the source. Each exported name is either bound once, or listed as open to rebinding;
-- for a class: its bases, its attributes' types, and what its decorators and metaclass may change;
-- the trusted entries and the assumptions that an exported interface rests on.
+A name is **open**, and never resolved, if anything may rebind it: bound more than once, `global`, a star import,
+`globals()`, `vars()`, `locals()`, `exec`, `eval`, `__import__` or `__dict__` anywhere in its module, or `m.name = ..`,
+`setattr(m, ..)` or `delattr(m, ..)` anywhere in the project. Monkeypatching that the project does not show stays a
+standing assumption.
 
-**Equal subtrees are stored once,** by hash. A proof may be reused only where its assumptions and its context are equal
-too: the same code under another binding of a name is another claim.
+**Call results** (`shared/project.py`). Each unit has two results, as in section 10: its own obligations, and its
+**interface**: what a caller may take from a call. The interface is worked out by check.py on the callee's own tree: at
+every return (and at the end, if the function can reach it, as None) it records the kind of the value, its length if
+check.py holds it as a constant, the bounds of an int that is a constant or a sum of naturals, and whether the object is
+new, that is, never escaped in the callee. The helper (`linear.py`) is never asked, so an interface needs no proof of
+its own; it carries the callee's assumptions, as "in module:f: ..". A call's effects stay unknown: it forgets as an
+unknown call does, and only its result is known. A result that is not new escapes in the caller, so later unknown code
+may change it.
+
+- **Order.** The units that a unit reaches are worked out first, by strongly connected components of the resolved calls.
+  A call inside its own component is **not tried**: the interface of a recursive function is not used for its own calls,
+  since that would need the induction of 10.1. The result is the same whatever order the units are asked in.
+- **A generator or coroutine** returns an object of kind `other`; a function that never returns has the kind `none`.
+
+**The receiver and its attributes** (section 11.3). In a method of a class whose family the project shows whole, the
+receiver is an object of kind `other` with the stated assumption `self`: it is an instance of the class. For an attribute
+`x`, the family's class bodies and every `self.x = e` in its methods are read; if every value has one kind by its syntax
+alone (a display, a literal, `list()` or the like, or a parameter with a declared kind), reads of `self.x` give that kind,
+with a constant length for tuples and texts that all agree, and rest on `closed`: the project shows every place that sets
+it. The fact is dropped for a name that is set anywhere else in the project (`b.x = ..`, `setattr(b, "x", ..)`, `del b.x`),
+a name that the family defines as a method, property or any value of unknown kind (it may be a descriptor), and for the
+whole family if it defines `__getattr__`, `__getattribute__`, `__setattr__`, `__delattr__` or descriptor methods, or if
+its module calls `setattr` with a computed name. Reads and stores of such attributes run no code, so they need no
+`operators` assumption. Lists in attributes have no length fact: anyone with the object may change them.
+
+**Map keys.** Known keys came from literal maps, stores and `in` tests already. Added: a store `d[k] = v` into a value of
+unknown type by a key that no sequence takes (a text, a tuple) records the key, under the guess that `d` is a map; the
+keys of a literal map with spreads (`{**a, "k": 1}`); `dict(k=1)`; `d.setdefault(k, v)`, by a field `key` of the trusted
+entry that the trusted-list test checks against CPython. Deletion, `pop`, `clear`, `popitem` and unknown calls lose them as
+before.
+
+**Gateways.** A module's gateway is one hash (`shared/project.py`, `gateway`) of
+
+- the interface hash of each unit that other modules of the set call, and a hash of the binding of every other name that
+  they import from it;
+- the hash of the top-level code that does more than define names: everything at module level but imports, docstrings,
+  literal assignments, and `def`s and classes without decorators, default values, keywords or code in their bodies. A
+  **lazy import** (Python 3.15) moves the imported module's top-level code to the first use, so if any import is lazy,
+  all imports with their laziness are part of this hash;
+- the names that may be rebound, as above, or `*` for all.
+
+If a gateway is unchanged, the search for what to work out again stops at the module's edge. A unit is worked out again
+only if its own key changed: its checking tree (with its module's constants and its receiver's facts), or the interface
+hash of a unit that it calls.
+
+**The lock file** (`pyport/lock.py`, format 2) keeps, beside milestone A's fields, each function's interface hash (`face`)
+and the interfaces that it used (`uses`), and per file the gateway with its parts, the names that others use (`exports`),
+and one verdict for the module: `proved` only if every function in it is proved or has no obligations. `check` works all of
+it out again with the standard library and the checker alone, without AnTT, and asks for a new proof wherever an
+interface used has changed. A module verdict that its functions do not give is stale.
+
+**Import policy** (`pyport/project.py`). A call from one library (top-level package) into another follows the policy of
+the one called: `assumed` by default, where the result lists `library`, "the library runs as its source reads" (no C
+version in its place, the version that was read); `boundary`, where it lists a check at run time of the result, which is
+named but **not inserted**: inserting it is not built; `verified`, with no assumption. Nothing marks a library as verified
+yet. In strict mode only verified libraries are used, and a call into any other is unknown.
+
+**Hashes for reuse** (`shared/hashing.py`). Beside the exact hash of a tree (every field but places), a **shape hash**
+numbers local names by first use, so `a - b` and `b - a` differ and a pure rename of locals gives the same hash; and every
+subtree has its exact hash, so that a `Store` keeps equal subtrees once. A result may be reused only under `reuse_key`: the
+shape, together with the interfaces used, the module's constants, the receiver's facts, and the language. Nothing reuses
+a result by it yet: the measurement in 11.4 says how much could be. Rattle nodes are not in the same store: there are
+no Rattle nodes in the checking tree (above).
+
+**"Not tried"** is a result of its own: no proof was attempted, because AnTT was not run or the function was over the
+checker's budget. "Unknown" means it was tried, and failed.
+
+### 11.4 Milestone B, measured
+
+**Recheck** (`survey/recheck.py`, on the installed library, edited in memory). "Without" is what a build tool does with
+files: the edited module and every module that imports it, directly or not, are worked out again whole. "With" is what
+the gateways leave: functions whose own key changed. A `body` edit adds a statement and keeps the result; a `result` edit
+adds a return of an empty tuple behind a condition that is not known.
+
+| Function | Edit | Modules | Functions | Without | With | Modules visited | Its interface |
+|---|---|---|---|---|---|---|---|
+| `json.decoder:py_scanstring` | body | 6 | 25 | 17 | 1 | 2 | same |
+| `json.scanner:py_make_scanner` | body | 6 | 25 | 18 | 1 | 1 | same |
+| `tomllib._parser:skip_chars` | body | 4 | 39 | 39 | 1 | 1 | same |
+| `tomllib._re:match_to_datetime` | result | 4 | 39 | 39 | 1 | 1 | same (it was unknown before) |
+| `urllib.parse:_splitport` | body | 6 | 231 | 211 | 1 | 1 | same |
+| `urllib.parse:_splitport` | result | 6 | 231 | 211 | 7 | 3 | changed |
+| `email._encoded_words:decode_b` | body | 29 | 535 | 481 | 1 | 1 | same |
+| `email._encoded_words:decode_b` | result | 29 | 535 | 481 | 2 | 3 | changed |
+| `email.utils:_has_surrogates` | result | 29 | 535 | 481 | 9 | 7 | changed |
+| `email._header_value_parser:get_addr_spec` | body | 29 | 535 | 481 | 1 | 1 | same |
+| `email._header_value_parser:get_addr_spec` | result | 29 | 535 | 481 | 4 | 2 | changed |
+
+- The time to find what to work out again, interfaces of the edited module and of the modules visited included, was 0.0
+  to 67 s per edit; most of it is check.py on the callees of the large modules of `email`. The old keys are worked out
+  beforehand, as a lock file would hold them.
+- The `json.decoder` body edit visits 2 modules though its interface is the same: the gateway of `json.decoder` also
+  holds the bindings that other modules import from it, and `json/__init__.py` imports `JSONDecodeError` and `JSONDecoder`
+  by name; the visit found nothing to work out again there.
+- What is "worked out again" here is the key: a function in the "with" column must be proved again. The subtree results
+  above it (section 10) are not built.
+
+**On the fixed sample** (`survey/SAMPLE-B.txt`, one run with the code frozen; per site in
+`survey/sample-results-B.jsonl`), beside milestone A (9.6):
+
+| Obligations | All | Proved | Refuted | Moved | Unknown | Not tried |
+|---|---|---|---|---|---|---|
+| A: all | 816 | 281 (34.4%) | 0 | 26 (3.2%) | 509 (62.4%) | (counted as unknown) |
+| B: all | 815 | 282 (34.6%) | 0 | 25 (3.1%) | 505 (62.0%) | 3 (0.4%) |
+| A: trivial / repeated | 71 / 34 | all | | | | |
+| B: trivial / repeated | 72 / 34 | all | | | | |
+| **A: the others** | **711** | **176 (24.8%)** | 0 | **26 (3.7%)** | **509 (71.6%)** | |
+| **B: the others** | **709** | **176 (24.8%)** | 0 | **25 (3.5%)** | **505 (71.2%)** | **3 (0.4%)** |
+| proved with no assumption, A / B | | 13 / 13 | | | | |
+| proved with no guessed assumption (only stated ones, or none), A / B | | 14 / 15 | | | | |
+
+Of milestone A's 509 unknowns, 4 left "unknown": 3 are the sites of a function over the checker's budget, now **not
+tried** (a reclassification, nothing proved); 1, a store into an attribute that the class shows is a map, has no
+obligation. One unknown call result became proved, and it is trivial now: the callee's interface gives the tuple's
+length (`pathlib.types:_JoinablePath.anchor`). One moved site became unknown: the receiver is now an object of the
+project, no longer guessed to be a map. 4 unknown items by a text changed only their reason. 5 proofs changed their
+assumptions, and one of them (`('guess', 'operators')` to `('closed',)`) now rests on no guessed assumption. The whole
+run took 514 s of wall time, reading the library and building the project included. Per function, the checker took 418
+s in all (A: 83 s) and AnTT 51 s (A: 49 s); median 0.023 s, but two functions took 171 s (`sqlite3.dump:_iterdump`, A:
+3.6 s) and 136 s (`difflib:unified_diff`, A: 8.7 s). The time of a function includes the interfaces of the callees
+that it is the first to need, each worked out by checking the callee, and their callees in turn; interfaces are kept
+in memory, so later functions reuse them. Nothing bounds this yet: a time budget for interfaces is not built, and the
+lock file records each interface's hash but no interface is read back from it instead of being worked out.
+
+**Plainly: on the fixed sample, milestone B moves almost nothing.** The machinery works and is tested, and it pays in
+code whose callees and classes are simple; the library's functions mostly are not (below).
+
+**On the development set** (the other 300 functions, with AnTT; milestone A's tools on the same set beside it):
+
+| The others | Proved | Moved | Unknown | Not tried | Proved with no assumption |
+|---|---|---|---|---|---|
+| A | 171 | 44 | 488 | (counted as unknown) | 26 |
+| B | 173 | 43 | 473 | 8 | 26 |
+
+Of the 15 fewer unknowns, 8 are a function over the checker's budget, now counted as not tried; 6 are stores into maps
+held in attributes, which have no obligation once the attribute is known to be a map (this rests on `self` and `closed`,
+which a site with no obligation does not list: a gap in the report); 3 were proved (a key that a test showed, a loop
+index, a call result with a known tuple length). One proved site became unknown (`idlelib.pyparse:Parser._study2`,
+`code[p]`: in A it rested on three guesses; in B the guess about a method's result is lost; the cause is not found), and
+one moved site became unknown because the receiver is now known to be an object of the project, not a guessed map.
+Six proofs changed their assumptions: a guess that a method name means a builtin kind became `closed`, or the guesses
+about the receiver became `self` and `closed`.
+
+**How much repeats** (`survey/shapes.py`, every function and method of the installed library, 72 s): of 16,266
+functions, 14,734 bodies are distinct by exact hash, and 1,904 functions share their body with another. The shape hash
+gives 14,791 distinct, since it also covers the parameters, which the exact hash of a body leaves out; 1,905 functions
+share a shape. So a rename of locals alone almost never makes two library functions equal: reuse by shape would gain
+about one function over reuse by exact hash. Of 271,049 subtrees with something under them, a store keeps 195,480
+(72.1%) once.
+
+**Why the gain is small.** Of the calls in the 300 functions, 97 could be resolved, and most interfaces in the library
+say nothing usable: functions return values of several kinds, or values that check.py does not hold as constants. An
+interface is only the callee's facts, never a guess; giving it more needs written types (9.3) or proofs of the callee's
+result (10.1).
+
+**Tests of milestone B** (`./run_tests.sh --loose`): "facts across functions" (planted cases, each first shown to fail in
+CPython, and safe cases that must be proved with no more than the listed assumptions), "gateways and the lock" (edits of
+one module and what each must change, lazy imports on 3.15, strict mode, the library assumption), "hashes of trees", and
+"random programs, project": 300 random programs with helper functions, a class and edits that rebind, patch and spoil,
+each run 12 times in CPython with every obligation watched. No proved obligation failed except where it rested on an
+assumption that the program broke on purpose (`closed`: a helper sets attributes where the project cannot see).
+Planted faults: 13 new ones, one per new rule (a gateway that leaves out open names; a stale interface; a result always
+new; attribute facts that ignore outside stores; an unseen base taken as builtin; a replaced method resolved; keys kept
+after a deletion; `pop` keeping its key; patches from other modules ignored; no library assumption; the lock ignoring
+the interfaces used; top-level defaults and decorators left out of the gateway; a lazy import taken as eager). Each is
+caught. Two were missed at first (the open names, and the unseen base) and got tests of their own.
+
+**Not built, or not done, in milestone B:**
+
+- Rattle functions in the same tree, and Rattle nodes in the same hash store.
+- Insertion of run-time checks at a `boundary` library; marking a library as `verified` (the policy exists, nothing
+  is verified, so strict mode resolves no call into another library).
+- Induction for recursive functions: a call inside its own cycle is not tried.
+- Reuse of a result by shape hash: the key is defined and tested; nothing reads it back.
+- A site with no obligation because an attribute is known to be a map does not list the assumptions (`self`,
+  `closed`) that this rests on.
+- A time budget for working out interfaces (two sample functions took over two minutes each).
+- One regression on the development set is not explained (`idlelib.pyparse:Parser._study2`, above).
+- The checking path reads Python 3.10 and 3.11 code (`ast.TryStar` is guarded; tried on 3.10.18), but the tests run on
+  3.15 only.
 
 ### 11.2 Proofs on demand (right after B)
 
@@ -692,7 +874,12 @@ too: the same code under another binding of a name is another claim.
 
 ### 11.3 Objects
 
-Types for attributes and for `self`. The survey says that nothing else opens as much.
+Types for attributes and for `self`. The survey says that nothing else opens as much. **A first part is built** in
+milestone B (11.1, "the receiver and its attributes"): kinds of attributes by their syntax, constant lengths of tuples
+and texts, and `self.f()` resolved, all resting on `closed`. **Not built:** types of attributes that need more than the
+syntax of the values (a value from a call, a parameter without a declared kind), lengths of lists held in attributes,
+`__slots__`, dataclass fields as a source of their own (they are read as class-level annotations only if they have a
+literal default), properties, and objects other than the receiver (`b.x` where `b` is an argument of a known class).
 
 ## 12. What is trusted, and what is not proved
 
@@ -707,7 +894,9 @@ Types for attributes and for `self`. The survey says that nothing else opens as 
 | `emit_antt.py`: core to AnTT text | tested through the runs that it writes. It drops names |
 | AnTT's kernel, with its native numbers | `"native-extensions": ["nat"]`: what these compute is trusted |
 | SHA-256 | no collisions |
-| Assumptions about the program | no monkeypatching, no other threads, arguments of exactly the annotated type |
+| `shared/project.py`: that an interface says only what check.py held at every return, and that a call result is new only where no return gave away its object | **not proved.** Interfaces take constants and kinds from check.py's state, never the helper's opinion, so they add no proof obligation; what stands against a mistake: the project random programs and planted cases run in CPython, planted faults |
+| `pyport/project.py`: that a resolved call reaches the unit that it names, that the open names are all found, and that a class's attribute facts see every assignment in the project | **not proved.** Read from the syntax; tested with planted cases that rebind, patch, decorate, subclass and set from outside, each run in CPython |
+| Assumptions about the program | no monkeypatching that the project does not show, no other threads, arguments of exactly the annotated type. Milestone B adds stated ones that each result lists: a receiver is an instance of its class (`self`), the project shows every place that sets an attribute or replaces a method (`closed`), another library runs as its source reads (`library`) |
 
 Nothing here is a proof about Python code as CPython runs it, and no Rattle code has been written in this part.
 
@@ -726,6 +915,9 @@ no language's parser. Python is the first adapter. There is no second one yet.
 | the names of the errors that a failed obligation raises | `lang.py` |
 | optional: inputs that break an obligation, from its own evaluator | `refute.py` |
 | optional, for editing a file in place: source to core to source, byte for byte | `front.py`, `layout.py` |
+| for a project: the units (functions, methods) by qualified name, every call that it can resolve as a `Call` node with what the resolution rests on, and nothing resolved where a name may be rebound | `project.py` |
+| for a project: a method's receiver and the facts of its class's attributes (`Function.me`), or none | `project.py`, `Classes` |
+| for a project: each module's top-level code that does more than define names, its open names, and its import policy | `project.py`, `lock.py` |
 
 **Rules that differ between languages** are parameters or separate nodes:
 
@@ -753,4 +945,8 @@ The name and version of the language are fields of every key, so results never c
 **What still has Python in the shared part:** the AnTT library is named `pyport`, and `Core.antt` and `Eval.antt` name
 Python's errors and hold its division. The porting core `core.py`, `index.py` and `lock.py` live in the adapter's package,
 with Python's error and type names in the core's nodes, and `lock.py` reads Python source. They move when a second
-language needs them.
+language needs them. From milestone B: `shared/project.py` and `shared/hashing.py` read no language, but the shape of
+`Function.me` (a receiver and its attributes) is modelled on Python's `self`; a language without methods leaves it empty.
+The import policy (`assumed`, `boundary`, `verified`) is language-neutral in meaning but lives in `pyport/project.py`,
+and the gateway's parts other than the hash (which names are open, what top-level code does more than define names) are
+worked out by the adapter. The lock file's module section is written by `pyport/lock.py`.

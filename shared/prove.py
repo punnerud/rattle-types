@@ -8,7 +8,8 @@ to try; its opinion never becomes a result.
   moved     it follows from a condition on the arguments, given as a precondition. AnTT accepted that it does, and
             that the condition has an example. The function itself does not show that the condition holds
   refuted   an input of the declared types breaks it, and was run (the adapter's work: refute)
-  unknown   none of these, with a reason
+  unknown   none of these, with a reason: it was tried, and failed
+  not tried no proof was attempted: AnTT was not run, or the function was over the checker's budget
   none      there is no obligation, e.g. because the operation formats a text
 """
 import hashlib
@@ -423,9 +424,9 @@ def admitted(d):
         and not (d.get("errors") or d.get("goals") or d.get("depends_on_holes") or d.get("depends_on_unadmitted"))
 
 
-def results(f, language, antt, module):
+def results(f, language, antt, module, context=None):
     """The results of one function's obligations, {(kind, place): Result}, and what was run."""
-    run = check(f, language)
+    run = check(f, language, context)
     planner = Planner(run)
     plans = {}
     for key, site in run.sites.items():
@@ -440,6 +441,6 @@ def results(f, language, antt, module):
             method = "constants" if r.trivial else "omega" if any("omega" in planner.texts[n] for n in r.theorems) else "hypothesis"
             r.attempts += ((method, sum(antt.times.get(n, 0) for n in r.theorems), set(r.theorems) <= set(yes)),)
         if r.status in ("proved", "moved") and not set(r.theorems) <= set(yes):
-            r.status, r.reason = "unknown", "AnTT did not accept a proof that the helper expected" if antt else "not checked by AnTT"
+            r.status, r.reason = ("unknown", "AnTT did not accept a proof that the helper expected") if antt else ("not tried", "not checked by AnTT")
             r.trivial = r.repeat = False
     return plans, run, planner, yes

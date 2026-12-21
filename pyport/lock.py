@@ -183,11 +183,14 @@ def versions():
     return {**LANGUAGE, **VERSIONS}
 
 
-def decide(file, name, antt, module=None):
+def decide(file, name, antt, module=None, project=None, unit=None):
     """The obligations of one function in the order of its text, as a lock file keeps them. Without `antt` they are
-    only stated: what AnTT would have to accept."""
+    only stated: what AnTT would have to accept. project, unit: the calls take their results from the interfaces."""
     module = module or loose.Module(file.tree)
-    plans, _, planner, _ = loose.results(module, file.units[name], name, [x.decode("utf-8", "replace") for x in file.lines], antt, "Lock")
+    if project is not None and project.info(unit.partition(":")[0]) is not None:
+        module = project.info(unit.partition(":")[0]).loose
+    plans, _, planner, _ = loose.results(module, file.units[name], name, [x.decode("utf-8", "replace") for x in file.lines], antt, "Lock",
+                                         project if unit else None, unit)
     return [r.record(planner.texts) for _, r in sorted(plans.items(), key=lambda x: (x[0][1], x[0][0]))]
 
 
@@ -205,15 +208,24 @@ def prove(sources, antt, old=None):
     lock = make(sources)
     keep = {(f, n) for f, n, state, _ in compare(old, lock) if state in ("unchanged", "below")} if old else set()
     keep -= {(f, n) for f, n, _ in stale(old, sources)} if old else set()
+    names, project = project_of(sources)
     for f, es in lock["files"].items():
         file = File(sources[f])
         module = loose.Module(file.tree)
         for n, e in es.items():
             was = old["files"][f][n].get("obligations") if (f, n) in keep else None
-            e["obligations"] = was if was is not None else decide(file, n, antt, module)
+            e["obligations"] = was if was is not None else decide(file, n, antt, module, project, f"{names.get(f)}:{n}")
             e["result"] = verdict(e["obligations"])
+        if f in lock["modules"]:
+            lock["modules"][f]["verdict"] = module_verdict(es)
     lock["prover"] = getattr(antt, "build", None) or (old or {}).get("prover")
     return lock
+
+
+def module_verdict(es):
+    """One verdict per module: proved only if every function in it is proved or has no obligations."""
+    got = {e["result"] for e in es.values()}
+    return "no obligations" if got <= {"no obligations"} else "proved" if got <= {"proved", "no obligations"} else NOT_PROVED
 
 
 def stale(lock, sources):
@@ -226,6 +238,7 @@ def stale(lock, sources):
         if "refuted" in (o["result"], p["result"]):
             return o["result"] == p["result"] and o.get("example") == p.get("example")
         return o["result"] not in ("proved", "moved") or o["proof"] and said(o) == said(p)
+    names, project = project_of(sources)
     for f, es in lock["files"].items():
         file = File(sources[f]) if f in sources else None
         module = loose.Module(file.tree) if file else None
@@ -234,22 +247,84 @@ def stale(lock, sources):
                 if e["result"] != NOT_PROVED and e.get("obligations") is None:
                     out.append((f, n, "a result without obligations"))
                 continue
-            now = decide(file, n, None, module)
+            now = decide(file, n, None, module, project, f"{names.get(f)}:{n}")
             if len(now) != len(e["obligations"]) or not all(map(holds, e["obligations"], now)):
                 out.append((f, n, "an obligation changed"))
             elif e["result"] != verdict(e["obligations"]):
                 out.append((f, n, "the result is not what its obligations say"))
+        m = lock.get("modules", {}).get(f)
+        if m and "verdict" in m and m["verdict"] != module_verdict(es):
+            out += [(f, n, "the module's verdict is not what its functions say") for n in es]
+    return out
+
+
+def module_name(path):
+    """The module that a file is, by its path: a/b.py is a.b, a/__init__.py is a."""
+    parts = os.path.normpath(path)[:-3].split(os.sep) if path.endswith(".py") else [os.path.normpath(path)]
+    parts = [p for p in parts if p not in (".", "")]
+    return ".".join(parts[:-1] if parts[-1] == "__init__" and len(parts) > 1 else parts)
+
+
+def project_of(sources):
+    """The files as one project (pyport/project.py): {path: module name}, and the project."""
+    from .project import Modules
+    names, mods = {}, {}
+    for path, src in sorted(sources.items()):
+        try:
+            tree = File(src).tree
+        except (SyntaxError, ValueError):
+            continue
+        names[path] = module_name(path)
+        mods[names[path]] = (tree, src.decode("utf-8", "replace").split("\n"), path.endswith("__init__.py"))
+    return names, Modules(mods)
+
+
+def gateways(files, sources):
+    """Each function's interface (`face`) and the interfaces it uses; each module's gateway. DESIGN.md section 11.1."""
+    from shared import project as SP
+    names, mods = project_of(sources)
+    out = {}
+    for path, es in files.items():
+        mod = names.get(path)
+        for n, e in es.items():
+            unit = f"{mod}:{n}"
+            face = mods.project.interface(unit)
+            run = mods.project.runs.get(unit)
+            e["face"] = face.digest()
+            e["uses"] = dict(sorted(run.context.used.items())) if run is not None else {}
+    for path in files:
+        mod = names.get(path)
+        info = mods.info(mod)
+        if info is None:
+            continue
+        used = {g: d for p, es in files.items() if p != path for e in es.values() for g, d in e["uses"].items() if g.partition(":")[0] == mod}
+        imported = set()
+        for p, m in names.items():                    # from mod import name, in the other files
+            other = mods.info(m)
+            if p != path and other is not None:
+                imported |= {a.name for x in ast.walk(other.tree) if isinstance(x, ast.ImportFrom) and other.absolute(x) == mod for a in x.names}
+        imported = sorted(imported)
+        for name in imported:                         # what other modules import by name, whatever it is
+            if f"{mod}:{name}" not in used:
+                b = info.binds.get(name)
+                used[name] = SP.digest("binding", [repr(b), [ast.dump(x) for x in info.tree.body if name in loose.stored([x])]])
+        opened = sorted(n for n, b in info.binds.items() if len(b) > 1 or n in info.loose.rebound) + sorted(mods.open.get(mod, ()))
+        if info.star or info.dynamic:
+            opened.append("*")
+        out[path] = {"gateway": SP.gateway(used, info.top, opened), "top": info.top, "open": opened, "exports": dict(sorted(used.items()))}
     return out
 
 
 def make(sources):
     """The lock of {file name: bytes}."""
     files = {name: functions(src) for name, src in sorted(sources.items())}
-    return {"format": 1, "versions": versions(), "files": files, "root": root(files)}
+    modules = gateways(files, sources)
+    return {"format": 2, "versions": versions(), "files": files, "modules": modules, "root": root(files, modules)}
 
 
-def root(files):
-    return digest("root", pack([[f, n, e["subtree"]] for f, es in sorted(files.items()) for n, e in sorted(es.items())]))
+def root(files, modules=None):
+    return digest("root", pack([[[f, n, e["subtree"], e.get("face"), e.get("uses")] for f, es in sorted(files.items()) for n, e in sorted(es.items())],
+                                sorted((f, m["gateway"]) for f, m in (modules or {}).items())]))
 
 
 def compare(lock, now):
@@ -269,6 +344,8 @@ def compare(lock, now):
             why += [f"{part} changed" for part in ("kind", "interface", "body", "assumes") if was[part] != e[part]]
             why += [f"interface of {g} changed" for g in e["calls"]
                     if g != n and g in old and old[g]["interface"] != es[g]["interface"]]
+            why += [f"the checked interface of {g} changed" for g, d in sorted(e.get("uses", {}).items()) if was.get("uses", {}).get(g) != d]
+            why += [f"no longer calls {g}" for g in sorted(set(was.get("uses", {})) - set(e.get("uses", {})))]
             state = "prove" if why else "below" if was["subtree"] != e["subtree"] else "unchanged"
             rows.append((f, n, state, "; ".join(why)))
         rows += [(f, n, "gone", "") for n in old if n not in es]

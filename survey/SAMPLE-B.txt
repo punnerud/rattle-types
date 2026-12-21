@@ -1,0 +1,79 @@
+Milestone B: the checking path across modules, on the same fixed sample of survey/sample.json (300 functions, not
+redrawn, seed unchanged). Made by `python3 survey/measure.py --tag B` with the code frozen (tests, planted faults and
+AnTT passed on that code first), one function at a time, each through AnTT with an empty cache of its own, on the
+efficiency cores of an M-series Mac. Nothing else heavy ran: before and after the run the only other Python processes
+were idle. Each function is checked inside the project of the whole installed library: calls resolved, interfaces of
+callees, receivers and attribute kinds. Per site: survey/sample-results-B.jsonl; milestone A's: sample-results.jsonl.
+
+A first attempt crashed after 77 functions in the measuring script's own bookkeeping (counting known calls looked up
+the interface of a call inside its own cycle, which is not stored). That line was fixed, nothing else, and the whole
+sample was run again from the start; the table below is that second run.
+
+Milestone A, the others (not trivial, not repeated): 711; proved 176 (13 with no assumption, 14 with no guessed
+assumption), moved 26, unknown 509.
+
+Per site, A against B: 4 unknown "an item by a text" are now "a map may lack the key" (still unknown); 3 unknown sites of
+a function over the checker's budget are now "not tried"; 1 unknown call result is proved (trivial: the callee's
+interface gives a tuple's length); 1 unknown attribute store is no obligation (the attribute is known to be a map);
+1 moved is now unknown (the receiver is an object of the project, no longer guessed to be a map). 5 proofs changed
+their assumptions: 4 gained `closed` or `self`, and of these 1 lost its guesses entirely; 1 lost the guesses about a
+method name and a length.
+
+sample: 300 functions, 868 sites; Python 3.15.3; tools 2a3d4dd3846ce46a1fd5bb3260acc865
+
+                                               all        proved       refuted         moved       unknown     not tried
+every obligation                               815     282 34.6%       0  0.0%      25  3.1%     505 62.0%       3  0.4%
+  trivial: its goal has no unknowns             72      72 100.0%       0  0.0%       0  0.0%       0  0.0%       0  0.0%
+  repeated: met before on the same paths        34      34 100.0%       0  0.0%       0  0.0%       0  0.0%       0  0.0%
+  the others                                   709     176 24.8%       0  0.0%      25  3.5%     505 71.2%       3  0.4%
+    division                                    24       8 33.3%       0  0.0%       2  8.3%      14 58.3%       0  0.0%
+    index                                      680     168 24.7%       0  0.0%      21  3.1%     488 71.8%       3  0.4%
+    shift                                        5       0  0.0%       0  0.0%       2 40.0%       3 60.0%       0  0.0%
+sites without an obligation (text formatting, storing in a map): 53
+
+of the other obligations that are proved: 13 with no assumption, 163 with; 15 with no guessed assumption (only stated ones, or none)
+    144  guess      a value has a kind that its use suggests
+    139  operators  operators of unknown values run no code that matters
+     36  fixed      unknown code does not change a length
+     24  method     a method name means a builtin kind
+      5  alias      two arguments are not the same object
+      4  test       a test says what kind a value has
+      3  name       a module-level name is not rebound
+      3  closed     the project shows every place that sets an attribute or replaces a method
+      1  declared   a declared type is true
+      1  self       a method's receiver is an instance of its class
+
+of the other obligations that are moved: 2 with no assumption, 23 with; 2 with no guessed assumption (only stated ones, or none)
+     23  guess      a value has a kind that its use suggests
+     17  operators  operators of unknown values run no code that matters
+      4  fixed      unknown code does not change a length
+      1  test       a test says what kind a value has
+      1  name       a module-level name is not rebound
+      1  declared   a declared type is true
+
+why unknown
+    159  an item by a text
+    109  the result of a call
+     76  an attribute or its length
+     41  an item or slice of a container
+     38  a number or length that a loop changes
+     27  a length that an unknown call may change
+     25  nothing is known of an argument or its length, and the condition could not be moved
+     13  a map may lack the key
+     11  an item by a tuple
+      3  % on a value that may be a text to format
+      2  the divisor is a float
+      1  no sequence or map of the language itself
+
+functions with every obligation proved: 67 of 300; given up as too large for separate paths: 1
+nodes 24992, of them Unknown 826 (3.31%)
+seconds per function, whole                median   0.330   95%   2.487   most 170.667   sum   468.6
+seconds per function, without AnTT         median   0.023   95%   2.158   most 170.667   sum   418.0
+seconds per function, AnTT, where it ran   median   0.367   95%   0.409   most   0.609   sum    50.6
+
+attempts, in milliseconds (search: the helper's, which settles nothing; the others: in AnTT)
+  constants       72 tried     72 worked   median     5.83   95%     7.75
+  hypothesis      36 tried     36 worked   median     1.00   95%     1.91
+  omega          199 tried    199 worked   median     6.39   95%    20.46
+  search         623 tried    307 worked   median     0.60   95%    21.42
+the helper expected a proof and AnTT refused: 0

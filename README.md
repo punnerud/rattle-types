@@ -5,9 +5,12 @@ is `shared/`). Rattle-style types for ordinary Python functions, checked by [AnT
 proof checker. The goal is to give **many** Python functions types such as `0 <= i < len(xs)`, prove them
 automatically where possible, and recheck only what changed. Porting single functions to Rattle comes second.
 
-> **Status: first obligations proved.** For division, indexing and shifts in ordinary code, AnTT proves 25% of the
-> obligations that are not trivial, on a fixed random sample of the standard library. Almost all of these rest on
-> stated assumptions about types. Written types, and types for objects, are designed, not built.
+> **Status: milestone B built, and it moves almost nothing on the sample.** For division, indexing and shifts in ordinary
+> code, AnTT proves 25% of the obligations that are not trivial, on a fixed random sample of the standard library.
+> Almost all of these rest on stated assumptions about types. Milestone B adds checking across modules (calls resolved,
+> callees' checked interfaces, gateways per module, the receiver and its attributes, more map keys): tested against
+> CPython and with planted faults, but on the fixed sample it proves one more obligation (a trivial one) and settles
+> no more without assumptions. Written types are designed, not built.
 
 ## What works
 
@@ -21,7 +24,11 @@ automatically where possible, and recheck only what changed. Porting single func
 | Obligations for `//`, `%`, `/`, indexing and shifts, each proved, refuted, moved to the caller, or unknown | measured: [survey/SAMPLE.txt](survey/SAMPLE.txt) |
 | Lemmas for Python's `//` and `%` on Rattle's integers (`antt/src/Floor.antt`) | AnTT admits them |
 | Survey of the standard library (`survey/`) | measured |
-| Written types, types for objects, whole call subtrees, dependencies across files | designed in [DESIGN.md](DESIGN.md), or planned |
+| Across files (milestone B): names qualified by module, imports followed, calls resolved, each function's checked interface used by its callers, gateways per module, one verdict per module (`shared/project.py`, `pyport/project.py`) | tested against CPython, with planted faults; measured |
+| Methods: the receiver as an instance of its class, attribute kinds from the class, `self.f()` resolved (`pyport/project.py`) | tested against CPython, with planted faults |
+| Lock file across files: interfaces used, gateways, module verdicts; still checked by plain Python | tested |
+| Shape hashes and stored subtrees (`shared/hashing.py`) | tested, measured; no result is reused by them yet |
+| Written types, whole call subtrees as proofs, Rattle functions in the same tree | designed in [DESIGN.md](DESIGN.md), or planned |
 
 The subset is small: int, bool, bytes and flat lists, with annotations. Everything else is rejected with a place and a
 reason. Of the 16,266 functions in Python's standard library, 2 fit it whole. So the checking path does not reject a
@@ -33,22 +40,30 @@ On the fixed sample of 300 library functions (816 obligations):
 |---|---|---|---|---|
 | all | 281 | 26 | 0 | 509 |
 | without the 105 that a trivial check settles | 176 (24.8%), 13 with no assumption | 26 | 0 | 509 (71.6%) |
+| milestone B, all | 282 | 25 | 0 | 505, and 3 not tried |
+| milestone B, without the 106 that a trivial check settles | 176 (24.8%), 13 with no assumption, 15 with no guessed one | 25 | 0 | 505 (71.2%), and 3 not tried |
+
+Milestone B's results: [survey/SAMPLE-B.txt](survey/SAMPLE-B.txt) and DESIGN.md 11.4, with what a recheck saves when one
+library function changes (with gateways, 1 to 9 functions to work out again; without, 17 to 481).
 
 Median 0.32 s per function, 95th percentile 1.7 s, proofs checked by AnTT included.
 
 ## Try it
 
-Python 3.12 or later, standard library only. The scripts run at low priority on a Mac.
+Python 3.12 or later, standard library only (the checking path also reads 3.10 and 3.11 code, untested there). The scripts
+run at low priority on a Mac.
 
 ```sh
 ./run_tests.sh             # all checks, about a minute
 ./run_tests.sh --faults    # planted faults that the checks must catch, about two minutes
-./run_tests.sh --loose     # the checking path; with --faults, its planted faults
+./run_tests.sh --loose     # the checking path and milestone B, about 8 minutes; with --faults, its planted faults (--part=0/2 and 1/2: halves, about 13 minutes each)
 python3 -m pyport.lock write my.lock samples/*.py
 python3 -m pyport.lock prove my.lock samples/*.py      # needs AnTT; the results of each obligation
 python3 -m pyport.lock check my.lock      # what changed since, and why; never runs the checked code
 python3 survey/survey.py
 python3 survey/measure.py  # needs AnTT: the fixed sample of 300 library functions; it goes on where it stopped
+python3 survey/recheck.py  # what one edit in a library module makes work out again, with gateways and without
+python3 survey/shapes.py   # how much of the library repeats, by exact and shape hashes
 antt/check.sh --no-cache   # needs a built checkout of Rattle in ../rattle, or ANTT=/path/to/antt
 ```
 

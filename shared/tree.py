@@ -56,6 +56,7 @@ class Sig:
     value: tuple = (None, None)   # of an int result
     change: object = None         # the receiver's length: None, ("by", n), ("more",), ("to", n) or ("any",)
     keeps: bool = False           # an argument may be stored
+    key: bool = False             # afterwards the first argument is a key of the receiver
 
 
 def node(cls):
@@ -157,6 +158,13 @@ class Unknown(Loose):    # any value, any effect
     reads: tuple
     why: str
     shown: str = "a value"
+@node
+class Call(Loose):       # a call of a function that the adapter has resolved to one unit of the project, `fn` its
+    fn: str              # qualified name. Its effects are unknown, as for Unknown; its result is what that function's
+    reads: tuple         # own checked interface says (shared/project.py), or anything if there is none
+    why: str
+    shown: str = "a value"
+    assumes: tuple = ()  # (class, text) of what the resolution rests on, such as "no subclass replaces the method"
 
 
 # ---- statements. A target is a Name, Item, Cut, Attr, Make (list or tuple) or Star
@@ -233,6 +241,9 @@ class Function(Loose):
     generator: bool      # or a coroutine: the body runs after the call
     shared: frozenset    # local names that a nested function rebinds
     constants: dict      # module-level names that the module binds once: name -> (kind, the number or the length)
+    me: object = None    # a method's receiver, or None: {"param": its name, "class": the class, "tag": (class, text) of
+                         # the assumption that it is one, "attrs": {name: (kind, length, assumptions)} of attributes
+                         # whose reads run no code, "data": names whose stores run no code}
 
 
 NODES = {c for c in list(globals().values()) if isinstance(c, type) and issubclass(c, Loose) and c is not Loose}
