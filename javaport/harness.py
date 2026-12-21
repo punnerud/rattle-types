@@ -10,7 +10,16 @@ value, or an error of the same kind.
   random   random programs over int, long and an int array, as in tests/looser.py: assignments, compound assignments,
            if, loops, array reads and stores, all operators
 
-    python3 -m javaport.harness [--programs N] [--runs M] [--seed S] [--fault NAME]
+  calls    Java only (`java-calls` in the output): random programs of several classes, lowered from javac's
+           attributed tree (javaport/resolve.py). Static calls to another class with overloads (int, long, char
+           arguments, two arguments, variable arity), private static helpers that call each other, a final class with
+           final and plain fields, field initializers, a superclass constructor, this(..), private and final instance
+           methods, calls with an explicit receiver, field reads and stores through aliases, a receiver that may be
+           null, reference == and != (objects, arrays, null), compile-time constants of another class, and, in some
+           programs, a virtual call on an object whose class is chosen at run time. The lowering must refuse that
+           call: a run that reaches it must stop in the evaluator with that reason, and nowhere else.
+
+    python3 -m javaport.harness [--programs N] [--runs M] [--seed S] [--calls N] [--lang java,kotlin,java-calls]
 """
 import argparse
 import collections
@@ -22,6 +31,8 @@ import sys
 import time
 from pathlib import Path
 
+from . import resolve
+from shared import tree as T
 from .evaluate import Run
 from .jvm_run import CLASSES, FLAGS, HERE, SCRATCH, TMP, compile_java, dump_java, env, jdk21
 
@@ -197,7 +208,13 @@ def java_expr(e):
         return "xs.length"
     if k == "cmp":
         return f"{java_expr(e[2])} {e[1]} {java_expr(e[3])}"
+    if k == "java":                      # the call programs: Java text with expressions in it
+        return "(" + java_parts(e[2]) + ")"
     raise ValueError(k)
+
+
+def java_parts(parts):
+    return "".join(p if isinstance(p, str) else java_expr(p) for p in parts)
 
 
 def kotlin_expr(e):
@@ -251,6 +268,8 @@ def java_stmts(body, ind="        "):
             out.append(f"{ind}if (xs.length >= 0) return {java_expr(s[1])};")
         elif k == "final":
             out.append(f"{ind}return {java_expr(s[1])};")
+        elif k == "java":
+            out.append(ind + java_parts(s[1]))
     return out
 
 
@@ -382,14 +401,15 @@ def same(model, jvm):
     return model == jvm
 
 
-def lowered(lang, src_path):
-    """{method name: checking tree} of one source file."""
+def lowered(lang, src_path, syntax=False):
+    """{method name: checking tree} of one source file. Java is lowered from javac's attributed tree; syntax=True
+    gives the lowering of the parse tree alone, which has no types but those that the method declares."""
     if lang == "java":
         from .jlower import functions
-        _, recs = dump_java([src_path])
+        _, recs = dump_java([src_path]) if syntax else resolve.dump_attributed([src_path])
         r = next(iter(recs))
         assert r["ok"], r["errors"]
-        return {name.split(".")[-1]: f for name, _, f, _ in functions(r["tree"])}
+        return {name.split(".")[-1]: f for name, _, f, _ in functions(r["tree"], syntax=syntax)}
     from .klower import kotlin_functions
     from .ktdump import dump
     _, recs = dump([src_path])
@@ -417,6 +437,11 @@ def check(lang, cases, programs, inputs, faults=()):
         stamp.write_text(text)
     cls = "G" if lang == "java" else "GKt"
     trees = lowered(lang, src)
+    if lang == "java":                               # attribution must change no tree of these programs
+        from shared import hashing
+        plain = lowered(lang, src, syntax=True)
+        stats["methods whose tree differs from the lowering of the syntax alone"] = sum(
+            1 for n in trees if n not in plain or hashing.exact(trees[n]) != hashing.exact(plain[n]))
     jvm = JVM([out, KLIB / "kotlin-stdlib.jar"])
     try:
         calls = [(name, args) for name, _, _, _, ins in cases for args in ins]
@@ -450,12 +475,275 @@ def check(lang, cases, programs, inputs, faults=()):
             "disagreements": bad[:15]}
 
 
+# ---- call programs: several classes, calls between units, objects (Java only)
+class CallGen(Gen):
+    """Random programs with calls and objects. Program n is the entry GC.q<n>(a, b, c, xs), private static helpers
+    GC.h<n>_<j> that may call the ones before them, and its own classes B<n>, P<n> (final, extends B<n>), H<n>
+    (static methods and overloads) and, if `virtual`, Q<n> and R<n> (R overrides Q.v)."""
+
+    OPS = ["+", "-", "*", "&", "|", "^", "<<", ">>", ">>>"] * 3 + ["/", "%"]     # fewer runs that end in a division by zero
+
+    def __init__(self, r):
+        super().__init__(r)
+        self.n, self.xs, self.rate, self.helpers, self.virtual, self.objects, self.entry = 0, True, 0.0, 0, False, False, 0
+
+    def expr(self, t, d, names):
+        if d > 0 and self.r.random() < self.rate:
+            e = self.special(t, d, names)
+            if e is not None:
+                return e
+        e = Gen.expr(self, t, d, names)
+        if e[0] in ("index", "call") and self.r.random() < 0.6:      # and fewer that end in an index out of range
+            return self.lit(t)
+        return self.lit(t) if not self.xs and e[0] in ("index", "len") else e
+
+    def special(self, t, d, names):
+        r, n = self.r, self.n
+        sub = lambda u: self.expr(u, d - 1, names)
+        objs = [k for k, v in names.items() if v == "P"]
+        forms = []
+        virtual = [k for k, v in names.items() if v == "Q"]
+        if t == "i" and virtual and r.random() < 0.5:
+            return ("java", t, [f"{r.choice(virtual)}.v(", sub("i"), ")"])
+        if t == "i":
+            forms += [lambda: [f"H{n}.f(", sub("i"), ")"], lambda: [f"H{n}.f(", sub("i"), ", ", sub("i"), ")"],
+                      lambda: [f"H{n}.f((char) ", sub("i"), ")"], lambda: [f"H{n}.open(", sub("i"), ")"],
+                      lambda: [f"H{n}.K"], lambda: [f"H{n}.f((short) ", sub("i"), ")"]]
+            # the width of a call's result: an int result wraps at 32 bits before a shift, a division or a comparison
+            forms += [lambda: [f"H{n}.id(", sub("i"), f") {r.choice(['>>>', '>>', '/', '<<'])} ", sub("i")],
+                      lambda: [f"H{n}.id(", sub("i"), ") * ", sub("i"), " < ", sub("i"), " ? 1 : 2"]]
+            forms.append(lambda: [f"H{n}.g("] + [x for k in range(r.randint(0, 3)) for x in ((", " if k else ""), sub("i"))] + [")"])
+            if objs:
+                forms += [lambda: [f"{r.choice(objs)}.m3(", sub("i"), ")"], lambda: [f"{r.choice(objs)}.{r.choice(['x', 'z', 'base', 'w'])}"]] * 2
+        else:
+            forms += [lambda: [f"H{n}.f(", sub("l"), ")"], lambda: [f"H{n}.L"],
+                      lambda: [f"(long) (H{n}.id(", sub("i"), f") {r.choice('*+-')} ", sub("i"), ")"],     # .. and before it widens
+                      lambda: [f"H{n}.id(", sub("i"), f") {r.choice('*+-')} H{n}.id(", sub("i"), ") + ", sub("l")]] * 2
+            if self.helpers and self.xs:
+                forms += [lambda: [f"h{n}_{r.randrange(self.helpers)}(", sub("i"), ", ", sub("i"), ", ", sub("l"), ", xs)"]] * 2
+            if objs:
+                forms += [lambda: [f"{r.choice(objs)}.m2(", sub("l"), ")"], lambda: [f"{r.choice(objs)}.{r.choice(['y', 'u'])}"],
+                          lambda: [f"P{n}.both({r.choice(objs)}, {r.choice(objs)})"]]
+        return ("java", t, r.choice(forms)())
+
+    def cond(self, names):
+        r, n = self.r, self.n
+        objs = [k for k, v in names.items() if v == "P"]
+        c = r.random()
+        if self.objects and c < 0.3:
+            op = r.choice(["==", "!="])
+            arrays = [k for k, v in names.items() if v == "A"]
+            if objs and c < 0.15:
+                return ("java", "b", [f"{r.choice(objs)} {op} {r.choice(objs + ['null'])}"])
+            if arrays and c < 0.22:
+                return ("java", "b", [f"{r.choice(arrays)} {op} {r.choice(arrays + ['xs'])}"])
+            a, b = self.lit("i"), self.lit("l")          # two objects with the same fields are not the same object
+            return ("java", "b", [f"new P{n}(", a, ", ", b, f") {op} new P{n}(", a, ", ", b, ")"])
+        return Gen.cond(self, names)
+
+    def stmts(self, names, d, n):
+        r, k, out = self.r, self.n, []
+        for _ in range(n):
+            c = r.random()
+            objs = [x for x, v in names.items() if v == "P"]
+            name = f"o{len(names)}"
+            if not self.objects or c >= 0.34:
+                out += Gen.stmts(self, names, d, 1)
+            elif self.virtual and c < 0.05:
+                out.append(("java", [f"Q{k} {name} = ", self.cond(names), f" ? new R{k}() : new Q{k}();"]))
+                names[name] = "Q"
+            elif c < 0.09 or not objs:
+                args = [self.expr("i", 2, names), ", ", self.expr("l", 2, names)] if r.random() < 0.7 else [self.expr("i", 2, names)]
+                out.append(("java", [f"P{k} {name} = new P{k}(", *args, ");"]))
+                names[name] = "P"
+            elif c < 0.12:
+                out.append(("java", [f"P{k} {name} = {r.choice(objs)};"]))
+                names[name] = "P"
+            elif c < 0.16:
+                out.append(("java", [f"P{k} {name} = ", self.cond(names), f" ? {r.choice(objs)} : null;"]))
+                names[name] = "P"
+                self.nullable.add(name)
+            elif c < 0.19:
+                out.append(("java", [f"int {name}n = xs.length; int[] {name} = new int[{name}n];" if r.random() < 0.6 else f"int[] {name} = xs;"]))
+                names[name] = "A"
+            elif c < 0.26:
+                f, t = r.choice([("y", "l"), ("z", "i"), ("base", "i"), ("u", "l")])
+                out.append(("java", [f"{r.choice(objs)}.{f} {r.choice(['=', '+=', '='])} ", self.expr(t, 2, names), ";"]))
+            elif c < 0.29:
+                out.append(("java", [f"{r.choice(objs)}.m2(", self.expr("l", 2, names), ");"]))
+            elif self.virtual or c < 0.31:
+                if not self.virtual:
+                    out += Gen.stmts(self, names, d, 1)
+                    continue
+                out.append(("java", [f"Q{k} {name} = ", self.cond(names), f" ? new R{k}() : new Q{k}();"]))
+                names[name] = "Q"
+            else:
+                out += Gen.stmts(self, names, d, 1)
+        return out
+
+    def body(self, helpers):
+        self.xs, self.rate, self.objects, self.helpers, self.nullable = True, 0.3, True, helpers, set()
+        names = {"a": "i", "b": "i", "c": "l"}
+        first = []
+        if self.virtual and helpers == self.entry:   # the entry of a virtual program calls v() at once, on a Q or an R
+            first = [("java", [f"Q{self.n} q0 = (a & 1) == 0 ? new R{self.n}() : new Q{self.n}();"]),
+                     ("java", ["if (xs.length >= 0) return q0.v(", self.expr("i", 1, names), ");"])]
+            names.update(q0="Q")
+        got = self.stmts(names, 2, self.r.randint(2, 6))
+        # the result depends on every local of the outer block and on the fields of its objects, so that a wrong
+        # value anywhere is likely to show
+        end = ["(", self.expr("l", 3, names), ")"]
+        if helpers == self.entry:                    # the width of an int result, on the arguments themselves
+            end.append(f" ^ (long) (H{self.n}.id(a) * 65537) ^ (H{self.n}.id(b) + 2147483647 >>> 3) ^ H{self.n}.id(b) / 3 * 2L")
+        for k, v in names.items():
+            if v in "il" and k not in "abc":
+                end.append(f" ^ {k}")
+            elif v == "P":                           # one that may be null ends the run with NullPointerException
+                end.append(f" ^ {k}.y ^ {k}.z ^ {k}.base ^ {k}.u")
+        return fix_aug(first + got + [("final", ("java", "l", end))])
+
+    def one(self, t, names, d=2):
+        """An expression for a method of the program's own classes: no array, no calls, no objects."""
+        self.xs, self.rate, self.objects = False, 0.0, False
+        return java_expr(self.expr(t, d, dict(names)))
+
+    def program(self, n):
+        r = self.r
+        self.n, self.virtual = n, r.random() < 0.12
+        F = {"x": "i", "z": "i", "base": "i", "w": "i", "y": "l", "u": "l"}
+        k, kl = {"k": "i", **F}, {"k": "l", **F}
+        lines = [
+            f"class B{n} {{",
+            f"    int base; int w = {self.one('i', {}, 1)};",
+            f"    B{n}(int b0) {{ base = {self.one('i', {'b0': 'i', 'w': 'i'})}; }}",
+            "}",
+            f"final class P{n} extends B{n} {{",
+            f"    final int x; long y; int z; long u = {self.one('l', {'w': 'i'}, 1)};",
+            f"    P{n}(int x0, long y0) {{ super({self.one('i', {'x0': 'i'})}); this.x = {self.one('i', {'x0': 'i', 'y0': 'l', 'base': 'i'})}; "
+            f"y = {self.one('l', {'x0': 'i', 'y0': 'l', 'x': 'i', 'u': 'l'})}; }}",
+            f"    P{n}(int x0) {{ this({self.one('i', {'x0': 'i'})}, {self.one('l', {'x0': 'i'}, 1)}); z = {self.one('i', {'x0': 'i', 'x': 'i', 'y': 'l'})}; }}",
+            f"    private int m1(int k) {{ return {self.one('i', k)}; }}",
+            f"    final int m3(int k) {{ return m1({self.one('i', k)}) ^ this.z; }}",
+            f"    long m2(long k) {{ z += 1; return {self.one('l', kl)}; }}",
+            f"    static long both(P{n} p, P{n} q) {{ return p.m1({self.one('i', {}, 1)}) + q.y; }}",
+            "}",
+            f"class H{n} {{",
+            f"    static final int K = {r.choice([1 << 20, 65536, -7, 1 << 30, 46341])} + 1;",
+            f"    static final long L = {r.choice([1 << 40, -(1 << 33), 3])}L * 3;",
+            "    static int id(int a) { return a; }",
+            f"    static int f(int a) {{ return {self.one('i', {'a': 'i'})}; }}",
+            f"    static long f(long a) {{ return {self.one('l', {'a': 'l'})}; }}",
+            f"    static int f(int a, int b) {{ return {self.one('i', {'a': 'i', 'b': 'i'})}; }}",
+            f"    static int g(int... ks) {{ int s = {r.randint(1, 99)}; for (int k : ks) s = s * 31 + k; return s + ks.length; }}",
+            f"    private static int hid(int a) {{ return {self.one('i', {'a': 'i'})}; }}",
+            f"    static int open(int a) {{ return hid({self.one('i', {'a': 'i'})}) + 1; }}",
+            "}"]
+        if self.virtual:
+            lines += [f"class Q{n} {{ int v(int k) {{ return {self.one('i', {'k': 'i'})}; }} }}",
+                      f"class R{n} extends Q{n} {{ int v(int k) {{ return {self.one('i', {'k': 'i'})}; }} }}"]
+        self.entry = r.randint(0, 2)
+        helpers = [self.body(j) for j in range(self.entry)]
+        return {"n": n, "virtual": self.virtual, "classes": lines, "helpers": helpers, "body": self.body(len(helpers))}
+
+
+def call_sources(programs):
+    """One file: the class GC with every entry and helper, then each program's own classes."""
+    lines, rest = ["class GC {"], []
+    for p in programs:
+        for j, h in enumerate(p["helpers"]):
+            lines.append(f"    private static long h{p['n']}_{j}(int a, int b, long c, int[] xs) {{")
+            lines += java_stmts(h)
+            lines.append("    }")
+        lines.append(f"    static long q{p['n']}(int a, int b, long c, int[] xs) {{")
+        lines += java_stmts(p["body"])
+        lines.append("    }")
+        rest += p["classes"]
+    return "\n".join(lines + ["}"] + rest) + "\n"
+
+
+def call_programs(n, runs, seed):
+    r = random.Random(seed)
+    g = CallGen(r)
+    programs = [g.program(i) for i in range(n)]
+    return programs, [[g.args() for _ in range(runs)] for _ in programs]
+
+
+def check_calls(programs, inputs):
+    """The call programs, lowered from javac's attributed tree, in the evaluator and on the JVM."""
+    work = SCRATCH / "harness" / "calls"
+    work.mkdir(parents=True, exist_ok=True)
+    text = call_sources(programs)
+    src, out = work / "GC.java", CLASSES / "h-calls"
+    stamp = out / ".source"
+    src.write_text(text)
+    if not (stamp.exists() and stamp.read_text() == text):
+        subprocess.run(["taskpolicy", "-b", f"{jdk21()}/bin/javac", f"-J-Djava.io.tmpdir={TMP}", "-J-XX:ActiveProcessorCount=2",
+                        "-J-Xss16m", "-d", str(out), str(src)], check=True, env=env(jdk21()))
+        stamp.write_text(text)
+    project, recs = resolve.project_of([src])
+    assert all(r["ok"] for r in recs), [r["errors"] for r in recs]
+    stats, bad, why = collections.Counter(), [], collections.Counter()
+    jvm = JVM([out])
+    try:
+        for p, ins in zip(programs, inputs):
+            f = project.tree(f"GC:q{p['n']}(int,int,long,int[])")
+            for args in ins:
+                run = Run(f, units=project.tree)
+                model = run.call([list(a) if isinstance(a, list) else a for a in args])
+                got = jvm.call("GC", f"q{p['n']}", [list(a) if isinstance(a, list) else a for a in args])
+                stats["runs"] += 1
+                stats["obligations watched"] += len(run.watch) + len(run.inner)
+                stats["obligations that failed in a run"] += sum(1 for w in run.watch + run.inner if not w[-1])
+                if got[0] == "err":
+                    stats[f"JVM threw: {got[1]}"] += 1
+                if model[0] == "ok":
+                    stats["runs that returned a value"] += 1
+                if model[0] == "stuck":
+                    if p["virtual"] and model[1] == resolve.VIRTUAL:
+                        stats["refused, as it must be: the run reached a virtual call"] += 1
+                    else:
+                        stats["model stuck"] += 1
+                        bad.append((f"q{p['n']}", args, model, got))
+                elif same(model, got):
+                    stats["agree"] += 1
+                else:
+                    stats["disagree"] += 1
+                    bad.append((f"q{p['n']}", args, model, got))
+    finally:
+        jvm.close()
+    kinds = collections.Counter()
+    for fn in sorted(project.trees):                 # what the programs that ran are made of
+        f = project.trees[fn]
+        if f is None:
+            continue
+        for kind, reason in project.reports.get(fn, []):
+            if kind == "unknown":
+                why[reason] += 1
+        for x in T.walk(f.body):
+            if isinstance(x, T.Call):
+                m = project.methods.get(x.fn)
+                mods = m[0]["sym"]["mods"] if m else []
+                kinds["new" if ":<new>(" in x.fn else "constructor on this" if ":<init>(" in x.fn else
+                      "static, private" if "static" in mods and "private" in mods else "static" if "static" in mods else
+                      "private instance" if "private" in mods else "final instance or final class"] += 1
+            elif isinstance(x, T.Attr):
+                kinds["field read or store"] += 1
+            elif isinstance(x, T.Cmp) and x.ops[0] in ("same", "notsame"):
+                kinds["reference == or !="] += 1
+    stats["programs"] = len(programs)
+    stats["programs with a virtual call"] = sum(1 for p in programs if p["virtual"])
+    stats["units lowered"] = sum(1 for f in project.trees.values() if f is not None)
+    return {"stats": dict(stats), "attribution": project.header.get("attribution"), "in the lowered units": dict(sorted(kinds.items())),
+            "unknown reasons in the lowered units": dict(why), "disagreements": bad[:15]}
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--programs", type=int, default=300)
     ap.add_argument("--runs", type=int, default=12)
     ap.add_argument("--seed", type=int, default=1)
-    ap.add_argument("--lang", default="java,kotlin")
+    ap.add_argument("--lang", default="java,kotlin,java-calls")
+    ap.add_argument("--calls", type=int, default=300)
     ap.add_argument("--fault", action="append", default=[])
     a = ap.parse_args(argv)
     r = random.Random(a.seed)
@@ -465,7 +753,10 @@ def main(argv=None):
     out = {}
     for lang in a.lang.split(","):
         t = time.time()
-        out[lang] = check(lang, EDGE, programs, inputs, tuple(a.fault))
+        if lang == "java-calls":                     # its own random stream: the other programs are as they were
+            out[lang] = check_calls(*call_programs(a.calls, a.runs, a.seed + 1000003))
+        else:
+            out[lang] = check(lang, EDGE, programs, inputs, tuple(a.fault))
         out[lang]["seconds"] = round(time.time() - t, 1)
     json.dump(out, sys.stdout, indent=1, default=str)
     print()

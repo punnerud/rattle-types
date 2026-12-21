@@ -8,6 +8,9 @@
 // a literal {"lit": type, "v": text}. Positions ("@") are not part of the tree and are left out of every comparison.
 //
 // Options: -source N (default: this javac's own), -nopos.
+//
+// AttrDump.java (same folder) reuses this writer after javac's attribution: it sets `hook`, which may add fields to a
+// node. With no hook, as here, the output is the parse tree alone.
 import com.sun.source.tree.*;
 import com.sun.source.util.*;
 import javax.lang.model.element.Modifier;
@@ -27,6 +30,14 @@ public class TreeDump {
     static CompilationUnitTree unit;
     static LineMap lines;
     static boolean withPos = true;
+
+    /** More fields for a node (AttrDump: types and symbols). before and after bracket the node and all below it. */
+    interface Hook {
+        void before(Tree t);
+        void fields(StringBuilder sb, Tree t);
+        void after(Tree t);
+    }
+    static Hook hook;
 
     public static void main(String[] args) throws Exception {
         String source = null;
@@ -93,6 +104,7 @@ public class TreeDump {
 
     static void node(StringBuilder sb, Tree t) {
         if (t == null) { sb.append("null"); return; }
+        if (hook != null) hook.before(t);
         sb.append("{\"k\": ").append(str(t.getKind().name()));
         if (withPos) {
             long p = positions.getStartPosition(unit, t);
@@ -115,6 +127,7 @@ public class TreeDump {
             value(sb, v, t, m.getName());
         }
         if (t instanceof VariableTree || t instanceof MethodTree) internal(sb, t);
+        if (hook != null) { hook.fields(sb, t); hook.after(t); }
         sb.append("}");
     }
 

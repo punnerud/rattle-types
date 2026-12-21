@@ -48,3 +48,43 @@ All of it was run in copies of the repository under `scratch/javaport/`: `base` 
   is lowered and checked by the patched shared, and run in the reference evaluator with every obligation watched. The
   harness holds that evaluator against the JVM on the same programs. No obligation that the helper calls proved may
   fail in a run. The numbers are in the javaport README.
+
+# Attribution and call resolution (21 December 2026): no change to `shared/` was needed
+
+`javaport/resolve.py`, `jvm/AttrDump.java` and the `Attributed` lowering in `jlower.py` use only what `shared/` has
+already: `tree.Call` (a call of one unit, by its name), `shared/project.py` (interfaces, worked out from the bottom up;
+`resolve.Project` is its adapter, with a class as the module), `tree.Attr` for a field, `same` / `notsame` for
+reference equality, and the `claim` of an `Unknown` or `Call` for what javac's static type says of a result. So there
+is no `shared-changes-2.patch`. `javaport/resolve_check.py` runs the call programs through `shared/check.py` with the
+callees' interfaces and holds every "proved" against the evaluator's runs, in every unit.
+
+## What Java does differently from Python's project layer, and where it is stated
+
+| | Python (`pyport/project.py`) | Java (`javaport/resolve.py`) |
+|---|---|---|
+| who resolves | the adapter, from the text: a name bound once, an import followed | javac: the symbol on the call. The adapter only reads it |
+| what it rests on | `closed` (no subclass outside the project replaces it), `library` | nothing of its own: a static, private or final method, a constructor, or a receiver of a final class cannot be replaced. What stays assumed is that the classes that run are the sources that were read |
+| a method that a subclass may replace | resolved under `closed`, if the project shows the whole family | never resolved: Unknown, "virtual call ..". Seeing every subclass of the project would allow Python's rule; it is not done |
+| the unit | `module:Class.method` | `Class:method(erased parameter types)`, so overloads are separate units, and the class is the module |
+| the receiver | `Function.me`, with facts of the class's attributes | `this` is the first parameter; `Function.me` is left empty, and no fact about a field is claimed |
+| `new C(..)` | not resolved | a Call of the unit `C:<new>(..)`, which the adapter writes: allocate, default every field, call `C:<init>(..)` on it, return it |
+
+## What would need `shared/`, and is not proposed as a patch
+
+- **Allocation has no node.** The one place where the tree cannot say what Java does is "a new object of class C, no
+  fields yet". It is an `Unknown` named `allocation: a new object of C`, with the claim "an object of C" and no
+  assumption, kept inside the `<new>` unit so that no caller holds an Unknown for it. A node `New(cls)` in
+  `shared/tree.py` would make the `<new>` units free of Unknown. Nothing is wrong without it: the checker forgets what
+  it must, and the evaluator runs the named Unknown.
+- **Field facts.** `shared/check.py` keeps facts of attributes only for the receiver (`Function.me["attrs"]`), under
+  Python's `closed`. Java could give exact ones without any assumption for a final field of a class whose every
+  constructor stores a constant kind into it. Not built: no fact about a field is claimed today, so nothing is
+  approximated, and aliasing is not a question.
+- **The width of a parameter or of a call's result.** A claim says "an int", not "within 32 bits". As before (see
+  above), bounds of parameters are not in shared.
+- **`null`** is still no obligation (see above). The evaluator and the JVM agree on NullPointerException for a null
+  receiver and a field of null, but no site reports it.
+- **A static field of another class** is refused because its first read may run that class's static initializer. An
+  effect "may run the initializer of C, once" in shared would let these reads through.
+- **The reuse key** has no place for the attribution's version (javac 21.0.2). It is in the adapter's records: the
+  header of every dump, the output of `coverage.py`, `harness.py` (`attribution`) and `resolve_check.py`.

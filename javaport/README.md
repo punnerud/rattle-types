@@ -11,27 +11,32 @@ the reasons in `NOTES.md`.
 
 | File | What it does |
 |---|---|
-| `jvm/TreeDump.java` | javac Tree API to JSON, one JVM per batch of files. Positions, literal values (floats as raw bits), and the internal flags the public API hides (enum constant, varargs, compact record constructor, `var`). |
+| `jvm/TreeDump.java` | javac Tree API to JSON, one JVM per batch of files. Positions, literal values (floats as raw bits), and the internal flags the public API hides (enum constant, varargs, compact record constructor, `var`). Parse only. |
+| `jvm/AttrDump.java` | The same tree after javac's own attribution (`JavacTask.analyze`), all files of a project in one task: the static type of every expression, the symbol of every name, call and `new` (owner, name, erased signature, static, private, final, abstract), compile-time constants, and what javac added to the source. The header records javac's version. |
+| `resolve.py` | Runs `AttrDump`, names the units (`Class:method(erased parameter types)`), and decides which calls have one target. `resolve.Project` is the adapter of `shared/project.py`. |
+| `resolve_check.py` | The call programs through `shared/check.py` with the callees' interfaces, held against the evaluator; and a check that attribution leaves the parse tree as it was. |
 | `jvm/KtDump.java`, `ktdump.py` | Kotlin PSI (kotlin-compiler 2.5.0) to JSON. Whitespace and comments are dropped. |
 | `jvm/Runner.java` | A long-lived JVM that calls compiled methods with JSON arguments and reports the value or the exception. |
 | `jvm_run.py` | Compiles the Java tools with JDK 21 and runs the dumper under javac 21 or 27. |
 | `jprint.py`, `jround.py` | Java printer and round trip: source, tree, printed, reparsed, same tree. |
 | `ktprint.py`, `ktround.py` | The same for Kotlin. The printer works at the token level. |
 | `rules.py` | The language rules for Java and Kotlin (DESIGN §13), each stated, and the `Language` values. |
-| `jlower.py`, `klower.py` | Lowering to the checking tree. Anything it cannot say becomes `Unknown` with a reason. |
+| `jlower.py`, `klower.py` | Lowering to the checking tree. Anything it cannot say becomes `Unknown` with a reason. Java has two: `Attributed`, from javac's attributed tree, and `Lowering`, from the syntax alone (used for a file that javac reports an error in, and by the round trip and parser-version checks). |
 | `proposed.py` | The new `Wrap` node, the new operators, and `needs_shared()`, which lists the new rules a function uses. |
-| `evaluate.py` | A reference evaluator for the checking tree with Java semantics. It records each obligation it meets and whether it held. |
-| `harness.py` | Runs edge cases and random programs both in the evaluator and on the JVM (Java and Kotlin), and compares them. |
+| `evaluate.py` | A reference evaluator for the checking tree with Java semantics: calls of units, objects with identity, fields, null receivers. It records each obligation it meets and whether it held. |
+| `harness.py` | Runs edge cases and random programs both in the evaluator and on the JVM (Java and Kotlin), and compares them. For Java also programs of several classes with calls between units and objects (`java-calls`). |
 | `coverage.py` | Lowering coverage on a corpus: Unknown share, top reasons, what needs the shared change. |
 | `jversion.py` | Parser-version check: javac 21 against javac 27, and a Kotlin 2.5.0 baseline. |
 | `samples/`, `crosscheck.py` | 20 functions with the same meaning in Python, Java and Kotlin, plus 5 that deliberately differ. |
-| `faults.py`, `planted.py` | 13 planted faults, and which check catches each one. |
+| `faults.py`, `planted.py` | 19 planted faults, and which check catches each one. |
 | `patchtest.py` | Runs the lowering through a copy of the repository with `shared-changes.patch` applied. |
 
 ## Measured numbers
 
 All numbers are from 20 and 21 December 2026, on javac 21.0.2, javac 27.0.1 and kotlin-compiler 2.5.0 (language
-version 2.5).
+version 2.5). The Java column of "Lowering coverage" and the Java reasons below it are the state before attribution
+(the syntax-only lowering, which `coverage java --syntax` still gives, with the same numbers); the section
+"Attribution and call resolution" has the state now.
 
 **Round trip.** Java, java.base from JDK 21's `src.zip`: 3,082 of 3,082 files and 52,195 of 52,195 methods give the
 same tree after printing and reparsing (80 s). Kotlin stdlib sources: 400 of 400 files and 8,934 of 8,934 functions.
@@ -57,6 +62,92 @@ Almost all of it comes from one thing: there is no type attribution or project r
 Needs the shared change (count of nodes): Java `Wrap` 35,553, index from the start 19,592, `truncdiv` 522, `truncmod` 329.
 Kotlin: index 2,068, `Wrap` 861, `truncdiv` 33, `truncmod` 9.
 
+**Attribution and call resolution** (21 December 2026). javac itself attributes the sources (`jvm/AttrDump.java`:
+`JavacTask.analyze` on all 3,081 files of java.base in one task, 49 s, javac 21.0.2, recorded in the header of every
+dump), and the lowering reads javac's types and symbols instead of guessing from the syntax. One file (a javadoc
+snippet whose class name is taken twice) has an error and is lowered from its syntax alone. java.base, before and after:
+
+| | before: syntax only | after: attributed |
+|---|---|---|
+| methods with a body | 47,830 | 47,830 |
+| nodes of the checking trees | 1,209,239 | 1,303,480 |
+| Unknown nodes | 106,692 (8.8 %) | 69,027 (5.3 %) |
+| methods with no Unknown | 13,122 | 23,382 |
+| of those, checkable (no Unknown, no Wrap, no truncating division, no index) | 11,697 | 19,868 |
+| calls resolved to one unit (`Call` nodes) | 0 | 99,018: 77,933 methods, 17,480 `new`, 3,605 `this(..)` / `super(..)` |
+| calls with a receiver written as `Method` nodes, which no count took as Unknown | 67,683 | 38 (the one file without attribution) |
+| lowering crashes | 0 | 0 |
+
+The "before" column is the run of 20 December; the syntax-only path of the code as it is now gives the same counts and
+the same ranking. Before, a call `o.m(..)` was a `Method` node: as unknown as an Unknown, but in no count. Now such a
+call is either resolved or an Unknown with its reason, so the 13,122 methods of "before" include methods whose only
+unknown parts were such calls, and the two columns are not the same measure: the new one is stricter.
+
+Top Unknown reasons now: a virtual call that a subclass may override (26,481), a call of an interface or abstract
+method (20,342), a static field of another class, whose first read may run that class's initializer (9,780), object
+arrays (1,126), floating point (1,106 and 495 literals), `synchronized` (942), a field of an enclosing instance (915),
+`instanceof` with a pattern (831), boxing (698), an assignment inside an expression (640), switch fall-through (606),
+`new` of an anonymous class (561), a call on an enclosing instance (501), labeled statements (392), unboxing (361).
+The four reasons that led before (a method of the same class 39,698, a static method of another class 21,177, `new`
+18,020, `==` on an unknown type 7,148) are gone: each such site is now a `Call`, a `same` / `eq` comparison, or one of
+the named refusals.
+
+What is resolved, and what is not (`resolve.py` has the table, `faults.py` checks it on fixed snippets):
+
+| Resolved to one unit, as a `Call` | Never resolved: Unknown, with this reason |
+|---|---|
+| a static method (javac's overload) | a virtual call that a subclass may override |
+| a private instance method | a call of an interface or abstract method |
+| a final method, or a method of a final class (also records, and enums without constant bodies) | a call on an enclosing instance (`Outer.this`), or through a qualified `this` / `super` |
+| an inherited method called on a receiver whose static type is a final class: javac's own lookup of the implementation | a static method called through an expression; a signature-polymorphic call |
+| `super.m(..)` (not virtual) | `new` of an anonymous, local or inner class |
+| `this(..)` and `super(..)` in a constructor, on `this`; `super()` of `java.lang.Object` is nothing | a constructor call with hidden arguments (an enum's, an inner class's) |
+| `new C(..)` of a top-level or static nested class: the unit `C:<new>(..)` | a call that javac did not resolve |
+
+Also from javac's types: the width of every operand (so promotion, `Wrap` and narrowing); compile-time constants
+(`Integer.MAX_VALUE`, any `static final int` with a constant value) as the constant, which is what javac compiles;
+`==` on two primitives as `eq`, on two references or against `null` as `same` (the tree's identity test). Refused by
+name: `==` with a String or boxed operand other than against null (the answer depends on interning and the box
+cache), every boxing and unboxing, string concatenation with a char or boolean, a static field of a class that is
+neither the method's own nor a superclass of it. `String.length()` and `charAt` are `len` and `Item` as before; every
+other String method is an ordinary call of a final class.
+
+Objects, as far as is exact: `this` is the first parameter of an instance method. A field is `Attr(object,
+"Class.name")`, named by the class that declares it, and a read or store runs no code. A constructor is a unit on
+`this` whose tree is what javac puts into it: the `super(..)` call, the field initializers in source order, the body.
+`new C(..)` calls the unit `C:<new>(..)`, which allocates, stores the default of every field of `C` and its
+superclasses, and calls the constructor. No fact about a field is claimed anywhere and no alias is tracked: the
+checker treats a field as it treats any attribute, and only the evaluator, which has real object identity, runs them.
+What is left: facts about fields (final fields of a simple class, which would need no assumption), virtual calls
+when every subclass is in view, inner classes and enclosing instances, anonymous and local classes, records' implicit
+constructors (an Unknown in the constructor), instance initializer blocks that declare locals, static fields of other
+classes, object arrays.
+
+Attribution and the parse tree (`resolve_check --trees`): with what attribution adds taken away, 2,215 of the 3,081
+files have the tree that the parser alone gives. In the other 866 javac itself has written something in, and the
+check lists every such place, not only the first of a file: `value =` in an annotation with one argument (2,130), the
+inferred type of a `var` local or loop variable (678) and of a lambda parameter (930), the supertype of an anonymous
+class (763), and the implicit `static` / `public` / `final` flags of a type nested in an interface, or of a nested
+enum or record (139). No statement and no expression differs.
+
+**Calls on the JVM** (`harness.py`, `java-calls`). 300 programs of several classes with 12 inputs each: static calls
+with overloads (int, long, char and short arguments, two arguments, variable arity), private static helpers that call
+each other, a final class with final and plain fields, field initializers, a superclass constructor and `this(..)`,
+private and final instance methods, field reads and stores through aliases, receivers that may be null, reference `==`
+on objects, arrays and null, constants of another class, and in 35 programs a virtual call on an object whose class
+the input chooses. Of 3,600 runs, 3,180 agree with the JVM (1,667 with a value, the others with the same exception:
+493 divisions by zero, 1,028 indexes, 4 null receivers), and 420 stop in the evaluator at the virtual call, which is
+the only allowed place and reason: no run disagrees and none stops elsewhere. The lowered units hold 3,245 static
+calls, 166 private static, 51 private instance, 241 final, 916 `new`, 616 constructor calls on `this`, 4,659 field
+reads and stores and 147 reference comparisons. The old programs (3,753 runs) are now lowered from the attributed
+tree too: all agree, and none of their 341 trees differs from the syntax-only lowering.
+
+**Calls through the shared checker** (`resolve_check.py`): the same 300 programs, each unit checked by
+`shared/check.py` with the interfaces of what it calls (`shared/project.py`, unchanged). 1,253 sites in the 346 units
+that were asked: 473 proved, 232 moved to the caller, 548 unknown; of 1,509 obligations that failed in the 3,600 runs
+(in the entry or in any unit below it) none was at a proved site, and 369 were at a moved one. 4,055 of 4,291 call
+sites have a callee whose interface says something (an int, an object, nothing returned). 0 checker crashes.
+
 **JVM harness.** 300 random programs with 12 inputs each, plus 153 edge-case runs (MIN_VALUE / -1, shifts by 32 and
 64, `>>>` on negatives, char and byte wrap, division and remainder signs, store order, and others). Java: 3,753 of 3,753
 runs agree with the evaluator. Kotlin: 3,753 of 3,753. The evaluator met 10,749 obligations; 2,347 failed in some run
@@ -80,11 +171,15 @@ same-meaning functions, and Java and Kotlin agree on all 25. The trees, compared
   erasure but not exactly (overflow). d_last has the same tree in all three but a different result key (index -1 is
   the last item in Python and an exception on the JVM).
 
-**Planted faults.** 13 planted, 13 caught, and the clean run has no complaints. Caught by the harness: floor for trunc,
-unbounded ints, unmasked shift count, `>>>` as `>>`, a missing narrowing on `op=`, char as signed, Kotlin `..` as
-`until`, `downTo` stopping early, negative index from the end, and Python's store order. Caught by the rules check: a
-Kotlin `T?` parameter treated as non-null. Caught by the round trips: the Java printer dropping casts, and the Kotlin
-printer dropping `as`.
+**Planted faults.** 19 planted, 19 caught, and the clean run has no complaints in any of its 7 checks. Caught by the
+harness: floor for trunc, unbounded ints, unmasked shift count, `>>>` as `>>`, a missing narrowing on `op=`, char as
+signed, Kotlin `..` as `until`, `downTo` stopping early, negative index from the end, and Python's store order. Caught
+by the rules check: a Kotlin `T?` parameter treated as non-null. Caught by the round trips: the Java printer dropping
+casts, and the Kotlin printer dropping `as`. The six in attribution and resolution, each caught by the call programs
+on the JVM (60 programs, 6 inputs each): a virtual call resolved as if final (14 of 360 runs disagree; also caught by
+the table check on fixed snippets), an `int` call result taken as `long` (13), reference `==` taken as value equality
+(23; also the table check), the wrong overload (20), a constructor without the field initializers (50), a new object
+without the defaults of its fields (57).
 
 **The shared patch.** `shared-changes.patch` (reasons in `NOTES.md`) applies to milestone C (c5c637d)
 with no offsets or fuzz. With it, Python's `tests/run.py --loose` gives exactly the same results as without it: all
@@ -104,7 +199,13 @@ an argument or its length (138), the result of a call (106).
 
 Trusted, because it was measured against javac or the JVM: the round trips, the lowering of integer arithmetic, shifts,
 casts, char and byte, array indexing and store order, the loop forms covered by the harness, and the fact that javac 27
-gives the same checking trees as javac 21 on java.base.
+gives the same checking trees as javac 21 on java.base (for the syntax-only lowering). From attribution: that a
+resolved call runs the unit it names, the width of a call's result, the order of a receiver, its arguments and the
+null check, constructors with field initializers and defaults, field reads and stores through aliases, and reference
+`==`, in the program shapes that `java-calls` makes.
+
+Trusted without a test of its own: javac's attribution (types, symbols, constants, the FINAL flag, its lookup of the
+implementation in a final class). The adapter reads it and never second-guesses it.
 
 Not trusted yet:
 
@@ -115,11 +216,23 @@ Not trusted yet:
 - The prover has no lemmas for `truncdiv` and `truncmod` yet.
 - The harness covers only the program shapes its generator makes. Code shapes outside them (labeled loops, switch
   fall-through, try/finally with exits) are lowered to Unknown rather than tested.
+- Of the attributed lowering, no run on the JVM covers: strings (their calls, `+`), `super.m(..)`, an inherited method
+  on a receiver of a final class, interfaces, static fields that change, exceptions thrown through a call, and
+  recursion. The refusals (boxing, String `==`, enclosing instances, anonymous classes) are checked only for being
+  refused, on fixed snippets.
+- Class initialization is not modelled. A `Call` forgets everything, which covers the initializer that a static call
+  or a `new` may run; a read of a static field of another class is refused for that reason; a read of one of the
+  method's own class or of a superclass runs none.
+- Attribution was run on javac 21 only. `AttrDump` also ran under javac 27 on one small file and gave the same
+  checking trees; java.base was not attributed with javac 27.
 - The Kotlin printer works on tokens. It proves the tree is complete but does not print readable Kotlin.
 
 ## Not done
 
-- Type attribution and project resolution (the main source of Unknown).
+- Virtual calls: resolving one when every subclass of the project is in view (Python's `closed`), and interfaces.
+- Facts about fields, enclosing instances, anonymous, local and inner classes, records' implicit constructors.
+- Lock file and gateways for Java: `shared/project.py` gives the interfaces and their hashes; nothing writes them.
+- Type attribution for Kotlin (the main source of its Unknown).
 - Floating point, strings beyond length and index, boxing, generics, lambdas, exceptions as values.
 - The parser version in the reuse key, and other Kotlin compiler versions to compare against.
 - Checking moved preconditions in `patchtest`.
@@ -136,8 +249,10 @@ unzip -q "$(/usr/libexec/java_home -v 21)/lib/src.zip" 'java.base/*' -d scratch/
 
 python3 -m javaport.jround                       # Java round trip  (--faults cut_casts to plant the fault)
 python3 -m javaport.ktround                      # Kotlin round trip (--all for every source jar, --fault ...)
-python3 -m javaport.coverage java                # or: kotlin
-python3 -m javaport.harness --programs 300 --runs 12 --seed 1
+python3 -m javaport.coverage java                # or: kotlin; java --syntax: without attribution, as before
+python3 -m javaport.harness --programs 300 --runs 12 --seed 1     # java, kotlin, java-calls (--calls 300)
+python3 -m javaport.resolve_check --programs 300 --runs 12        # the call programs through shared/check.py
+python3 -m javaport.resolve_check --trees        # attribution leaves the parse tree of java.base as it was
 python3 -m javaport.jversion java                # javac 21 against 27; "kotlin" for the baseline
 python3 -m javaport.crosscheck
 python3 -m javaport.faults
@@ -148,5 +263,6 @@ rsync -a --exclude scratch --exclude .git --exclude javaport ./ scratch/javaport
   && PYTHONPATH=.:../../.. python3 -m javaport.patchtest --programs 300 --runs 12 --corpus 300)
 ```
 
-The JVMs run with `-Xmx2g -XX:ActiveProcessorCount=2 -Djava.io.tmpdir=/Volumes/StorSSD/cache/jvm-tmp`. The Kotlin
+The JVMs run with `-Xmx2g -XX:ActiveProcessorCount=2 -Djava.io.tmpdir=/Volumes/StorSSD/cache/jvm-tmp`; the one that
+attributes java.base with `-Xmx3g`. The Kotlin
 compiler runs in-process with its home folder in `scratch/javaport/kt/home`, so nothing is written to the home folder.

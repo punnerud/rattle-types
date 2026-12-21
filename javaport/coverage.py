@@ -2,7 +2,11 @@
 which sites need a change in shared.
 
     python3 -m javaport.coverage java [folder]       (default: java.base of JDK 21's src.zip, unpacked in scratch)
+    python3 -m javaport.coverage java --syntax       the parse tree alone, as before attribution: no types, no calls
     python3 -m javaport.coverage kotlin [folder]     (default: the Kotlin stdlib sources)
+
+Java is lowered from javac's attributed tree (javaport/resolve.py): all files of the folder in one javac task. A file
+in which javac reports an error is lowered from its syntax alone, and counted.
 """
 import collections
 import json
@@ -32,6 +36,13 @@ def measure(fn, header):
         c["unknown nodes"] += len(unknown)
         for n in unknown:
             why[n.why] += 1
+        for n in nodes:
+            if isinstance(n, T.Call):
+                c["resolved calls (Call nodes)"] += 1
+                c["resolved calls: " + ("new of a class" if ":<new>(" in n.fn else "a constructor on this" if ":<init>(" in n.fn
+                                        else "a method")] += 1
+            elif isinstance(n, T.Method):
+                c["dynamic calls written as Method nodes (not counted as Unknown)"] += 1
         need = set()
         for n in nodes:
             if isinstance(n, Wrap):
@@ -60,22 +71,29 @@ def measure(fn, header):
     c["crashes"] = len(crashes)
     return {"parser": header, "counts": dict(c),
             "unknown share of nodes": round(c["unknown nodes"] / max(1, c["nodes"]), 4),
-            "unknown reasons": why.most_common(25), "needs shared change": shared_sites.most_common(),
+            "unknown reasons": why.most_common(40), "needs shared change": shared_sites.most_common(),
             "crashes": crashes[:10]}
 
 
-def java_items(folder):
+def java_items(folder, syntax=False):
     from .jvm_run import dump_java
     from .jlower import functions
-    files = sorted(Path(folder).rglob("*.java"))
-    header, recs = dump_java(files)
+    from . import resolve
+    if syntax:
+        header, recs = dump_java(sorted(Path(folder).rglob("*.java")))
+    else:
+        files, patch = resolve.corpus(folder)
+        header, recs = resolve.dump_attributed(files, patch)
+    header["files lowered from syntax alone (javac reported an error in them)"] = fallback = []
 
     def it():
         for r in recs:
-            if not r["ok"]:
+            if r["tree"] is None or (syntax and not r["ok"]):
                 continue
+            if not syntax and not r["ok"]:
+                fallback.append({"file": r["file"], "errors": r["errors"][:2]})
             try:
-                for name, m, f, report in functions(r["tree"]):
+                for name, m, f, report in functions(r["tree"], syntax=syntax or not r["ok"]):
                     yield name, f, report
             except Exception as e:
                 yield RuntimeError(f"{r['file']}: {traceback.format_exc(limit=3)}")
@@ -101,13 +119,14 @@ def kotlin_items(folder):
 
 
 def main():
-    lang = sys.argv[1]
+    args = [a for a in sys.argv[1:] if not a.startswith("--")]
+    lang = args[0]
     t = time.time()
     if lang == "java":
-        folder = sys.argv[2] if len(sys.argv) > 2 else SCRATCH / "corpus" / "jdk21"
-        header, items = java_items(folder)
+        folder = args[1] if len(args) > 1 else SCRATCH / "corpus" / "jdk21"
+        header, items = java_items(folder, "--syntax" in sys.argv)
     else:
-        folder = sys.argv[2] if len(sys.argv) > 2 else SCRATCH / "corpus" / "kt"
+        folder = args[1] if len(args) > 1 else SCRATCH / "corpus" / "kt"
         header, items = kotlin_items(folder)
     got = measure(items, header)
     got["seconds"] = round(time.time() - t, 1)

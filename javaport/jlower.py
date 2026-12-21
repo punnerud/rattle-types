@@ -1,18 +1,23 @@
 """Java (the javac tree of jvm/TreeDump.java) to the checking tree (shared/tree.py). Every method gets a tree;
 nothing is rejected. What this module cannot express becomes `Unknown(reads, why)` or `UnknownStmt`, with the reason.
 
-Types come from the declarations in the method and its class only: parameters, locals (`var` from the initializer),
-fields, literals and the operators. No attribution is run, so a method call or a field of another class has no
-known type, and an operator on it is Unknown: its width and its meaning (int, long, double, String) depend on it.
+There are two lowerings. `Lowering` reads javac's parse tree alone (jvm/TreeDump.java): types come from the
+declarations in the method and its class only (parameters, locals, `var` from the initializer, fields, literals and the
+operators), so a method call or a field of another class has no known type, and an operator on it is Unknown.
+`Attributed` reads the tree after javac's own attribution (jvm/AttrDump.java, javaport/resolve.py): every expression
+has javac's static type, every name and call javac's symbol. It is used whenever the tree has them; see its docstring
+for what it lowers and what it refuses by name.
 
 The rules are those of javaport/rules.py. Width: a result that can leave its width is wrapped in `Wrap`; division is
 `truncdiv` / `truncmod`; shift counts are masked; an index counts from the start (the Language says so); a reference
 may be null, so no parameter of a reference type gets a declared kind.
 """
 from shared import tree as T
+from shared.types import Ty
 from .proposed import Wrap, number_sites
 from .planted import ACTIVE
 from .rules import INT_BITS, SIGNED
+from . import resolve as R
 
 INTEGRAL = set(INT_BITS)
 NUMERIC = INTEGRAL | {"float", "double"}
@@ -119,6 +124,18 @@ class Lowering:
         self.temps += 1
         return f"$t{self.temps}"
 
+    def vtype(self, v):
+        """The declared type of a VARIABLE node, or None (`var`)."""
+        return tname(v["type"]) if "var" not in v.get("javac", []) else None
+
+    def odd(self, what, ta, tb):
+        """The reason why an operator cannot be lowered on operands of these types."""
+        return f"{what} with an operand of unknown type"
+
+    def concat(self, a, ta, b, tb, x):
+        """String + anything."""
+        return T.Make("text", (a, b), at=self.at(x))
+
     # ---- a method
     def method(self, m):
         self.env = {}
@@ -220,7 +237,7 @@ class Lowering:
         if k == "EMPTY_STATEMENT":
             return []
         if k == "VARIABLE":
-            t = tname(s["type"]) if "var" not in s.get("javac", []) else None
+            t = self.vtype(s)
             init = s.get("initializer")
             if init is None:
                 self.env[s["name"]] = t
@@ -249,7 +266,7 @@ class Lowering:
         if k == "ENHANCED_FOR_LOOP":
             v = s["variable"]
             seq, st = self.ex(s["expression"])
-            t = tname(v["type"]) if "var" not in v.get("javac", []) else (st[:-2] if st and st.endswith("[]") else None)
+            t = self.vtype(v) or (st[:-2] if st and st.endswith("[]") else None)
             self.env[v["name"]] = t
             return [T.For(T.Name(v["name"], "local", at=at), seq, self.sub(s["statement"]), (), at=at)]
         if k == "RETURN":
@@ -367,7 +384,7 @@ class Lowering:
             name, lo, hi, step = got
             out = []
             lo_e = self.ex(lo)[0]
-            self.env[name] = tname(init[0]["type"])
+            self.env[name] = self.vtype(init[0])
             hi_e = self.ex(hi)[0]
             if step == -1 and cond["k"] == "GREATER_THAN_EQUAL":
                 hi_e = T.Op("sub", hi_e, T.Const(1, at=at), at=at)
@@ -403,7 +420,7 @@ class Lowering:
         if len(init) != 1 or init[0]["k"] != "VARIABLE" or len(update) != 1 or cond is None:
             return None
         v = init[0]
-        t = tname(v["type"])
+        t = self.vtype(v)
         if t not in ("int", "long", "short", "byte") or v.get("initializer") is None:
             return None
         i = v["name"]
@@ -531,12 +548,12 @@ class Lowering:
             op = "PLUS" if "INCREMENT" in k else "MINUS"
             e, et = T.Const(1, at=self.at(x)), "int"
         if tt == "String" and op == "PLUS":
-            return t, T.Make("text", (old, e), at=self.at(x))
+            return t, self.concat(old, tt, e, et, x)
         if tt not in INTEGRAL:
             return self.unknown([old, e], f"compound assignment on a {tt or 'value of unknown type'}", x)
         value, vt = self.binary(op, old, tt, e, et, x)
         if vt is None:
-            return self.unknown([old, e], f"compound assignment with an operand of unknown type", x)
+            return self.unknown([old, e], self.odd("compound assignment", tt, et), x)
         if "no narrowing" in ACTIVE:
             return t, value
         return t, self.convert(value, vt, tt, x, cast=True)
@@ -600,17 +617,7 @@ class Lowering:
             got, t = self.binary(k, a, ta, b, tb, x)
             return got, t
         if k in COMPARE:
-            a, ta = self.ex(x["leftOperand"])
-            b, tb = self.ex(x["rightOperand"])
-            op = COMPARE[k]
-            if k in ("EQUAL_TO", "NOT_EQUAL_TO"):
-                if "null" in (ta, tb) or (ta not in NUMERIC | {"boolean"} and tb not in NUMERIC | {"boolean"} and ta and tb):
-                    op = "same" if k == "EQUAL_TO" else "notsame"
-                elif not (ta in NUMERIC | {"boolean"} and tb in NUMERIC | {"boolean"}):
-                    return self.unknown([a, b], "== with an operand of unknown type: identity or value", x), "boolean"
-            elif promote(ta, tb) is None:
-                return self.unknown([a, b], "comparison with an operand of unknown type", x), "boolean"
-            return T.Cmp(a, (op,), (b,), at=at), "boolean"
+            return self.compare(x)
         if k in ("CONDITIONAL_AND", "CONDITIONAL_OR"):
             a, b = self.test(x["leftOperand"]), self.test(x["rightOperand"])
             return T.Logic("and_value" if k == "CONDITIONAL_AND" else "or_value", (a, b), at=at), "boolean"
@@ -688,6 +695,20 @@ class Lowering:
         reads = []
         return self.unknown(reads, f"expression {k}", x), None
 
+    def compare(self, x):
+        k, at = x["k"], self.at(x)
+        a, ta = self.ex(x["leftOperand"])
+        b, tb = self.ex(x["rightOperand"])
+        op = COMPARE[k]
+        if k in ("EQUAL_TO", "NOT_EQUAL_TO"):
+            if "null" in (ta, tb) or (ta not in NUMERIC | {"boolean"} and tb not in NUMERIC | {"boolean"} and ta and tb):
+                op = "same" if k == "EQUAL_TO" else "notsame"
+            elif not (ta in NUMERIC | {"boolean"} and tb in NUMERIC | {"boolean"}):
+                return self.unknown([a, b], "== with an operand of unknown type: identity or value", x), "boolean"
+        elif promote(ta, tb) is None:
+            return self.unknown([a, b], self.odd("comparison", ta, tb), x), "boolean"
+        return T.Cmp(a, (op,), (b,), at=at), "boolean"
+
     def names(self, x, out=None):
         out = set() if out is None else out
         if isinstance(x, dict):
@@ -704,7 +725,7 @@ class Lowering:
         """An arithmetic operator on lowered operands: (node, type)."""
         at = self.at(x)
         if k == "PLUS" and "String" in (ta, tb):
-            return T.Make("text", (a, b), at=at), "String"
+            return self.concat(a, ta, b, tb, x), "String"
         if k in ("AND", "OR", "XOR") and ta == "boolean" and tb == "boolean":
             if k == "XOR":
                 return T.Cmp(a, ("ne",), (b,), at=at), "boolean"
@@ -725,7 +746,7 @@ class Lowering:
             return self.wrap(t, T.Op("shl", a, count, at=at), x), t
         t = promote(ta, tb)
         if t is None:
-            return self.unknown([a, b], f"{op} with an operand of unknown type", x), None
+            return self.unknown([a, b], self.odd(op, ta, tb), x), None
         if t in ("float", "double"):
             return self.unknown([a, b], "floating-point arithmetic: IEEE 754 is not modelled", x), t
         if "floor for trunc" in ACTIVE and op in ("truncdiv", "truncmod"):
@@ -854,29 +875,456 @@ def class_fields(cls):
     return out
 
 
-def functions(unit):
-    """(qualified name, javac METHOD node, checking tree, report) of every method with a body in a compilation unit,
-    nested and anonymous classes too."""
-    out = []
+MATH = ("floorDiv", "floorMod", "abs", "min", "max", "addExact", "subtractExact", "multiplyExact", "negateExact",
+        "toIntExact", "incrementExact", "decrementExact", "absExact")
+BOXING = "boxing: a primitive value becomes an object (a new one, or one from the box cache)"
+UNBOXING = "unboxing: the value of a box, which may be null"
 
-    def walk_class(c, path):
-        name = c.get("simpleName") or "<anon>"
-        here = path + (name,)
-        fields = class_fields(c)
-        for m in c.get("members", []):
-            if m["k"] == "METHOD" and m.get("body") is not None:
-                low = Lowering(fields, ".".join(here))
-                f = number_sites(low.method(m))
-                out.append((f.name, m, f, low.report))
-        find(c.get("members", []), here)
+
+class Attributed(Lowering):
+    """The lowering of a tree that javac attributed (jvm/AttrDump.java). Types and targets are javac's, never guessed.
+
+    widths        every operand's type is the node's "ty", so promotion, Wrap and narrowing follow javac's types
+    constants     a name that javac holds as a compile-time constant (Integer.MAX_VALUE, a static final int of any
+                  class) is that constant, as javac itself inlines it
+    ==, !=        two primitives: eq / ne on the values. Two references, or a reference and null: `same` / `notsame`,
+                  the tree's identity test. Refused by name: a primitive against a box (unboxing), and any == with a
+                  String or a boxed operand other than against null (its answer depends on interning and on the box
+                  cache, which no value of the tree carries)
+    boxing        refused by name wherever javac would box or unbox: assignment, argument, return, cast, ?:, array
+                  initializer, condition, index, for-each, operators
+    String        length() and charAt(i) of java.lang.String (a final class) are `len` and `Item`; + is the text made of
+                  its operands, refused when one is a char or boolean (Java's text of it is not the number's); all other
+                  String methods are ordinary calls
+    results       the result of a call whose static type is an integer type or boolean carries that as its claim
+                  (`claim`, with no assumption): it holds for whatever method runs, resolved or not
+    calls         resolve.target decides: a call with one target is a `tree.Call` of that unit, its reads the receiver
+                  (if any) and then the arguments, each converted to its parameter's type; a variable-arity call packs
+                  its last arguments into a list, as javac does. Everything else is Unknown with resolve's reason
+    this          an instance method or constructor has `this` as its first parameter
+    fields        an instance field is `Attr(object, "Class.name")`, named by the class that declares it (Java fields
+                  are hidden, never overridden); a read or store runs no code. A static field of the method's own
+                  class, or of a superclass of it (initialized before any code of the subclass runs), is the global
+                  name `Class.name`; of any other class it is refused by name, since the first read may run that
+                  class's static initializer. A store into a static field of another class is refused
+    new C(..)     a Call of the unit C:<new>(..) (see resolve.py), unless C is anonymous, local or inner
+    constructor   its body as javac completes it: the super(..) call (a Call on `this`; nothing for java.lang.Object),
+                  then the instance field initializers and initializer blocks in source order, then the body
+    """
+
+    def __init__(self, cls, path="", project=None):
+        super().__init__({}, path)
+        self.c, self.here, self.project = cls, cls["sym"]["name"], project
+        self.ret, self.static = None, True
+
+    # ---- hooks of the base class
+    def vtype(self, v):
+        return R.norm(v.get("ty"))
+
+    def odd(self, what, ta, tb):
+        if ta in R.BOXED or tb in R.BOXED:
+            return f"{what} on a boxed value ({UNBOXING})"
+        if ta is None or tb is None:
+            return f"{what} with an operand that javac gave no type"
+        return f"{what} on operands that are no numbers"
+
+    def concat(self, a, ta, b, tb, x):
+        if {"char", "boolean"} & {ta, tb}:
+            return self.unknown([a, b], "string concatenation with a char or boolean: its text is not the number's", x)
+        return T.Make("text", (a, b), at=self.at(x))
+
+    def this(self, x):
+        return T.Name("this", "local", at=self.at(x))
+
+    def simple(self, x):
+        if x["k"] == "IDENTIFIER":
+            sym = x.get("sym") or {}
+            return x["name"] == "this" or "cv" in x or sym.get("k") in R.LOCALS or \
+                (sym.get("k") == "field" and sym.get("via") != "outer" and (not sym["static"] or sym["owner"] == self.here))
+        return super().simple(x)
+
+    def fixed(self, r, body):
+        """As in the base class, but by javac's symbols: only a constant, or a local of this method that the body does
+        not assign, or the length of an array held by such a local. A field may change in any call."""
+        k = r["k"]
+        if r.get("cv") is not None or k == "INT_LITERAL":
+            return True
+        if k == "PARENTHESIZED":
+            return self.fixed(r["expression"], body)
+        local = lambda v: v["k"] == "IDENTIFIER" and (v.get("sym") or {}).get("k") in R.LOCALS and v["name"] in self.env \
+            and v["name"] not in self.stores(body)
+        if k == "IDENTIFIER":
+            return local(r)
+        if k == "MEMBER_SELECT" and r["identifier"] == "length":
+            return local(r["expression"]) and (r["expression"].get("ty") or "").endswith("[]")
+        return False
+
+    def is_local(self, v):
+        return v["k"] == "IDENTIFIER" and (v.get("sym") or {}).get("k") in R.LOCALS and v["name"] in self.env
+
+    def step_value(self, x):
+        if not self.is_local(x["expression"]):       # a field of the same name as an earlier local is no local
+            return self.unknown([], "++ or -- inside an expression, on something that is not a local integer", x), None
+        return super().step_value(x)
+
+    # ---- a method
+    def method(self, m):
+        sym = m["sym"]
+        self.env, self.temps, self.report, self.pre = {}, 0, [], []
+        self.static = "static" in sym["mods"]
+        self.ret = R.norm(sym.get("ret"))
+        params = []
+        if not self.static:
+            self.env["this"] = R.norm(self.here)
+            params.append(("this", None, "plain"))
+        for p in m["parameters"]:
+            t = self.vtype(p)
+            self.env[p["name"]] = t
+            params.append((p["name"], kind_of(t), "plain"))
+        stmts = m["body"]["statements"]
+        body = self.constructor(m, stmts) if sym["k"] == "ctor" else self.block(stmts)
+        return T.Function(self.cls + "." + m["name"], tuple(params), tuple(body), False, frozenset(), {}, at=self.at(m))
+
+    def constructor(self, m, stmts):
+        first, which = (stmts[0] if stmts else None), None
+        if first and first["k"] == "EXPRESSION_STATEMENT" and first["expression"]["k"] == "METHOD_INVOCATION":
+            sel = first["expression"]["methodSelect"]
+            if sel["k"] == "IDENTIFIER" and sel["name"] in ("this", "super"):
+                which = sel["name"]
+            elif sel["k"] == "MEMBER_SELECT" and sel["identifier"] == "super":
+                which = "super"
+        out = []
+        if which:
+            out += self.stmt(first)
+            stmts = stmts[1:]
+        if which != "this":
+            out += self.initializers()
+        out += self.block(stmts)
+        if self.c["k"] == "RECORD" and (m.get("gen") or "COMPACT_RECORD_CONSTRUCTOR" in m.get("javac", [])):
+            out += self.unknown_stmt({"k": "EMPTY_STATEMENT", "@": m.get("@")},
+                                     "the field stores that javac adds to a record's implicit or compact constructor")
+        return out
+
+    def initializers(self):
+        """The instance field initializers and initializer blocks of the class, which javac puts into every
+        constructor that does not start with this(..)."""
+        out = []
+        if "no field initializers" in ACTIVE:
+            return out
+        for d in self.c.get("members", []):
+            if d["k"] == "VARIABLE" and d.get("initializer") is not None and (d.get("sym") or {}).get("static") is False:
+                init = d["initializer"]
+                if self.stores(init):
+                    out += self.unknown_stmt(d, "a field initializer that binds a name (it runs inside every constructor)")
+                    continue
+                e, et = self.ex(init)
+                target = T.Attr(self.this(d), f"{self.here}.{d['name']}", at=self.at(d))
+                out.append(T.Assign((target,), self.convert(e, et, self.vtype(d), init), at=self.at(d)))
+            elif d["k"] == "BLOCK" and not d.get("isStatic"):
+                if self.stores(d):
+                    out += self.unknown_stmt(d, "an instance initializer block that declares locals (it runs inside every constructor)")
+                else:
+                    out += self.block(d["statements"])
+        return out
+
+    # ---- statements
+    def stmt(self, s):
+        k = s["k"]
+        if k == "RETURN" and s["expression"] is not None:
+            e, et = self.ex(s["expression"])
+            return [T.Return(self.convert(e, et, self.ret, s["expression"]), at=self.at(s))]
+        if k == "ENHANCED_FOR_LOOP":
+            st = R.norm(s["expression"].get("ty"))
+            item = st[:-2] if st and st.endswith("[]") else None
+            if (self.vtype(s["variable"]) in R.PRIMITIVE) != (item in R.PRIMITIVE):
+                return self.unknown_stmt(s, "a for-each loop that boxes or unboxes its items")
+        return super().stmt(s)
+
+    def effect(self, x):
+        if x["k"] == "METHOD_INVOCATION":
+            sym = x["methodSelect"].get("sym") or {}
+            if sym.get("k") == "ctor" and sym["owner"] == "java.lang.Object":
+                self.pre = []
+                return []                            # super() of java.lang.Object: its constructor is empty
+        return super().effect(x)
+
+    def test(self, x):
+        if R.norm(x.get("ty")) in R.BOXED:
+            return self.unknown([self.ex(x)[0]], f"a condition that is a box ({UNBOXING})", x)
+        return super().test(x)
+
+    # ---- conversions
+    def convert(self, e, et, t, x, cast=False):
+        if et in R.PRIMITIVE and t is not None and t not in R.PRIMITIVE and t not in ("null", "void"):
+            return self.unknown([e], BOXING, x)
+        if t in R.PRIMITIVE and et is not None and et not in R.PRIMITIVE:
+            return self.unknown([e], UNBOXING, x)
+        return super().convert(e, et, t, x, cast)
+
+    # ---- names and fields
+    def ident(self, x):
+        n, at, t = x["name"], self.at(x), R.norm(x.get("ty"))
+        if n in ("this", "super"):
+            return T.Name("this", "local", at=at), t
+        if "cv" in x:
+            return T.Const(x["cv"] if isinstance(x["cv"], bool) else int(x["cv"]), at=at), t
+        sym = x.get("sym")
+        if sym is None:
+            return self.unknown([], "a name that javac did not resolve", x), t
+        if sym["k"] in R.LOCALS:                     # one of another method (captured by a local class) is no local here
+            return T.Name(n, "local" if n in self.env else "global", at=at), t
+        if sym["k"] in ("field", "enum_constant"):
+            if not sym["static"] and sym.get("via") == "outer":
+                return self.unknown([], "a field of an enclosing instance (Outer.this)", x), t
+            return self.field(self.this(x), sym, n, x), t
+        return T.Name(n, "global", at=at), None      # a class or package: only ever a qualifier
+
+    def field(self, o, sym, n, x):
+        """A read of a field: of the object o, or a static one."""
+        at = self.at(x)
+        if not sym["static"]:
+            return T.Attr(o, f"{sym['owner']}.{n}", at=at)
+        if sym["owner"] == self.here or sym.get("up"):
+            return T.Name(f"{sym['owner']}.{n}", "global", at=at)
+        return self.unknown([], "a static field of another class: the read may run that class's static initializer", x)
+
+    def member(self, x):
+        at, e, n, t = self.at(x), x["expression"], x["identifier"], R.norm(x.get("ty"))
+        named = (e.get("sym") or {}).get("k") == "class" or (e["k"] == "IDENTIFIER" and e["name"] in ("this", "super"))
+        if "cv" in x and named:                      # through any other expression, that expression still runs
+            return T.Const(x["cv"] if isinstance(x["cv"], bool) else int(x["cv"]), at=at), t
+        if n == "length" and (e.get("ty") or "").endswith("[]"):
+            return T.Prim("len", (self.ex(e)[0],), at=at), "int"
+        if n in ("this", "super"):
+            return self.unknown([], "an enclosing instance (Outer.this)", x), t
+        if n == "class":
+            return T.Name(f"{R.norm(e.get('ty')) or tname(e)}.class", "global", at=at), t
+        sym = x.get("sym")
+        if sym is None or sym["k"] not in ("field", "enum_constant"):
+            return self.unknown([], "a member that javac did not resolve to a field", x), t
+        if sym["static"]:
+            if (e.get("sym") or {}).get("k") != "class":
+                return self.unknown([self.ex(e)[0]], "a static field read through an expression", x), t
+            return self.field(None, sym, n, x), t
+        return self.field(self.ex(e)[0], sym, n, x), t
+
+    def target(self, v, hoist=False):
+        k, at, t = v["k"], self.at(v), R.norm(v.get("ty"))
+        sym = v.get("sym") or {}
+        if k == "IDENTIFIER":
+            n = v["name"]
+            if sym.get("k") in R.LOCALS:
+                self.env.setdefault(n, t)
+                return T.Name(n, "local", at=at), t
+            if sym.get("k") == "field":
+                if not sym["static"]:
+                    return None if sym.get("via") == "outer" else (T.Attr(self.this(v), f"{sym['owner']}.{n}", at=at), t)
+                return (T.Name(f"{sym['owner']}.{n}", "global", at=at), t) if sym["owner"] == self.here else None
+            return None
+        if k == "MEMBER_SELECT":
+            q, n = v["expression"], v["identifier"]
+            if sym.get("k") != "field":
+                return None
+            if sym["static"]:
+                ok = (q.get("sym") or {}).get("k") == "class" and sym["owner"] == self.here
+                return (T.Name(f"{sym['owner']}.{n}", "global", at=at), t) if ok else None
+            if q["k"] == "MEMBER_SELECT" and q["identifier"] in ("this", "super"):
+                return None
+            o, ot = self.ex(q)
+            if not self.simple(q):                   # Java evaluates the object before the value
+                if not hoist:
+                    return None
+                name = self.temp()
+                self.env[name] = ot
+                self.pre.append(T.Assign((T.Name(name, "local", at=at),), o, at=at))
+                o = T.Name(name, "local", at=at)
+            return T.Attr(o, f"{sym['owner']}.{n}", at=at), t
+        if k == "PARENTHESIZED":
+            return self.target(v["expression"])
+        return super().target(v, hoist)
+
+    # ---- expressions
+    def ex(self, x):
+        k = x["k"]
+        if k == "PARENTHESIZED":
+            return self.ex(x["expression"])
+        if k == "IDENTIFIER":
+            return self.ident(x)
+        if k == "NEW_CLASS":
+            return self.new_object(x)
+        t = R.norm(x.get("ty"))
+        if k == "TYPE_CAST":
+            e, et = self.ex(x["expression"])
+            if t in R.PRIMITIVE:
+                if et not in R.PRIMITIVE:
+                    return self.unknown([e], UNBOXING, x), t
+                if t == "boolean":
+                    return e, t
+                if t == et:
+                    return e, t
+                if t in ("float", "double") or et in ("float", "double"):
+                    return self.unknown([e], f"conversion from {et} to {t}", x), t
+                return Lowering.convert(self, e, et, t, x, cast=True), t
+            if et in R.PRIMITIVE:
+                return self.unknown([e], BOXING, x), t
+            return e, t                              # a reference cast: the same object, or ClassCastException
+        if k == "CONDITIONAL_EXPRESSION":
+            c = self.test(x["condition"])
+            a, ta = self.ex(x["trueExpression"])
+            b, tb = self.ex(x["falseExpression"])
+            return T.Choose(c, self.convert(a, ta, t, x["trueExpression"]), self.convert(b, tb, t, x["falseExpression"]),
+                            at=self.at(x)), t
+        if (k == "ASSIGNMENT" or k in COMPOUND) and x["variable"]["k"] == "IDENTIFIER" and not self.is_local(x["variable"]):
+            return self.unknown([self.ex(x["expression"])[0]], "assignment inside an expression", x), t
+        if k == "ARRAY_ACCESS" and R.norm(x["index"].get("ty")) in R.BOXED:
+            return self.unknown([self.ex(x["expression"])[0], self.ex(x["index"])[0]], f"an index that is a box ({UNBOXING})", x), t
+        e, own = super().ex(x)
+        if "int result as long" in ACTIVE and k == "METHOD_INVOCATION" and t == "int" and isinstance(e, T.Call):
+            return e, "long"                         # the planted fault: the result's width not taken from javac
+        return e, (t if "ty" in x else own)
+
+    def compare(self, x):
+        k = x["k"]
+        if k not in ("EQUAL_TO", "NOT_EQUAL_TO"):
+            return super().compare(x)
+        a, ta = self.ex(x["leftOperand"])
+        b, tb = self.ex(x["rightOperand"])
+        op = COMPARE[k]
+        if ta in R.PRIMITIVE and tb in R.PRIMITIVE:
+            pass
+        elif ta in R.PRIMITIVE or tb in R.PRIMITIVE:
+            return self.unknown([a, b], f"== between a primitive and a box ({UNBOXING})", x), "boolean"
+        elif ta is None or tb is None:
+            return self.unknown([a, b], "== with an operand that javac gave no type", x), "boolean"
+        elif "reference == as value" in ACTIVE:
+            pass                                     # the planted fault: value equality for references
+        elif "null" in (ta, tb):
+            op = "same" if k == "EQUAL_TO" else "notsame"
+        elif {ta, tb} & ({"String"} | set(R.BOXED)):
+            return self.unknown([a, b], "== on a String or a boxed value: identity, which depends on interning and the box cache", x), "boolean"
+        else:
+            op = "same" if k == "EQUAL_TO" else "notsame"
+        return T.Cmp(a, (op,), (b,), at=self.at(x)), "boolean"
+
+    def arguments(self, x, sym, varargs):
+        """The arguments of a call as the callee receives them: each converted to its parameter's type, the last
+        ones of a variable-arity call packed into a list."""
+        params, args = R.params_of(sym), x["arguments"]
+        fixed = len(params) - 1 if varargs else len(params)
+        if len(args) < fixed or (not varargs and len(args) != fixed):
+            return None                              # hidden arguments: an enum's or an inner class's constructor
+        out = []
+        for a, p in zip(args[:fixed], params):
+            e, et = self.ex(a)
+            out.append(self.convert(e, et, p, a))
+        if varargs:
+            item = params[-1][:-2]
+            rest = []
+            for a in args[fixed:]:
+                e, et = self.ex(a)
+                rest.append(self.convert(e, et, item, a))
+            out.append(T.Make("list", tuple(rest), at=self.at(x)))
+        return out
+
+    def call(self, x):
+        at, sel, t = self.at(x), x["methodSelect"], R.norm(x.get("ty"))
+        sym = sel.get("sym") or {}
+        plain = lambda: [self.ex(a)[0] for a in x["arguments"]]
+        if sym.get("k") not in ("method", "ctor"):
+            return self.unknown(plain(), "a call that javac did not resolve", x), t
+        owner, name = sym["owner"], sym["name"]
+        q = sel["expression"] if sel["k"] == "MEMBER_SELECT" else None
+        varargs = (x.get("call") or {}).get("varargs", False)
+        params = R.params_of(sym)
+        if owner == "java.lang.Math" and name in MATH and params and all(p in ("int", "long") for p in params):
+            got = self.math(name, tuple(self.arguments(x, sym, False)), params, x)
+            if got:
+                return got[0], t
+        if owner == "java.lang.String" and q is not None and (name, sym["sig"]) in (("length", "()"), ("charAt", "(int)")):
+            o = self.ex(q)[0]
+            if name == "length":
+                return T.Prim("len", (o,), at=at), "int"
+            return T.Item(o, self.arguments(x, sym, False)[0], at=at), "char"
+        got = R.target(x)
+        shown = f"the result of {name}()"
+        receiver = q is not None and (q.get("sym") or {}).get("k") not in ("class", "package") and \
+            not (q["k"] == "IDENTIFIER" and q["name"] == "super")
+        if got[0] == "refuse":
+            reads = ([self.ex(q)[0]] if receiver else []) + plain()
+            u = self.unknown(reads, got[1], x, shown)
+            u.claim = self.claim(t)
+            return u, t
+        _, fn, how = got
+        reads = [self.this(x)] if how == "this" else [self.ex(q)[0]] if how == "expr" else []
+        args = self.arguments(x, sym, varargs)
+        if args is None:
+            return self.unknown(reads + plain(), "a constructor call with hidden arguments (an enum's or an inner class's)", x), t
+        if "wrong overload" in ACTIVE and self.project is not None and self.project.overloads(fn):
+            fn = self.project.overloads(fn)[0]       # the planted fault: another method of the same name and arity
+        return T.Call(fn, tuple(reads + args), f"call of {fn}", shown, claim=self.claim(t), at=at), t
+
+    def claim(self, t):
+        """What javac's static type says of a call's result, whatever method runs: a number or a boolean. It rests on
+        no assumption of its own (the JVM's verifier holds every method to its descriptor)."""
+        kind = kind_of(t)
+        return (Ty(kind), ()) if kind in ("int", "bool") else None
+
+    def new_object(self, x):
+        at, t = self.at(x), R.norm(x.get("ty"))
+        got = R.new_target(x)
+        plain = lambda: [self.ex(a)[0] for a in x["arguments"]]
+        if got[0] == "refuse":
+            return self.unknown(plain(), got[1], x, "a new object"), t
+        args = self.arguments(x, x["sym"], x.get("varargs", False))
+        if args is None:
+            return self.unknown(plain(), "a constructor call with hidden arguments (an enum's or an inner class's)", x, "a new object"), t
+        return T.Call(got[1], tuple(args), f"call of {got[1]}", f"a new {x['cls']['name'].rpartition('.')[2]}", at=at), t
+
+    def new_array(self, x):
+        t = R.norm(x.get("ty"))
+        if x.get("initializers") is not None and not x.get("dimensions") and t and t.endswith("[]"):
+            items = []
+            for i in x["initializers"]:
+                e, et = self.ex(i)
+                items.append(self.convert(e, et, t[:-2], i))
+            return T.Make("list", tuple(items), at=self.at(x)), t
+        return super().new_array(x)
+
+
+def class_fields(cls):
+    """name -> (type, constant value or None) of a class's fields; a constant is a static final field set to a literal."""
+    out = {}
+    for m in cls.get("members", []):
+        if m["k"] != "VARIABLE" or "ENUM" in m.get("javac", []):
+            continue
+        t = tname(m["type"])
+        flags = m["modifiers"]["flags"]
+        v = None
+        init = m.get("initializer")
+        if "static" in flags and "final" in flags and init is not None:
+            if init["k"] in ("INT_LITERAL", "LONG_LITERAL"):
+                v = int(init["value"]["v"])
+            elif init["k"] == "BOOLEAN_LITERAL":
+                v = init["value"] if isinstance(init["value"], bool) else init["value"]["v"] == "true"
+            elif init["k"] == "UNARY_MINUS" and init["expression"]["k"] in ("INT_LITERAL", "LONG_LITERAL"):
+                v = -int(init["expression"]["value"]["v"])
+        out[m["name"]] = (t, v)
+    return out
+
+
+def classes_of(unit):
+    """(class node, path of simple names) of every class in a compilation unit, nested and anonymous ones too."""
+    out = []
 
     def find(x, path):
         if isinstance(x, dict):
             if x.get("k") in ("CLASS", "INTERFACE", "ENUM", "RECORD"):
-                walk_class(x, path)
+                here = path + (x.get("simpleName") or "<anon>",)
+                out.append((x, here))
+                find(x.get("members", []), here)
                 return
             if x.get("k") == "NEW_CLASS" and x.get("classBody"):
-                walk_class(x["classBody"], path)
+                find(x["classBody"], path)
                 for key, v in x.items():
                     if key != "classBody":
                         find(v, path)
@@ -887,4 +1335,22 @@ def functions(unit):
             for v in x:
                 find(v, path)
     find(unit.get("typeDecls", []), ())
+    return out
+
+
+def functions(unit, project=None, syntax=False):
+    """(qualified name, javac METHOD node, checking tree, report) of every method with a body in a compilation unit,
+    nested and anonymous classes too, in source order. A class that javac attributed (jvm/AttrDump.java) is lowered by
+    `Attributed`, any other, or every one if `syntax`, by `Lowering`. Members that javac added (a default constructor,
+    a record's) are not listed: they are units of resolve.Project only."""
+    out = []
+    for c, here in classes_of(unit):
+        attributed = "sym" in c and not syntax
+        fields = None if attributed else class_fields(c)
+        for m in c.get("members", []):
+            if m["k"] != "METHOD" or m.get("body") is None or m.get("gen"):
+                continue
+            low = Attributed(c, ".".join(here), project) if attributed and "sym" in m else Lowering(fields or class_fields(c), ".".join(here))
+            f = number_sites(low.method(m))
+            out.append((f.name, m, f, low.report))
     return out
