@@ -19,7 +19,8 @@ out, and nothing is known.
 import hashlib
 import json
 from dataclasses import dataclass, field
-from . import check as K, tree as T
+from . import boundary as B, check as K, tree as T
+from .linear import Meter
 
 FORMAT = "project-1"
 pack = lambda x: json.dumps(x, separators=(",", ":"), sort_keys=True, ensure_ascii=True).encode()
@@ -154,6 +155,8 @@ class Project:
         self.adapter, self.lang = adapter, language
         self.trees, self.faces, self.groups, self.runs = {}, {}, {}, {}
         self.own = {}                              # unit -> the nodes that its interface's run took: a count, not seconds
+        self.reqs = {}                             # unit -> {key: boundary.Req} that it asks of its callers; None: not settled
+        self.charges = hasattr(adapter, "binding")       # does the adapter say how a call's arguments meet the parameters?
 
     def tree(self, fn):
         if fn not in self.trees:
@@ -204,14 +207,113 @@ class Project:
 
     def context(self, fn=None):
         """What a check of fn may take from the units that it calls."""
-        return Context(self, self.groups.get(fn, frozenset({fn}) if fn else frozenset()))
+        if fn and self.charges:
+            self.interface(fn)                     # so that its cycle of calls is known: the requirements are settled by cycle
+        return Context(self, self.groups.get(fn, frozenset({fn}) if fn else frozenset()), fn)
+
+    # ---- what a unit asks of its callers (boundary.py)
+    def requirements(self, fn):
+        """{key: Req}: the conditions on its arguments that fn moves to its callers, each the precondition of a site
+        of fn that is `moved` in fn's own check. None: not settled, and then fn moves nothing.
+
+        They are worked out by the same check and the same plan as fn's own results (prove.Planner), so the two
+        agree; a moved result whose requirement is not here is taken back (Planner.plan). The units below come
+        first. In a cycle of calls the calls inside the cycle are charged too: the requirements of the cycle's units
+        are worked out again, each round with those of the round before at the calls inside, until a round changes
+        nothing. Every hop through a caller counts, and past boundary.CHAIN hops a requirement is not moved on, so
+        the rounds end; if they do not settle within CHAIN + 2, the cycle moves nothing."""
+        if fn in self.reqs:
+            return self.reqs[fn]
+        if not self.charges or self.tree(fn) is None or self.interface(fn).status == "not tried":
+            self.reqs[fn] = None
+            return None
+        group = self.groups.get(fn, frozenset({fn}))
+        for g in group:
+            self.reqs[g] = {}
+        try:
+            if not any(c in group for g in group for c in self.edges(g)):
+                self.reqs[fn] = self.asks(fn, group)
+            else:
+                for _ in range(B.CHAIN + 2):
+                    new = {g: self.asks(g, group) for g in sorted(group)}
+                    same = all({k: q.depth for k, q in new[g].items()} == {k: q.depth for k, q in self.reqs[g].items()} for g in group)
+                    self.reqs.update(new)
+                    if same:
+                        break
+                else:
+                    self.unsettled(group)
+        except BaseException:
+            for g in group:
+                self.reqs.pop(g, None)
+            raise
+        return self.reqs[fn]
+
+    def unsettled(self, group):
+        for g in group:
+            self.reqs[g] = None
+
+    def asks(self, fn, group):
+        """One round: the requirements of fn's moved sites, with what self.reqs holds for the units that it calls."""
+        from . import prove as P
+        f, out = self.tree(fn), {}
+        if f is None:
+            return out
+        old, Meter.left = Meter.left, 10 ** 9          # as a check of its own would find it
+        try:
+            run = K.check(f, self.lang, Context(self, group, fn, True))
+            planner = P.Planner(run)
+            for key in sorted(run.sites, key=repr):
+                r = planner.plan(run.sites[key])
+                for q in r.requires if r.status == "moved" else ():
+                    if q.key() not in out or q.depth < out[q.key()].depth:
+                        out[q.key()] = q
+        finally:
+            Meter.left = old
+        return out
+
+    def demands(self, fn):
+        """What every call of fn is charged with (boundary.Demands), or None if that is nothing."""
+        f = self.tree(fn)
+        if f is None or not self.charges:
+            return None
+        reqs = self.requirements(fn) or {}
+        claims = getattr(f.claims, "params", None) or {}
+        types = {n: c for n, c in claims.items() if c[0].known() and {x for x, _ in c[1]} <= {"declared", "stub"}}
+        return B.Demands(tuple(f.params), types, tuple(reqs[k] for k in sorted(reqs))) if types or reqs else None
+
+    def contract(self, fn):
+        """The hash of all that a caller's check takes from fn: its interface (the result), what it asks of its
+        callers, and the declared types that they are held to. A caller is worked out again when this changes."""
+        d, reqs = self.demands(fn), self.requirements(fn) if self.charges else {}
+        return digest("contract", [self.interface(fn).digest(), None if reqs is None else sorted(reqs),
+                                   sorted((n, repr(c[0])) for n, c in d.types.items()) if d else []])
 
 
 class Context:
     """The interfaces that one check may use. A call inside the same cycle is not tried."""
 
-    def __init__(self, project, group):
+    def __init__(self, project, group, unit=None, computing=False):
         self.project, self.group, self.used = project, group, {}
+        self.unit, self.computing = unit, computing      # computing: for the requirements
+        self.charges = project.charges and unit is not None      # a run for an interface charges nothing: it asks for no results
+        self.asked = {}
+
+    def demands(self, fn):
+        """What a call of fn is charged with. Asking is using: the caller's key holds the callee's contract."""
+        if fn not in self.asked:
+            self.asked[fn] = self.project.demands(fn)
+            if not self.computing:
+                self.used[fn] = self.project.contract(fn)
+        return self.asked[fn]
+
+    def binding(self, call):
+        """{parameter: the index of the call's read that it gets, or ("const", its default)} for a Call node of
+        this unit's tree, or None where the adapter cannot tell."""
+        return self.project.adapter.binding(self.unit, call)
+
+    def allowed(self):
+        """The requirements that the unit's own interface states: only these may be moved."""
+        return set(self.project.requirements(self.unit) or ()) if self.unit else set()
 
     def result(self, fn):
         if fn in self.group:

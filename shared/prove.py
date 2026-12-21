@@ -19,6 +19,7 @@ import os
 import subprocess
 import time
 from dataclasses import dataclass, field
+from . import boundary
 from .check import WEIGHT, check, weight
 from .linear import Lin, atoms, clash, core, follows, lin, negate
 
@@ -147,6 +148,10 @@ class Result:
                                         # helper's, which settles nothing; the others are AnTT's, summed over the theorems
     settled: str = ""                   # the step of demand.py that settled it: trivial, omega, template, borrowed, suggestion
     facts: tuple = ()                   # the loop facts that the proof rests on, as check.py's keys
+    requires: tuple = ()                # of a moved one: the requirements on the callers (boundary.Req) that it holds under
+    about: tuple = ()                   # of a site at a call or a return: what is asked there (check.Site.about)
+    rests: tuple = ()                   # the declarations of parameters and of results of calls that the proof rests on,
+                                        # by where they stand (boundary.rests): what boundary.Ledger may find checked
 
     def record(self, texts):
         """What a lock file keeps. `proof` is the hash of all the theorems' texts, statements and proofs."""
@@ -165,6 +170,8 @@ class Result:
             out["reason"] = self.reason
         if self.settled:
             out["settled"] = self.settled
+        if self.about:
+            out["about"] = list(self.about[:1]) + [str(x) for x in self.about[1:]]
         return out
 
 
@@ -200,6 +207,8 @@ class Planner:
 
     def __init__(self, run):
         self.run, self.texts, self.facts = run, {}, {}
+        ctx = run.context                        # in a project that charges its call sites, a condition is moved only if
+        self.allowed = ctx.allowed() if boundary.charges(run) and not ctx.computing else None      # the interface states it
         self.made, self.seen = {}, set()         # theorem -> (the goal's formulas, the hypotheses used); loop facts met
 
     def put(self, named_text):
@@ -251,8 +260,8 @@ class Planner:
             return None                                       # proved only because the assumptions cannot hold here
         return *whole, got[0]
 
-    def move(self, goal):
-        """(theorems, tags, precondition, example) if the goal speaks of nothing but the arguments."""
+    def move(self, goal, kind="index"):
+        """(theorems, tags, precondition, example, requirement) if the goal speaks of nothing but the arguments."""
         run, env, tags = self.run, {}, set(goal.tags)
         if goal.formulas[0][0] == "prop":
             return None
@@ -298,13 +307,14 @@ class Planner:
                 plain = lambda f: f[0] == "le" and f[1].const <= 0 and all(a[0] == "n" and k < 0 for a, k in f[1].parts)      # always true
                 when, then = [h for h in hyps if not plain(h)], [g for g in goals if not plain(g)] or goals
                 said = (f"if {' and '.join(words(run, h) for h in when)}: " if when else "") + " and ".join(words(run, g) for g in then)
-                return {self.put(one), self.put(two)}, tags, said, ", ".join(f"{run.info[a][1]} = {v}" for a, v in example.items())
+                return {self.put(one), self.put(two)}, tags, said, ", ".join(f"{run.info[a][1]} = {v}" for a, v in example.items()), \
+                    boundary.requirement(run, kind, hyps, goals, said, goal.hop)
         return None
 
     def plan(self, site):
         """What would be the result if AnTT accepted everything."""
-        names, tags, pre, example = set(), set(), [], ""
-        res = Result(site.kind, site.at, "unknown")
+        names, tags, pre, example, reqs = set(), set(), [], "", []
+        res = Result(site.kind, site.at, "unknown", about=site.about)
         for t in site.void:
             tags |= t
         if site.stuck:
@@ -312,12 +322,19 @@ class Planner:
             return res
         if not site.goals:
             res.status, res.reason = ("none", "no obligation") if site.void else ("unknown", "no path reaches it")
-            res.assumptions = said(tags)
+            res.assumptions, res.rests = said(tags), boundary.rests(tags) if site.void else ()
             return res
         trivial = repeat = True
         self.seen = set()
         for g in site.goals:
             got = self.prove(g)
+            if got and g.needs:                  # it holds only if the callers give what the goal names
+                names |= got[0]
+                tags |= got[1]
+                trivial = repeat = False
+                pre += [q.text for q in g.needs]
+                reqs += g.needs
+                continue
             if got:
                 names |= got[0]
                 tags |= got[1]
@@ -327,9 +344,9 @@ class Planner:
                 repeat &= bool(rest) and met.issuperset(rest)
                 continue
             trivial = repeat = False
-            got = self.move(g)
+            got = self.move(g, site.about[4] if site.kind == "requires" else site.kind) if g.hop <= boundary.CHAIN else None
             if got is None:
-                res.reason = self.why(g)
+                res.reason = self.why(g) if g.hop <= boundary.CHAIN else f"a requirement that has been moved through {boundary.CHAIN} callers already"
                 if res.reason.startswith(NOT_TRIED):
                     res.status = "not tried"
                 return res
@@ -337,6 +354,7 @@ class Planner:
             tags |= got[1]
             pre.append(got[2])
             example = got[3]
+            reqs.append(got[4])
         if not agree(tags):
             res.reason = "only under assumptions that contradict each other"
             return res
@@ -344,6 +362,13 @@ class Planner:
         res.assumptions, res.theorems, res.preconditions = said(tags), tuple(sorted(names)), tuple(dict.fromkeys(pre))
         res.example, res.trivial, res.repeat = example, trivial, repeat and not trivial
         res.facts = tuple(sorted(self.seen))
+        res.rests = boundary.rests(tags)
+        if pre and self.allowed is not None and not all(q is not None and q.key() in self.allowed for q in reqs):
+            # the callers are charged with what the interface states, and with nothing else: so this is not moved
+            res.status, res.reason = "unknown", "a condition on the arguments that the interface of the unit does not state"
+            res.assumptions, res.theorems, res.preconditions, res.example, res.trivial, res.repeat, res.rests = (), (), (), "", False, False, ()
+            return res
+        res.requires = tuple(q for q in reqs if q is not None)
         return res
 
     def why(self, goal):
