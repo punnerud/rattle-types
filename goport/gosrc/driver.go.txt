@@ -1,0 +1,160 @@
+// The harness's driver: reads "name<TAB>[arguments as JSON]" lines, calls the function, and prints one JSON line:
+// {"r": results} or {"p": kind of panic}, and "a": the arguments after the call. goport/harness.py writes the table
+// of functions after this text and compiles it with the functions under test. Standard library only.
+package main
+
+import (
+	"bufio"
+	"encoding/json"
+	"os"
+	"reflect"
+	"runtime"
+	"sort"
+	"strconv"
+	"strings"
+)
+
+type integer interface {
+	~int | ~int8 | ~int16 | ~int32 | ~int64 | ~uint | ~uint8 | ~uint16 | ~uint32 | ~uint64 | ~uintptr
+}
+
+func num[T integer](v any) T {
+	s := string(v.(json.Number))
+	if strings.HasPrefix(s, "-") {
+		n, err := strconv.ParseInt(s, 10, 64)
+		if err != nil {
+			panic(err)
+		}
+		return T(n)
+	}
+	n, err := strconv.ParseUint(s, 10, 64)
+	if err != nil {
+		panic(err)
+	}
+	return T(n)
+}
+
+func boolean(v any) bool { return v.(bool) }
+
+func str(v any) string {
+	xs := v.([]any)
+	b := make([]byte, len(xs))
+	for i, x := range xs {
+		b[i] = num[byte](x)
+	}
+	return string(b)
+}
+
+// slice makes a slice of exactly the given length; {"s": items, "c": n} asks for n more items of capacity.
+func slice[T any](v any, f func(any) T) []T {
+	extra := 0
+	if m, ok := v.(map[string]any); ok {
+		extra, v = num[int](m["c"]), m["s"]
+	}
+	xs := v.([]any)
+	out := make([]T, len(xs), len(xs)+extra)
+	for i, x := range xs {
+		out[i] = f(x)
+	}
+	return out
+}
+
+func mapping[K comparable, V any](v any, fk func(any) K, fv func(any) V) map[K]V {
+	if v == nil {
+		return nil
+	}
+	out := map[K]V{}
+	for _, p := range v.([]any) {
+		q := p.([]any)
+		out[fk(q[0])] = fv(q[1])
+	}
+	return out
+}
+
+func o(x any) any { return out(reflect.ValueOf(x)) }
+
+func out(v reflect.Value) any {
+	switch v.Kind() {
+	case reflect.Bool:
+		return v.Bool()
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+		return v.Int()
+	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
+		return v.Uint()
+	case reflect.String:
+		s := v.String()
+		r := make([]any, len(s))
+		for i := 0; i < len(s); i++ {
+			r[i] = s[i]
+		}
+		return r
+	case reflect.Slice, reflect.Array:
+		r := make([]any, v.Len())
+		for i := 0; i < v.Len(); i++ {
+			r[i] = out(v.Index(i))
+		}
+		return r
+	case reflect.Map:
+		if v.IsNil() {
+			return nil
+		}
+		texts := []string{}
+		for it := v.MapRange(); it.Next(); {
+			b, _ := json.Marshal([]any{out(it.Key()), out(it.Value())})
+			texts = append(texts, string(b))
+		}
+		sort.Strings(texts)
+		r := make([]any, len(texts))
+		for i, t := range texts {
+			r[i] = json.RawMessage(t)
+		}
+		return r
+	}
+	panic("driver: a value of kind " + v.Kind().String())
+}
+
+func classify(e any) string {
+	err, ok := e.(runtime.Error)
+	if !ok {
+		return "panic"
+	}
+	msg := err.Error()
+	for _, p := range [][2]string{{"integer divide by zero", "divisor"}, {"index out of range", "index"}, {"slice bounds out of range", "slice"},
+		{"negative shift amount", "shift"}, {"assignment to entry in nil map", "nilmap"}, {"makeslice", "size"}} {
+		if strings.Contains(msg, p[0]) {
+			return p[1]
+		}
+	}
+	return "runtime: " + msg
+}
+
+type result struct {
+	R []any  `json:"r"`
+	P string `json:"p"`
+	A []any  `json:"a"`
+}
+
+func main() {
+	in := bufio.NewReaderSize(os.Stdin, 1<<20)
+	w := bufio.NewWriterSize(os.Stdout, 1<<20)
+	defer w.Flush()
+	enc := json.NewEncoder(w)
+	for {
+		line, err := in.ReadString('\n')
+		if line == "" && err != nil {
+			return
+		}
+		name, raw, _ := strings.Cut(strings.TrimRight(line, "\n"), "\t")
+		d := json.NewDecoder(strings.NewReader(raw))
+		d.UseNumber()
+		var args []any
+		if err := d.Decode(&args); err != nil {
+			panic(err)
+		}
+		f, ok := table[name]
+		if !ok {
+			panic("driver: no function " + name)
+		}
+		enc.Encode(f(args))
+	}
+}

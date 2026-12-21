@@ -44,7 +44,9 @@ OBLIGATIONS = ("divisor", "shift", "index")     # divisor != 0, shift >= 0, inde
 KINDS = ("int", "bool", "float", "none", "text", "bytes", "tuple", "list", "map", "set", "range", "other", "any")
 SEQUENCES = ("text", "bytes", "tuple", "list", "range")
 FIXED = ("int", "bool", "float", "none", "text", "bytes", "tuple", "range", "other")       # no call changes such a value
-PRIMS = ("len", "range", "enumerate", "zip", "reversed", "min", "max", "abs", "truth", "int", "copy", "isnone")
+PRIMS = ("len", "range", "enumerate", "zip", "reversed", "min", "max", "abs", "truth", "int", "copy", "isnone",
+         "cap", "append")   # cap: how far a list may be resliced, never less than its length. append: Go's, a list of the
+                            # first argument's items and then the others (a Star spreads one); it may share the first's storage
 DIVISIONS = ("floordiv", "floormod", "truediv", "truncdiv", "truncmod")   # trunc*: toward zero; no lemma, so their value is unknown
 SHIFTS = ("shl", "ashr")
 ARITH = ("add", "sub", "mul", "pow", "bitand", "bitor", "bitxor", "matmul", *DIVISIONS, *SHIFTS)
@@ -162,6 +164,12 @@ class Wrap(Loose):       # e, an unbounded integer, reduced to `bits` bits: two'
     bits: int            # A fixed-width language (Language.ints == "wrap") puts one wherever its arithmetic may lose
     signed: bool         # high bits; Op itself stays unbounded in every language
     e: object
+@node
+class Reslice(Loose):    # Go's seq[lo:hi:max]: the items lo .. hi-1 of seq, sharing its storage. Never clamped, unlike Cut:
+    seq: object          # the index obligation is 0 <= lo <= hi <= max <= cap(seq). A part that is left out is None and
+    lo: object           # means 0, len(seq) and cap(seq). A text or bytes has no capacity: its upper bound is its length,
+    hi: object           # and max is not written
+    max: object
 @node
 class Unknown(Loose):    # any value, any effect
     reads: tuple

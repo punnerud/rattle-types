@@ -253,6 +253,8 @@ def show(e):
             return f"an item of {show(x)}"
         case T.Cut(seq=x):
             return f"a slice of {show(x)}"
+        case T.Reslice(seq=x):
+            return f"a part of {show(x)}"
         case T.Method(e=x, name=n):
             return f"the result of {show(x)}.{n}()"
         case T.Apply(shown=s) | T.Unknown(shown=s) | T.Call(shown=s):
@@ -1104,6 +1106,8 @@ class Run:
                 return [y for a, v in self.ev(s, e.e) for y in self.wrap(a, e, v)]
             case T.Cut(seq=x, parts=ps):
                 return [y for a, vs in self.many(s, (x, *(p for p in ps if p))) for y in self.cut(a, ps, vs)]
+            case T.Reslice(seq=x, lo=lo, hi=hi, max=top):
+                return [self.reslice(a, e, vs) for a, vs in self.many(s, (x, *(p for p in (lo, hi, top) if p is not None)))]
             case T.Make(kind=kind, items=items):
                 return [(a, self.made(a, kind, items, vs)) for a, vs in self.many(s, [x.e if isinstance(x, T.Star) else x for x in items])]
             case T.Star(e=x):
@@ -1412,7 +1416,7 @@ class Run:
         for a, vs in self.many(s, e.args):
             v = vs[0]
             if op != "range":
-                self.operator(a, *(x for x in vs if op not in ("len", "copy", "enumerate", "zip", "reversed") or x.kind in ("any", "other")))
+                self.operator(a, *(x for x in vs if op not in ("len", "copy", "enumerate", "zip", "reversed", "cap", "append") or x.kind in ("any", "other")))
             if op == "len":
                 n = a.length(v)
                 out.append((a, V("int", v.tags, n, name=f"the length of {v.name}") if n is not None else self.positive(a, f"the length of {v.name}")))
@@ -1458,6 +1462,15 @@ class Run:
             elif op == "int":
                 n = a.number(v) if v.kind in ("int", "bool") else None
                 out.append((a, V("int", v.tags, n, name=v.name) if n is not None else a.new("int", name="the result of int()")))
+            elif op == "cap":                                # nothing is known of a capacity but that the length fits
+                out.append((a, self.capacity(a, v)))
+            elif op == "append":                             # a new list; what it shares with v is items, which are not followed
+                n, tags = a.length(v) if v.kind == "list" else None, v.tags
+                for x, w in zip(e.args[1:], vs[1:]):
+                    a.escape(w)
+                    more = Lin(1) if not isinstance(x, T.Star) else a.length(w) if w.kind in SIZED else None
+                    n, tags = (None if n is None or more is None else n + more), tags | w.tags
+                out.append((a, a.new("list", n, tags if n is not None else (), name=f"{v.name} with more items")))
             elif op == "copy":
                 n = a.length(v) if v.kind in SIZED else None
                 if v.kind == "any":                          # it may be an iterator, which has no length: only a link to one
@@ -1469,6 +1482,39 @@ class Run:
             else:
                 raise T.Unsupported(f"primitive {op}")
         return out
+
+    def capacity(self, s, v):
+        """How far v may be resliced: a number that is new at every use, and not below the length."""
+        n = s.length(v) if v.kind in SIZED else None
+        t = s.fresh("n", v.tags, f"the capacity of {v.name}")
+        if n is not None:
+            s.add("le", n - t, v.tags)
+        return V("int", v.tags, t, name=f"the capacity of {v.name}")
+
+    def reslice(self, s, e, vs):
+        """Go's o[lo:hi:max]. Obligation (index): 0 <= lo <= hi <= max <= cap(o), where a bound that is left out is
+        0, len(o), cap(o); a text or bytes has its length for a capacity. The result is hi - lo long."""
+        o, rest = vs[0], iter(vs[1:])
+        lo, hi, top = (next(rest) if p is not None else None for p in (e.lo, e.hi, e.max))
+        given = [v for v in (lo, hi, top) if v is not None]
+        if o.kind not in ("list", "bytes", "text") or any(v.kind not in ("int", "bool") for v in given) or top is not None and o.kind != "list":
+            self.operator(s, *vs)
+            self.site("index", e).stuck.append("a part of a value that is no list, bytes or text, or a bound that is no number")
+            return s, s.any(f"a part of {o.name}")
+        size, tags = s.length(o), o.tags.union(*(v.tags for v in given))
+        a = s.number(lo) if lo is not None else Lin(0)
+        b = s.number(hi) if hi is not None else size
+        goals = [("le", -a), ("le", a - b)]
+        if o.kind != "list":
+            goals += [("le", b - size)] if hi is not None else []
+        elif top is not None:
+            c = s.number(top)
+            goals += [("le", b - c), ("le", c - self.capacity(s, o).num)]
+        elif hi is not None:
+            goals.append(("le", b - self.capacity(s, o).num))
+        self.goal(s, "index", e, goals, tags)
+        n = b - a
+        return s, s.new(o.kind, n, tags | self.tags(n), f"a part of {o.name}")
 
     def positive(self, s, name):
         return V("int", num=s.fresh("n", (), name), name=name)
