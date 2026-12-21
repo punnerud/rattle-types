@@ -22,6 +22,8 @@ SCALAR = {"int", "bool", "float", "none", "text", "bytes"}
 SIZED = {"text", "bytes", "tuple", "list", "range"}
 FACE_STEPS, TREE = 30_000, 90_000                            # nodes run for one interface, and for the interfaces below one
 ALWAYS = ("always",)
+ENTRY = ("entry",)                                           # a pseudo-key of a parameter's map: no key that it had at entry is gone.
+                                                             # It is lost wherever a key may be lost (the border, project.py)
 OFF = set()                                                  # levers switched off, for measuring: templates, mapkeys, narrow
 
 
@@ -227,6 +229,9 @@ class Goal:
     hyps: tuple
     tags: frozenset
     typed: dict
+    needs: tuple = ()          # requirements on the callers under which the hypotheses hold at all (boundary.Req): a key
+                               # that a parameter's map must have at entry. Such a goal is moved, never proved
+    hop: int = 0               # how many callers a requirement has been moved through before it became this goal
 
 
 @dataclass
@@ -236,6 +241,7 @@ class Site:
     goals: list = field(default_factory=list)
     stuck: list = field(default_factory=list)    # reasons why no goal can be stated on some path
     void: list = field(default_factory=list)     # tags under which a path has no obligation here, such as formatting
+    about: tuple = ()          # of a site at a call or a return (the border, project.py): what is asked there, and for which unit
 
 
 class Out:
@@ -316,6 +322,9 @@ class Run:
         self.count, self.info, self.sites, self.invs = 0, {}, {}, {}
         self.mute, self.steps, self.depth, self.shared, self.entry = 0, 0, 0, f.shared, set()
         self.cache, self.loops, self.dyn = {}, 0, set()
+        self.entry_of, self.entry_obj, self.entry_key = {}, {}, {}      # the border, project.py
+        self.seen_by = set()                        # the local names that a nested function made so far reads: it sees whatever
+                                                   # the name is bound to when it runs, also a value that is stored later
 
     def tags(self, t):
         out = set()
@@ -340,7 +349,7 @@ class Run:
                     v.ty = (claim[0], frozenset())
                 s.escape(v)
             elif how == "plain" and claim and claim[0].known():
-                v = self.declared(s, claim[0], {Tag(c, t) for c, t in claim[1]}, name)
+                v = self.declared(s, claim[0], boundary.claim_tags(self, claim[1], ("param", name)), name)
             elif how == "plain":
                 tags = {Tag("declared", f"{name}: {kind}, as declared")} if kind else ()
                 v = s.new(kind, tags=tags, name=name) if kind else s.any(name)
@@ -351,11 +360,12 @@ class Run:
             for t in (v.num, s.length(v) if v.kind != "none" else None):
                 if t is not None and not self.f.generator and name not in self.shared:
                     self.entry |= t.atoms()
+            boundary.entered(self, s, name, v, how)
         for fact in getattr(self.f, "given", ()):
             self.given(s, *fact)
         out = self.block([s], self.f.body)
         if out.go:                                 # it may reach its end, and returns None
-            self.returned(out.go[0], V("none", name="none"))
+            self.returned(out.go[0], V("none", name="none"), None)
         return self
 
     def given(self, s, op, l, r, assume):
@@ -406,10 +416,11 @@ class Run:
             return None
         return got[0], got[1], o.ty[1] | o.tags | {Tag(c, t) for c, t in got[2]}
 
-    def returned(self, s, v):
+    def returned(self, s, v, node=None):
         if not self.mute and not self.later_depth:
             from .project import summary
             self.returns.append(summary(self, s, v))
+            boundary.returning(self, s, node, v)
 
     def site(self, kind, node):
         if self.mute:
@@ -442,7 +453,7 @@ class Run:
         groups = {}
         for s in states:
             key = (tuple(sorted((k, id(v)) for k, v in s.env.items())), tuple(sorted(s.lens.items(), key=repr)),
-                   frozenset(s.keys.items()), tuple(sorted(((k, id(v)) for k, v in s.attrs.items()), key=repr)))
+                   frozenset(kv for kv in s.keys.items() if kv[0][1] != ENTRY), tuple(sorted(((k, id(v)) for k, v in s.attrs.items()), key=repr)))
             groups.setdefault(key, []).append(s)
         out = [self.meet(g) if len(g) > 1 else g[0] for g in groups.values()]
         return out if len(out) <= CAP else [self.meet(out)]
@@ -523,7 +534,7 @@ class Run:
                 return out
             case T.Return(e=e):
                 for a, v in self.ev(s, e):
-                    self.returned(a, v)
+                    self.returned(a, v, x)
                 return Out()
             case T.Raise(reads=es):
                 self.many(s, es)
@@ -909,7 +920,7 @@ class Run:
             case T.Name(id=n, where=w):
                 if w in ("local", "shared") and n in self.shared or w == "local":
                     s.env[n] = v if v.name not in ("a new value", "a value") else v.but(name=n)
-                if w != "local" or n in self.shared:      # a module-level name, or one that a nested function sees
+                if w != "local" or n in self.shared or n in self.seen_by:      # a module-level name, or one that a nested function sees
                     s.escape(v)
                 s.attrs.pop(("module", n), None)
                 return [s]
@@ -1155,6 +1166,7 @@ class Run:
                     for n in names:
                         if n in a.env:
                             a.escape(a.env[n])
+                    self.seen_by.update(names)
                     out.append((a, V("other", name="a nested function")))
                 self.later(e)
                 return out
@@ -1197,12 +1209,14 @@ class Run:
                 for a, vs in self.many(s, rs):
                     for v in vs:
                         a.escape(v)
+                    boundary.calling(self, a, e, vs)      # what the callee asks of its callers, in the state of the call
                     a.forget()                     # what the call does is not known: only what it gives back
                     claim = e.claim                # a declared result is used unless the interface knows without a guess
                     if claim is not None and not (face is not None and face.known() and not {c for c, _ in face.assumes} & GUESSED):
-                        out.append((a, self.declared(a, claim[0], {Tag(c, t) for c, t in (*claim[1], *assumes)}, shown)))
+                        tags = boundary.claim_tags(self, claim[1], ("result", fn, claim[0])) | {Tag(c, t) for c, t in assumes}
+                        out.append((a, self.declared(a, claim[0], tags, shown)))
                         continue
-                    out.append((a, self.called(a, face, shown, assumes)))
+                    out.append((a, boundary.known_as(self, self.called(a, face, shown, assumes), claim, fn)))
                 return out
         raise TypeError(f"{type(e).__name__} is no expression of the checking tree")
 
@@ -1725,6 +1739,8 @@ class Run:
         if o.kind == "map" or has is not None:
             name = ("prop", f"key {j.key()} of {o.obj}")
             if has is None:
+                if boundary.asked_key(self, s, site, o, j):      # a key of a parameter's map: asked of the callers
+                    return
                 site.stuck.append("a map may lack the key")
                 if j.key():
                     s.keys[o.obj, j.key()] = o.tags
@@ -1733,6 +1749,8 @@ class Run:
             site.goals.append(Goal((name,), ((name, has, None),), frozenset(has | o.tags | guess), s.typed))
         elif o.kind not in SIZED and o.kind != "any":
             site.stuck.append("no sequence or map of the language itself")
+        elif o.kind == "any" and j.kind not in ("int", "bool", "any") and boundary.asked_key(self, s, site, o, j):
+            pass
         elif o.kind == "any" and j.kind not in ("int", "bool", "any"):
             site.stuck.append(f"an item by a {j.kind}: the container's type is not known, and a map may lack the key")
         elif n is None:
@@ -1995,3 +2013,6 @@ def check(f, language, context=None, extra=None, face=False):
             Meter.left = outer
     run.sites, run.too_large = {}, True
     return run
+
+
+from . import project as boundary      # at the end: the border part of project.py is written in terms of this module

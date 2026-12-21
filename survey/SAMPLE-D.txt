@@ -1,0 +1,502 @@
+Milestone D: what a function asks of its callers. Requirements (conditions on the arguments, and keys that a
+parameter's map must have) in the callee's interface and as obligations at every call that the project resolves, and
+declared types as obligations at calls and returns. On the same two fixed samples as milestone C: survey/sample.json
+(300 functions of the standard library; sha256 50eccf94..) and the test half of survey/typed-sample.json (150 annotated
+functions of installed packages; sha256 b981917b..). Neither was redrawn.
+
+Made by `python3 survey/measure.py --tag D --bank ..` and `--typed --tag D --bank ..` at commit 5474ea3 (the code of
+shared/, pyport/ and survey/ as it is in the commit that adds this file), after the tests, the planted faults of
+`./run_tests.sh --faults`, `./run_tests.sh --loose`, AnTT, the index tests, the build of the command-line tool, the
+hash check of the stored index and the Java, Go and C harnesses had passed on that code. The planted faults of the
+checking path (`--loose --faults`) ran after the two runs, on the same code. One function at a time, each through
+AnTT with an empty cache of its own, under `taskpolicy -b` on the efficiency cores of an M-series Mac. One run each.
+
+THE SECONDS ARE NOT COMPARABLE WITH C's. The machine was busy with other work throughout (load average between 10
+and 18 on 11 cores, where measured), and D does more: a function is checked up to three times (for its interface, for
+what it asks, and for its results), and the callers of each sampled function are checked for the obligations at their
+calls (counted apart, "for the callers' checks"). Both effects are in the numbers and were not separated. The one
+back-to-back figure: the check "random programs, project" on its first 12 programs took 0.6 s of CPU with C's code
+and 0.8 s with D's, in two processes started one after the other.
+
+The bank of accepted proofs that each run starts from was filled by a run on the development half of the same corpus
+directly before, at commit c66e83f. That commit differs from 5474ea3 only in where the code of the border is (a module
+of its own there, the second half of shared/project.py here); no line of it differs. Tuning used the development
+halves only. After the test halves had been run, nothing in shared/ or pyport/ was changed.
+Per site: survey/sample-results-D.jsonl and survey/typed-test-results-D.jsonl. typeshed: commit 9e757c3, read in place.
+No model and no network service was called.
+
+How to read it. The obligations of C (index, divisor, shift) are counted as before, and the new obligations at the
+border are counted APART: they are sites in the callers and at the returns, not among the 868 and 432 sites of the
+samples. "proved (checked)" in a border line means that AnTT accepted the goals of that site.
+
+What moved, plainly.
+
+  Library sample. 16 sites changed, all of them reads `d['key']` where `d` is a parameter: 15 went from unknown to
+  moved, 1 from unknown to proved (a key that the same path had read before). Milestone C counted 37 unknown reads of
+  a parameter's map by a literal key on this sample. 15 of them are now requirements, 1 is proved, and 21 are still
+  unknown: 14 in one function (`wsgiref.validate:check_environ`, which passes the map to unknown code before it reads
+  it, so the keys it had at entry are not known any more), 5 in `tkinter.dialog:Dialog.__init__` (the name is bound
+  to the result of a call before the reads, so it is not the parameter's map), 2 after calls of unknown code. 11 of the 15 are in one function (`fractions:Fraction._format_float_style`).
+  TO WHAT they moved: to nobody that the project shows. None of the functions with a key requirement has a call that
+  the project resolves, so every one of them is a stated precondition for callers outside ("required of callers
+  outside", or open). No key requirement was discharged at a call on this sample.
+
+  All requirements of the library sample: 38, of 26 functions (index 19, a key of a map 16, shift 2, divisor 1).
+  29 are required of callers outside; for 3 the callers were not followed; 6 have calls in the project, 26 calls in
+  all, of which 0 were proved to meet the requirement, 5 moved it on to their own callers and 21 are unknown. So
+  on this sample no moved obligation became safe by its callers; what D adds here is that the condition is stated
+  in the interface, charged at the calls, and reported where it is not met.
+
+  Typed sample, test half. 3 sites changed: 2 key reads from unknown to moved (`environ['wsgi.url_scheme']`, and
+  `self[uri]` under the guess that the receiver is a map), and 1 store that had an unknown obligation and now has
+  none under a guess (the result of a resolved call now has the declared shape of the callee's result). 8
+  requirements of 7 functions; 4 calls charged: 0 proved, 1 moved on, 3 unknown.
+
+  Declared types. Library sample: 73 obligations for arguments at calls (45 proved, 28 unknown) and 21 at returns
+  (16 proved, 5 unknown). Typed test half: 126 at calls (79 proved, 47 unknown), 143 at returns (102 proved, 41
+  unknown). Of the 172 and 201 declared parameter types of the sampled functions, 92 and 123 have no call in the
+  project (they stay claims about callers outside), for 64 and 38 the callers were not followed (more than 40 units
+  use the name), and 16 and 40 have calls: 7 and 9 of them were proved at every call with every call shown, and so
+  count as checked. A result of the samples lists a `checked` declaration at 3 sites of the library sample
+  (`_pyrepl.render:diff_render_lines`, 2; `tomllib._parser:parse_key_part`, 1) and at 2 of the typed half
+  (`markdown_it._punycode:map_domain`). None of the five ends on checked declarations ONLY: the callers' proofs rest
+  on the callers' own declarations, which are listed with it, so all five stay `declared` in every count.
+
+  Unknown type obligations are mostly arguments whose type nothing declares ("the type of the argument .. is not
+  known"). 4 are reported as "a mismatch": 1 where an Optional value is passed where its payload is declared
+  (`_pyrepl._module_completer`), and 3 calls `logger_warning(.., __name__)` in `pypdf.filters`, where the mismatch is
+  the checker's own: the Python adapter reads `__name__` as a builtin name, whose kind is "other", not a text. The
+  result is `unknown` in both cases; only the reason is wrong in the second.
+
+======================================================================================================================
+The library sample, C and D side by side (survey/compare.py)
+
+                                                                 C         D
+functions                                                      300       300
+sites                                                          868       868
+sites without an obligation                                    134       134
+  of them only under a guess                                    65        65
+obligations                                                    734       734
+  trivial or repeated (all proved)                             126       126
+  the others                                                   608       608
+    proved                                                     172       173
+      with no assumption                                        13        13
+      only declared or stated ones                              11        11
+      with a guessed one                                       148       149
+      (only annotations and stubs)                               8         8
+    moved                                                       21        36
+      with no assumption                                         2         2
+      only declared or stated ones                               2         2
+      with a guessed one                                        17        32
+      (only annotations and stubs)                               1         0
+    refuted                                                      0         0
+    unknown                                                    412       396
+    not tried                                                    3         3
+  proved, of the others                                      28.3%     28.5%
+  proved with no guessed assumption, of the others            3.9%      3.9%
+every proved obligation, the trivial and repeated too          298       299
+  with no assumption                                            47        47
+  only declared or stated ones                                  39        39
+  with a guessed one                                           212       213
+  of the declared: on checked declarations only                  0         0
+an argument's declared type, at a call                           -        73
+  proved (checked)                                               -        45
+  unknown                                                        -        28
+  not tried                                                      -         0
+a declared result type, at a return                              -        21
+  proved (checked)                                               -        16
+  unknown                                                        -         5
+  not tried                                                      -         0
+what the callee asks, at a call                                  -         6
+  proved (checked)                                               -         2
+  moved on to the caller's callers                               -         3
+  unknown                                                        -         1
+  not tried                                                      -         0
+requirements moved to the callers                                -        38
+  required of callers outside (no call in the project)           -        29
+  not followed (too many units use the name)                     -         3
+  calls in the project that are charged with one                 -        26
+    of them proved to meet it                                    -         0
+    moved on                                                     -         5
+    unknown, not tried or the caller not checked                 -        21
+  met at every call, and every call is shown                     -         0
+seconds, all functions                                         203       416
+  for the callers' checks, besides                               -       120
+  the slowest function                                        11.4      18.4
+
+per site, C -> D: 16 changed
+    15  unknown                -> moved, guessed          e.g. fractions:Fraction._format_float_style:497  match['fill']
+     1  unknown                -> proved, guessed         e.g. fractions:Fraction._format_float_style:499  match['sign']
+
+======================================================================================================================
+The typed sample, test half, C and D side by side
+
+                                                                 C         D
+functions                                                      150       150
+sites                                                          432       432
+sites without an obligation                                     63        64
+  of them only under a guess                                    16        17
+obligations                                                    369       368
+  trivial or repeated (all proved)                              39        39
+  the others                                                   330       329
+    proved                                                      69        69
+      with no assumption                                         5         5
+      only declared or stated ones                              23        23
+      with a guessed one                                        41        41
+      (only annotations and stubs)                              18        16
+    moved                                                        7         9
+      with no assumption                                         0         0
+      only declared or stated ones                               2         2
+      with a guessed one                                         5         7
+      (only annotations and stubs)                               2         2
+    refuted                                                      0         0
+    unknown                                                    238       235
+    not tried                                                   16        16
+  proved, of the others                                      20.9%     21.0%
+  proved with no guessed assumption, of the others            8.5%      8.5%
+every proved obligation, the trivial and repeated too          108       108
+  with no assumption                                            13        13
+  only declared or stated ones                                  29        29
+  with a guessed one                                            66        66
+  of the declared: on checked declarations only                  0         0
+an argument's declared type, at a call                           -       126
+  proved (checked)                                               -        79
+  unknown                                                        -        47
+  not tried                                                      -         0
+a declared result type, at a return                              -       143
+  proved (checked)                                               -       102
+  unknown                                                        -        41
+  not tried                                                      -         0
+what the callee asks, at a call                                  -         4
+  proved (checked)                                               -         1
+  moved on to the caller's callers                               -         0
+  unknown                                                        -         3
+  not tried                                                      -         0
+requirements moved to the callers                                -         8
+  required of callers outside (no call in the project)           -         5
+  not followed (too many units use the name)                     -         1
+  calls in the project that are charged with one                 -         4
+    of them proved to meet it                                    -         0
+    moved on                                                     -         1
+    unknown, not tried or the caller not checked                 -         3
+  met at every call, and every call is shown                     -         0
+seconds, all functions                                         119       260
+  for the callers' checks, besides                               -       214
+  the slowest function                                        13.6      20.8
+
+per site, C -> D: 3 changed
+     2  unknown                -> moved, guessed          e.g. werkzeug.wsgi:get_current_url:53  environ['wsgi.url_scheme']
+     1  unknown                -> no obligation           e.g. pydantic.v1.schema:model_schema:193  m_definitions[model_name]
+
+======================================================================================================================
+The library sample: the report of the run
+
+borrowing: 313 searches, 40 donors found, 2251.1 ms of search; the bank has 120 proofs of 50 goal shapes, and loop facts of 7 functions
+wall time of this run, reading the library and building the project included: 609 s
+sample: 300 functions, 868 sites; Python 3.15.3; tools 5b7ffb39f980274aed39b179f34150e1
+
+                                               all        proved       refuted         moved       unknown     not tried
+every obligation                               734     299 40.7%       0  0.0%      36  4.9%     396 54.0%       3  0.4%
+  trivial: its goal has no unknowns             93      93 100.0%       0  0.0%       0  0.0%       0  0.0%       0  0.0%
+  repeated: met before on the same paths        33      33 100.0%       0  0.0%       0  0.0%       0  0.0%       0  0.0%
+  the others                                   608     173 28.5%       0  0.0%      36  5.9%     396 65.1%       3  0.5%
+    division                                    21       8 38.1%       0  0.0%       1  4.8%      12 57.1%       0  0.0%
+    index                                      582     165 28.4%       0  0.0%      33  5.7%     381 65.5%       3  0.5%
+    shift                                        5       0  0.0%       0  0.0%       2 40.0%       3 60.0%       0  0.0%
+sites without an obligation (text formatting, storing in a map): 134; of them 65 only under a guess (a store by a text or tuple into a value that is guessed to be one of the language's own containers), 42 under a declaration
+
+the other obligations, by what the result rests on        none  only declared or stated  (of these: only annotations and stubs)   guessed
+  proved                                                  13            11                         8                       149
+  moved                                                    2             2                         0                        32
+  every proved one, the trivial and repeated too          47            39                        32                       213
+
+what the proved and moved ones of the others rest on, by lever (one result can rest on several)
+     25  a stub of the library (stub)
+      5  a written annotation (declared)
+      0  a module-level map that nothing changes
+      0  a loop fact from a template
+      8  a borrowed proof or loop fact
+      0  a suggestion
+
+the step that settled each of the other obligations that are proved or moved
+    201  omega
+      8  borrowed
+
+of the other obligations that are proved: 13 with no assumption, 160 with; 24 with no guessed assumption (only stated ones, or none)
+    132  operators  operators of unknown values run no code that matters
+    126  guess      a value has a kind that its use suggests
+     34  fixed      unknown code does not change a length
+     23  stub       a library stub says what the library does
+     17  method     a method name means a builtin kind
+     13  self       a method's receiver is an instance of its class
+      5  closed     the project shows every place that sets an attribute or replaces a method
+      4  test       a test says what kind a value has
+      4  declared   a declared type is true
+      3  alias      two arguments are not the same object
+      3  name       a module-level name is not rebound
+      2  checked    a declared type holds wherever the project's own code gives the value: proved at each call or return
+
+of the other obligations that are moved: 2 with no assumption, 34 with; 4 with no guessed assumption (only stated ones, or none)
+     31  guess      a value has a kind that its use suggests
+     29  operators  operators of unknown values run no code that matters
+      3  fixed      unknown code does not change a length
+      2  stub       a library stub says what the library does
+      1  test       a test says what kind a value has
+      1  name       a module-level name is not rebound
+      1  checked    a declared type holds wherever the project's own code gives the value: proved at each call or return
+      1  declared   a declared type is true
+      1  closed     the project shows every place that sets an attribute or replaces a method
+
+why unknown
+     86  the result of a call
+     77  an item by a text
+     68  an attribute or its length
+     38  an item or slice of a container
+     34  a number or length that a loop changes
+     26  nothing is known of an argument or its length, and the condition could not be moved
+     23  a map may lack the key
+     20  a length that an unknown call may change
+     12  no sequence or map of the language itself
+      8  an item by a tuple
+      2  the divisor is a float
+      1  % on a value that may be a text to format
+      1  the checker gives no result for it
+
+why not tried
+      3  over the checker's budget
+
+items by a key that are unknown, or have no obligation: where the container comes from, the key, read or stored (108)
+     21  unknown        a parameter / a literal / read
+     14  unknown        another local (a loop variable, a with target) / a literal / read
+     12  unknown        an attribute of the receiver / a literal / read
+      6  unknown        an attribute of the receiver / a name / read
+      6  unknown        a local map built in the function / a literal / read
+      5  unknown        a module-level literal map / a name / read
+      5  unknown        a local from a call / a literal / read
+      5  unknown        a local from another value / a literal / read
+      4  unknown        a module-level value / a literal / read
+      4  unknown        an item of a container / a literal / stored
+      3  unknown        an attribute of the receiver / computed / read
+      3  unknown        a parameter / a name / deleted
+      3  unknown        an attribute of the receiver / a name / deleted
+      2  unknown        a module-level literal map / a name / deleted
+      2  unknown        a local from another value / computed / read
+      2  unknown        a local from a call / computed / read
+      1  unknown        an attribute of another value / a literal / read
+      1  unknown        a call's result / a literal / read
+      1  unknown        a parameter / computed / read
+      1  unknown        a local map built in the function / computed / read
+      1  unknown        an attribute of the receiver / a name / stored
+      1  unknown        the function's ** parameter / a literal / read
+      1  unknown        an attribute of another value / a name / read
+      1  unknown        an attribute of another value / computed / read
+      1  unknown        the function's ** parameter / a literal / deleted
+      1  unknown        a local from a call / a name / read
+      1  unknown        a module-level value / computed / read
+
+obligations at the border of a function (not among the sites above): at the calls that the project resolves, and at the returns
+                                                       all  proved   moved  unknown  not tried
+  an argument has the declared type                     73      45       0       28          0
+    proved, by what it rests on                           none 4, checked 0, declared or stated 41, guessed 0
+  a returned value has the declared type                21      16       0        5          0
+    proved, by what it rests on                           none 10, checked 0, declared or stated 6, guessed 0
+  a call meets what the callee asks                      6       2       3        1          0
+    proved, by what it rests on                           none 0, checked 0, declared or stated 0, guessed 2
+  why unknown
+      5  argument     the type of the argument value is not known, where text is declared
+      4  argument     the type of the argument path is not known, where text is declared
+      4  return       the items of item 0 of the returned value are not known, where list[te
+      2  argument     the type of the argument prefix is not known, where text is declared
+      2  argument     the type of the argument module is not known, where text is declared
+      2  argument     the type of the argument s is not known, where text is declared
+      2  argument     the parameter count gets no argument that is seen here, or a default t
+      1  argument     a mismatch
+      1  argument     the class of the argument root is not known, where Misc or none is dec
+      1  argument     the items of the argument wordlist are not known, where list[text] is 
+      1  argument     the type of the argument cons is not known, where Console is declared
+      1  argument     the type of the argument wordlist is not known, where list[text] is de
+
+requirements moved to the callers: 38, of 26 functions; by the kind of obligation: index 19, a key of a map 16, shift 2, divisor 1
+  moved on from a callee's requirement (depth > 0): 3
+  required of callers outside (no call of the function is resolved in the project): 29
+  not followed (more than 40 units use the function's name; none of them was read): 3
+  with calls in the project: 6, charged at 26 calls: proved 0, moved on 5, unknown 21, not tried 0, the caller not checked 0
+  met at every call, and the project shows every call: 0; the function may also be called where the project does not see it: 0 of the 6
+  sites that are moved: 36 of the other obligations
+
+declared parameter types of the sampled functions: 172
+  no call in the project (a claim about callers outside): 92; not followed: 64
+  with calls in the project: 16, at 38 calls: proved 23, unknown 15, not tried 0, the caller not checked 0
+  proved at every call, the project shows every call, and the type is one that a check at entry settles (so: checked): 7
+  proved at every call, but the function may be called where the project does not see it: 0
+  the other obligations that are proved, with `declared` told apart: none 13, checked 0, declared or stated 11, guessed 149
+  the other obligations that are moved, with `declared` told apart: none 2, checked 0, declared or stated 2, guessed 32
+seconds for the callers' checks (not in the times below): 119.9
+
+functions with every obligation proved: 96 of 300; given up as too large for separate paths: 1
+nodes 24992, of them Unknown 826 (3.31%)
+seconds per function, whole                median   0.624   95%   6.424   most  18.404   sum   416.1
+seconds per function, without AnTT         median   0.145   95%   5.881   most  18.404   sum   318.9
+seconds per function, AnTT, where it ran   median   0.582   95%   0.671   most   1.492   sum    97.2
+
+attempts, in milliseconds (search: the helper's, which settles nothing; the others: in AnTT)
+  borrow search   280 tried      8 worked   median     5.78   95%    21.16
+  borrowed         8 tried      8 worked   median    10.79   95%    76.18
+  constants       93 tried     93 worked   median     8.63   95%    13.29
+  hypothesis      50 tried     50 worked   median     1.10   95%     3.88
+  omega          184 tried    184 worked   median    11.62   95%    34.75
+  search         607 tried    327 worked   median     0.90   95%    34.98
+  template       131 tried      0 worked   median     0.00   95%     0.00
+the helper expected a proof and AnTT refused: 0
+
+======================================================================================================================
+The typed sample, test half: the report of the run
+
+borrowing: 113 searches, 0 donors found, 270.0 ms of search; the bank has 44 proofs of 20 goal shapes, and loop facts of 5 functions
+wall time of this run, reading the library and building the project included: 551 s
+typed-test: 150 functions, 432 sites; Python 3.15.3; tools 5b7ffb39f980274aed39b179f34150e1
+
+                                               all        proved       refuted         moved       unknown     not tried
+every obligation                               368     108 29.3%       0  0.0%       9  2.4%     235 63.9%      16  4.3%
+  trivial: its goal has no unknowns             24      24 100.0%       0  0.0%       0  0.0%       0  0.0%       0  0.0%
+  repeated: met before on the same paths        15      15 100.0%       0  0.0%       0  0.0%       0  0.0%       0  0.0%
+  the others                                   329      69 21.0%       0  0.0%       9  2.7%     235 71.4%      16  4.9%
+    division                                    10       2 20.0%       0  0.0%       0  0.0%       8 80.0%       0  0.0%
+    index                                      319      67 21.0%       0  0.0%       9  2.8%     227 71.2%      16  5.0%
+    shift                                        0       0  0.0%       0  0.0%       0  0.0%       0  0.0%       0  0.0%
+sites without an obligation (text formatting, storing in a map): 64; of them 17 only under a guess (a store by a text or tuple into a value that is guessed to be one of the language's own containers), 9 under a declaration
+
+the other obligations, by what the result rests on        none  only declared or stated  (of these: only annotations and stubs)   guessed
+  proved                                                   5            23                        16                        41
+  moved                                                    0             2                         2                         7
+  every proved one, the trivial and repeated too          13            29                        21                        66
+
+what the proved and moved ones of the others rest on, by lever (one result can rest on several)
+      1  a stub of the library (stub)
+     37  a written annotation (declared)
+      0  a module-level map that nothing changes
+      0  a loop fact from a template
+      0  a borrowed proof or loop fact
+      0  a suggestion
+
+the step that settled each of the other obligations that are proved or moved
+     78  omega
+
+of the other obligations that are proved: 5 with no assumption, 64 with; 28 with no guessed assumption (only stated ones, or none)
+     37  operators  operators of unknown values run no code that matters
+     32  declared   a declared type is true
+     24  guess      a value has a kind that its use suggests
+     12  self       a method's receiver is an instance of its class
+      8  closed     the project shows every place that sets an attribute or replaces a method
+      3  fixed      unknown code does not change a length
+      3  method     a method name means a builtin kind
+      2  checked    a declared type holds wherever the project's own code gives the value: proved at each call or return
+      1  stub       a library stub says what the library does
+      1  name       a module-level name is not rebound
+
+of the other obligations that are moved: 0 with no assumption, 9 with; 2 with no guessed assumption (only stated ones, or none)
+      6  operators  operators of unknown values run no code that matters
+      5  declared   a declared type is true
+      5  guess      a value has a kind that its use suggests
+      1  fixed      unknown code does not change a length
+      1  closed     the project shows every place that sets an attribute or replaces a method
+      1  self       a method's receiver is an instance of its class
+
+why unknown
+     58  an item by a text
+     36  an attribute or its length
+     29  the result of a call
+     25  a map may lack the key
+     24  no sequence or map of the language itself
+     17  an item or slice of a container
+     14  a number or length that a loop changes
+      8  an item by a tuple
+      7  nothing is known of an argument or its length, and the condition could not be moved
+      5  a length that an unknown call may change
+      5  a value that differs between paths
+      3  an item by a other
+      2  the index is no number
+      1  an item by a bytes
+
+why not tried
+     16  over the checker's budget
+
+items by a key that are unknown, or have no obligation: where the container comes from, the key, read or stored (91)
+     11  unknown        an item of a container / a literal / read
+     11  unknown        a local from a call / a literal / read
+      8  unknown        an attribute of another value / a name / read
+      7  unknown        a module-level value / computed / read
+      6  unknown        an attribute of the receiver / a name / read
+      6  unknown        an attribute of the receiver / a literal / read
+      6  unknown        another local (a loop variable, a with target) / a literal / read
+      5  unknown        a local from another value / a literal / read
+      5  unknown        a module-level literal map / a literal / read
+      3  unknown        a local map built in the function / a literal / read
+      3  unknown        a parameter / a literal / read
+      3  unknown        a parameter / computed / read
+      3  unknown        an attribute of another value / a literal / read
+      2  unknown        a parameter / a name / read
+      2  unknown        an attribute of the receiver / computed / read
+      2  unknown        a local from a call / a name / read
+      1  unknown        a display / a name / read
+      1  unknown        an attribute of the receiver / a name / deleted
+      1  unknown        a parameter / a name / deleted
+      1  unknown        a local map built in the function / a literal / deleted
+      1  unknown        a local from another value / a name / read
+      1  unknown        a module-level value / a name / read
+      1  unknown        another local (a loop variable, a with target) / computed / read
+      1  unknown        a module-level literal map / a name / read
+
+obligations at the border of a function (not among the sites above): at the calls that the project resolves, and at the returns
+                                                       all  proved   moved  unknown  not tried
+  an argument has the declared type                    126      79       0       47          0
+    proved, by what it rests on                           none 29, checked 0, declared or stated 49, guessed 1
+  a returned value has the declared type               143     102       0       41          0
+    proved, by what it rests on                           none 62, checked 0, declared or stated 38, guessed 2
+  a call meets what the callee asks                      4       1       0        3          0
+    proved, by what it rests on                           none 0, checked 0, declared or stated 0, guessed 1
+  why unknown
+      7  argument     the type of the argument schema is not known, where map is declared
+      7  argument     the call's arguments cannot be matched to the parameters
+      7  return       the type of the returned value is not known, where map is declared
+      4  return       the class of the returned value is not known, where DocstringMeta is d
+      4  return       the type of item 0 of the returned value is not known, where text is d
+      3  argument     a mismatch
+      3  requirement  a map may lack the key
+      3  argument     the type of the argument min_items is not known, where int or none is 
+      3  argument     the type of the argument max_items is not known, where int or none is 
+      2  argument     the type of the argument flags is not known, where int is declared
+      2  return       the items of the returned value are not known, where list[text] is dec
+      2  argument     the type of the argument field_name is not known, where text is declar
+
+requirements moved to the callers: 8, of 7 functions; by the kind of obligation: index 6, a key of a map 2
+  moved on from a callee's requirement (depth > 0): 0
+  required of callers outside (no call of the function is resolved in the project): 5
+  not followed (more than 40 units use the function's name; none of them was read): 1
+  with calls in the project: 2, charged at 4 calls: proved 0, moved on 1, unknown 3, not tried 0, the caller not checked 0
+  met at every call, and the project shows every call: 0; the function may also be called where the project does not see it: 2 of the 2
+  sites that are moved: 9 of the other obligations
+
+declared parameter types of the sampled functions: 201
+  no call in the project (a claim about callers outside): 123; not followed: 38
+  with calls in the project: 40, at 70 calls: proved 38, unknown 32, not tried 0, the caller not checked 0
+  proved at every call, the project shows every call, and the type is one that a check at entry settles (so: checked): 9
+  proved at every call, but the function may be called where the project does not see it: 7
+  the other obligations that are proved, with `declared` told apart: none 5, checked 0, declared or stated 23, guessed 41
+  the other obligations that are moved, with `declared` told apart: none 0, checked 0, declared or stated 2, guessed 7
+seconds for the callers' checks (not in the times below): 213.9
+
+functions with every obligation proved: 36 of 150; given up as too large for separate paths: 1
+nodes 12923, of them Unknown 494 (3.82%)
+seconds per function, whole                median   0.713   95%   8.035   most  20.815   sum   260.0
+seconds per function, without AnTT         median   0.188   95%   7.391   most  20.815   sum   201.4
+seconds per function, AnTT, where it ran   median   0.567   95%   0.699   most   0.835   sum    58.6
+
+attempts, in milliseconds (search: the helper's, which settles nothing; the others: in AnTT)
+  borrow search   113 tried      0 worked   median     2.04   95%     7.88
+  constants       24 tried     24 worked   median    11.41   95%    13.65
+  hypothesis      32 tried     32 worked   median     1.43   95%     3.21
+  omega           61 tried     61 worked   median     9.21   95%    24.13
+  search         230 tried    117 worked   median     0.54   95%    12.44
+  template        67 tried      0 worked   median     0.00   95%     0.00
+the helper expected a proof and AnTT refused: 0

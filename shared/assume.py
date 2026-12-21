@@ -12,8 +12,15 @@ A result lists every assumption that it rests on, as (class, text). The classes 
             suggestion that is an assumption (`suggested`: a type proposed by a person or a model)
 
 `written` is the narrower grade inside `declared`: only annotations and stubs, none of the stated assumptions.
+
+`checked` (DESIGN.md section 11.6) is a declared type that the project's own code was proved to meet: a parameter's
+type at every call of the function that the project shows, when it shows them all, or a result's type at every return.
+It is still in the grade `declared`, and never in `none`: code outside the project can call the function with anything,
+and that the project shows every call is itself a stated assumption. `standing` tells the two apart: a result rests on
+`checked` declarations only, or on at least one that nothing checked (`declared`).
 """
 WRITTEN = frozenset({"declared", "stub"})
+CHECKED = frozenset({"checked"})
 STATED = frozenset({"name", "self", "closed", "library", "boundary"})
 GUESSED = frozenset({"guess", "method", "test", "operators", "fixed", "alias", "suggested"})
 TEXT = {"declared": "a declared type is true", "stub": "a library stub says what the library does",
@@ -23,7 +30,8 @@ TEXT = {"declared": "a declared type is true", "stub": "a library stub says what
         "name": "a module-level name is not rebound", "self": "a method's receiver is an instance of its class",
         "closed": "the project shows every place that sets an attribute, changes a map or replaces a method",
         "library": "another library runs as its source reads", "boundary": "a result is checked at run time",
-        "suggested": "a suggested type is true"}
+        "suggested": "a suggested type is true",
+        "checked": "a declared type holds wherever the project's own code gives the value: proved at each call or return"}
 
 
 def grade(assumes):
@@ -32,7 +40,15 @@ def grade(assumes):
     classes = {a if isinstance(a, str) else a[0] for a in assumes}
     if not classes:
         return "none"
-    return "declared" if classes <= WRITTEN | STATED else "guessed"
+    return "declared" if classes <= WRITTEN | STATED | CHECKED else "guessed"
+
+
+def standing(assumes):
+    """The grade, with `declared` told apart: `checked` if no declaration that it rests on is a bare claim (each was
+    proved at the calls or returns that the project shows) and at least one is of that kind; else as `grade`."""
+    classes = {a if isinstance(a, str) else a[0] for a in assumes}
+    g = grade(classes)
+    return "checked" if g == "declared" and classes & CHECKED and not classes & WRITTEN else g
 
 
 def written(assumes):

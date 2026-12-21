@@ -36,6 +36,8 @@ automatically where possible, and recheck only what changed. Porting single func
 | Module-level maps that nothing changes, and stores by a text key (`pyport/mapkeys.py`) | tested against CPython, with planted faults; measured |
 | Proofs on demand: trivial, `omega`, loop templates, borrowed proofs, suggestions read from a file; `not tried` apart from `unknown`; budgets for interfaces (`shared/demand.py`, `borrow.py`, `templates.py`, `formulas.py`) | tested through AnTT, with planted faults; measured |
 | A second fixed sample: 300 annotated functions of installed packages (`survey/typed.py`) | measured |
+| What a function asks of its callers (milestone D, the border in `shared/project.py`): a condition on the arguments, or a key that a parameter's map must have, is a requirement in the callee's interface and an obligation at every call that the project resolves; a declared parameter type is an obligation at every such call, a declared result type at every return | tested against CPython, with planted cases and planted faults; measured |
+| A fourth standing of a result, `checked`, inside "declared": the declaration was proved at every call (or return) that the project shows, and it shows them all | in every report of `survey/measure.py` |
 | Rattle's own type annotations, whole call subtrees as proofs, Rattle functions in the same tree | designed in [DESIGN.md](DESIGN.md), or planned |
 
 The subset is small: int, bool, bytes and flat lists, with annotations. Everything else is rejected with a place and a
@@ -53,6 +55,8 @@ On the fixed sample of 300 library functions (816 obligations):
 
 | milestone C, all | 298 | 21 | 0 | 412, and 3 not tried |
 | milestone C, without the 126 that a trivial check settles | 172 (28.3%), 13 with no assumption, 24 with no guessed one | 21 | 0 | 412 (67.8%), and 3 not tried |
+| milestone D, all | 299 | 36 | 0 | 396, and 3 not tried |
+| milestone D, without the 126 that a trivial check settles | 173 (28.5%), 13 with no assumption, 24 with no guessed one | 36 | 0 | 396 (65.1%), and 3 not tried |
 
 Milestone C counts 734 obligations, not 815: 81 more sites have no obligation, most of them a store by a text key
 into a value that is guessed to be one of the language's own containers (the guess is listed, and the site is not
@@ -75,14 +79,14 @@ run at low priority on a Mac.
 ```sh
 ./run_tests.sh             # all checks, about a minute
 ./run_tests.sh --faults    # planted faults that the checks must catch, about two minutes
-./run_tests.sh --loose     # the checking path, milestones B and C, about 8 minutes; with --faults, its planted faults (--part=0/3, 1/3, 2/3: thirds, about 18 minutes each)
+./run_tests.sh --loose     # the checking path, milestones B to D, about 13 minutes on a busy machine (8 before D, on a quiet one); with --faults, its planted faults (--part=0/3, 1/3, 2/3: thirds, 26 to 41 minutes each on a busy machine; about 18 before D, on a quiet one)
 python3 -m pyport.lock write my.lock samples/*.py
 python3 -m pyport.lock prove my.lock samples/*.py      # needs AnTT; the results of each obligation
 python3 -m pyport.lock check my.lock      # what changed since, and why; never runs the checked code
 python3 survey/survey.py
 python3 survey/measure.py  # needs AnTT: the fixed sample of 300 library functions; it goes on where it stopped
 python3 survey/measure.py --typed    # the test half of the typed sample; --dev: a development half; --without stubs,annotations: levers off
-python3 survey/compare.py A=survey/sample-results.jsonl B=survey/sample-results-B.jsonl C=survey/sample-results-C.jsonl --moves
+python3 survey/compare.py C=survey/sample-results-C.jsonl D=survey/sample-results-D.jsonl --moves      # or A=.., B=..
 python3 survey/ask.py      # writes the questions for suggestions (scratch/c/ask.json); it asks nobody
 python3 survey/recheck.py  # what one edit in a library module makes work out again, with gateways and without
 python3 survey/shapes.py   # how much of the library repeats, by exact and shape hashes
@@ -92,13 +96,24 @@ antt/check.sh --no-cache   # needs a built checkout of Rattle in ../rattle, or A
 A matching lock file says that the code and its obligations are unchanged. It does not show that AnTT ever accepted
 them: whoever can edit the file can write `proved`.
 
+Milestone D adds obligations at the border of a function, counted apart from the table above. On the library sample:
+94 type obligations at calls and returns, 61 proved and 33 unknown; 38 requirements that the sampled functions state
+in their interfaces, 16 of them a key that a parameter's map must have. 15 key reads that C left unknown are now
+moved, and they moved to callers that the project does not show: 29 of the 38 requirements are required of callers
+outside, and of the 26 calls in the project that are charged with one, none was proved to meet it (5 moved it on,
+21 unknown). 7 declared parameter types were proved at every call; no result rests on checked declarations only. On
+the typed sample's test half: 269 type obligations, 181 proved; 8 requirements; 9 declared parameter types checked.
+The runs took 609 s and 551 s on a machine that was busy with other work, so the times do not compare with C's.
+[survey/SAMPLE-D.txt](survey/SAMPLE-D.txt) and DESIGN.md 11.6.
+
 ## Next
 
 1. Suggestions for the unknown obligations that a loop fact or a type would settle: `survey/ask.py` writes the
    questions, `shared/demand.py` reads the answers from a file, and AnTT checks every one. Nobody has been asked yet.
-2. Facts about maps: which keys a function's callers always give (a precondition on a key, moved to the caller), and
-   keys of maps held in attributes.
-3. Run-time checks where a stub's claim enters, so that a result rests on a check and not on the stub.
+2. Facts about maps that milestone D does not reach: keys of maps held in attributes, keys that are computed, and
+   which keys the callers of a library function give when they are outside the project.
+3. Run-time checks where a call is not proved to give a declared type, and where a stub's claim enters, so that a
+   result rests on a check and not on the claim.
 4. Rattle functions in the same tree, and proofs for only what the requested entry points reach.
 
 ## Growing on demand

@@ -446,6 +446,21 @@ class Unit:
         self.d, self.info, self.qual = d, info, qual
         self.scope = d.source(info.name)
         self.params = self.parameters(node) if self.scope is not None else {}
+        self.result = self.returned(node) if self.scope is not None else None      # (Ty, assumptions) or None
+
+    def returned(self, node):
+        """The declared type of the result: the annotation, which every return of the body is then held to
+        (the border, shared/project.py). Not of a generator or a coroutine, whose call gives something else, and not under a
+        decorator, which may put another function in its place."""
+        if node.returns is None or "annotations" not in self.d.use or isinstance(node, ast.AsyncFunctionDef) or node.decorator_list:
+            return None
+        if any(isinstance(y, (ast.Yield, ast.YieldFrom)) for y in ast.walk(node)):
+            return None
+        cls = self.qual.rpartition(".")[0]
+        t = self.d.ty(node.returns, self.scope, f"{self.info.name}:{cls}" if cls and "." not in cls else None)
+        if not t.known():
+            return None
+        return t, (("declared", f"{self.info.name}.{self.qual}() gives {ast.unparse(node.returns)[:50]}, as declared"),)
 
     def member(self, cls, name):
         return self.d.member(cls, name)
@@ -601,7 +616,7 @@ def pick(defs, xs, ks, ty):
 def _inner(self):
     """The same declarations for a nested function: its own parameters are not the outer function's."""
     u = Unit.__new__(Unit)
-    u.d, u.info, u.qual, u.scope, u.params = self.d, self.info, self.qual, self.scope, {}
+    u.d, u.info, u.qual, u.scope, u.params, u.result = self.d, self.info, self.qual, self.scope, {}, None
     return u
 
 

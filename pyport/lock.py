@@ -288,10 +288,10 @@ def gateways(files, sources):
         mod = names.get(path)
         for n, e in es.items():
             unit = f"{mod}:{n}"
-            face = mods.project.interface(unit)
+            mods.project.interface(unit)
             run = mods.project.runs.get(unit)
-            e["face"] = face.digest()
-            e["uses"] = dict(sorted(run.context.used.items())) if run is not None else {}
+            e["face"] = mods.project.contract(unit)          # the interface, and what the unit asks of its callers
+            e["uses"] = {g: mods.project.contract(g) for g in sorted(run.context.used)} if run is not None else {}
     for path in files:
         mod = names.get(path)
         info = mods.info(mod)

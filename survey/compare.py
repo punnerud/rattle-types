@@ -51,11 +51,32 @@ def main():
     rows.append(("every proved obligation, the trivial and repeated too", lambda rs, ss: sum(s["result"] == "proved" for s in ss)))
     for g, text in (("none", "with no assumption"), ("declared", "only declared or stated ones"), ("guessed", "with a guessed one")):
         rows.append((f"  {text}", lambda rs, ss, g=g: sum(s["result"] == "proved" and assume.grade(s.get("assumes", ())) == g for s in ss)))
+    rows.append(("  of the declared: on checked declarations only", lambda rs, ss: sum(s["result"] == "proved" and assume.standing(s.get("assumes", ())) == "checked" for s in ss)))
+    # milestone D: what crosses the border of a function. "-" where the results were made before it was looked at
+    has = lambda rs: any("border" in r for r in rs)
+    edge = lambda rs, what, *results: sum(b["what"] == what and (not results or b["result"] in results) for r in rs for b in r.get("border", ())) if has(rs) else "-"
+    asks = lambda rs, test=lambda a: True: sum(test(a) for r in rs for a in r.get("asks", ())) if has(rs) else "-"
+    for what, text in (("argument", "an argument's declared type, at a call"), ("return", "a declared result type, at a return"), ("requirement", "what the callee asks, at a call")):
+        rows.append((text, lambda rs, ss, what=what: edge(rs, what)))
+        rows.append(("  proved (checked)", lambda rs, ss, what=what: edge(rs, what, "proved")))
+        if what == "requirement":
+            rows.append(("  moved on to the caller's callers", lambda rs, ss, what=what: edge(rs, what, "moved")))
+        rows.append(("  unknown", lambda rs, ss, what=what: edge(rs, what, "unknown", "refuted")))
+        rows.append(("  not tried", lambda rs, ss, what=what: edge(rs, what, "not tried")))
+    rows.append(("requirements moved to the callers", lambda rs, ss: asks(rs)))
+    rows.append(("  required of callers outside (no call in the project)", lambda rs, ss: asks(rs, lambda a: a["calls"] == 0 and a.get("followed", True))))
+    rows.append(("  not followed (too many units use the name)", lambda rs, ss: asks(rs, lambda a: not a.get("followed", True))))
+    rows.append(("  calls in the project that are charged with one", lambda rs, ss: asks(rs, lambda a: a["calls"])))
+    rows.append(("    of them proved to meet it", lambda rs, ss: asks(rs, lambda a: a["proved"])))
+    rows.append(("    moved on", lambda rs, ss: asks(rs, lambda a: a["moved"])))
+    rows.append(("    unknown, not tried or the caller not checked", lambda rs, ss: asks(rs, lambda a: a["unknown"] + a["not tried"] + a["unchecked"])))
+    rows.append(("  met at every call, and every call is shown", lambda rs, ss: asks(rs, lambda a: a["calls"] > 0 and a["proved"] == a["calls"] and not a["open"])))
     rows.append(("seconds, all functions", lambda rs, ss: round(sum(r["seconds"] for r in rs))))
+    rows.append(("  for the callers' checks, besides", lambda rs, ss: round(sum(r.get("border seconds", 0) for r in rs)) if has(rs) else "-"))
     rows.append(("  the slowest function", lambda rs, ss: round(max(r["seconds"] for r in rs), 1)))
-    print(f"{'':52}" + "".join(f"{name:>10}" for name, _ in data))
+    print(f"{'':56}" + "".join(f"{name:>10}" for name, _ in data))
     for what, f in rows:
-        print(f"{what:52}" + "".join(f"{f(list(d.values()), [s for r in d.values() for s in r['sites']]):>10}" for _, d in data))
+        print(f"{what:56}" + "".join(f"{f(list(d.values()), [s for r in d.values() for s in r['sites']]):>10}" for _, d in data))
     if "--moves" in sys.argv:
         base_name, base = data[0]
         for name, d in data[1:]:
