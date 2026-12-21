@@ -4,7 +4,9 @@ anyway would seem to catch every fault.
 
 Checks:
   harness   edge cases and random programs: the lowered tree in the reference evaluator against the Go binary, and
-            the list of Go that must be refused by name (harness.py)
+            the list of Go that must be refused by name (harness.py). With nothing planted, and for the faults that
+            only the shared checker can show (CHECKED), also the checker's part: no obligation that it calls proved
+            fails in a run, and none fails that it has no site for
   rules     the stated rules: the Language fields, the width of int that the dumper reports, the kind and the type
             that each parameter gets
 
@@ -37,7 +39,13 @@ FAULTS = [  # (name, where it goes, what it breaks)
     ("append always copies", "evaluate", "append never writes into the spare room of its first argument"),
     ("evaluation order ignored", "golower", "a statement that can fail in two ways lowered left to right, where gc does otherwise"),
     ("string as text", "golower", "a string parameter given the kind text (code points), not bytes"),
+    ("alias facts kept", "shared checker", "a store through a pointer loses nothing that is known of the other places it may be"),
+    ("struct shared", "golower", "a struct assigned, passed or returned without the copy: two names for one record"),
+    ("pointer receiver by value", "golower", "x.M() with a pointer receiver given a copy of x: what the method writes is lost"),
+    ("nil dereference unchecked", "golower", "p.f and *p lowered with no obligation that p is not nil"),
+    ("method of another type", "golower", "x.M() resolved to the method M of another type than x's"),
 ]
+CHECKED = {None, "alias facts kept", "nil dereference unchecked"}      # None: nothing planted
 
 SNIPPET = """package main
 
@@ -73,7 +81,7 @@ def check_rules():
 
 def check_harness(programs, runs, seed):
     from .harness import check, generate
-    got = check(*generate(programs, runs, seed), tag="faults", checker=False)
+    got = check(*generate(programs, runs, seed), tag="faults", checker=next(iter(ACTIVE), None) in CHECKED)
     st = got["stats"]
     n = len(got["disagreements"])
     return [f"{st.get('disagree', 0)} of {st.get('compared', 0)} runs disagree, {st.get('model stuck', 0)} stuck; "

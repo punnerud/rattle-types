@@ -30,6 +30,7 @@ The rules are those of goport/rules.py: a result that can leave its width is wra
 and `truncmod`; a shift count is not masked; an index counts from the start; a slice expression is `Reslice`.
 """
 import collections
+import copy
 
 from shared import tree as T
 from shared.types import Ty
@@ -39,10 +40,20 @@ from .rules import INT_NAMES, PLATFORM
 
 BAD = ("bad",)
 BOOL, STRING = ("bool",), ("string",)
+ERROR, NIL = ("error",), ("nil",)           # the type `error`: an opaque reference that may be nil; the literal nil
+REFS = ("ptr", "error")
+HELD = {"struct": "structs", "ptr": "pointers", "error": "errors"}
+CELL = "*"                                  # the one field of the box of a variable whose address is taken
 ARITH = {"+": "add", "-": "sub", "*": "mul", "/": "truncdiv", "%": "truncmod", "&": "bitand", "|": "bitor", "^": "bitxor",
          "<<": "shl", ">>": "ashr"}
 COMPARE = {"==": "eq", "!=": "ne", "<": "lt", "<=": "le", ">": "gt", ">=": "ge"}
 WRAPS = {"add", "sub", "mul", "truncdiv", "shl"}          # may leave the width
+NIL_SLICE = "nil: a comparison of a slice, map or function with nil"
+NIL_VALUE = "nil: as a slice, map or function"
+PROMOTED = "a field or method of an embedded struct"
+INNER = "a pointer to a field or to an element"
+WRONG_OWNER = {"T": "V", "V": "T"}          # the planted fault "method of another type" (faults.py)
+IFACE = "interface value: a concrete value stored as an error"
 CALL_ORDER = "a call inside a larger expression: Go leaves the order of evaluation open"
 ORDER = "an assignment whose parts can fail in more than one way: Go leaves the order of evaluation open"
 EXPR_ORDER = "a statement whose parts can fail in more than one way, around a part that gc works out early: Go leaves the order of evaluation open"
@@ -58,6 +69,9 @@ class Claims:
     def member(self, cls, name):
         return None
 
+    def __repr__(self):                          # by content: hashing.exact prints it, and must not print an address
+        return f"Claims({sorted(self.params.items())!r})"
+
 
 class Types:
     """The type table of one dumped package, as the lowering's own types:
@@ -65,7 +79,7 @@ class Types:
     ("const", what) for an untyped constant, or ("bad", the reason by name)."""
 
     def __init__(self, table, header):
-        self.table, self.done = table, {}
+        self.table, self.done, self.structs = table, {}, {}
         bits = header["int_bits"] if "int is 32 bits" not in ACTIVE else 32
         self.ints = {**INT_NAMES, "int": (bits, True), "uint": (bits, False), "uintptr": (header["uintptr_bits"], False)}
         assert set(PLATFORM) <= set(self.ints)
@@ -90,7 +104,7 @@ class Types:
                 return STRING
             if n.startswith("untyped "):
                 what = n.removeprefix("untyped ")
-                return ("bad", "nil") if what == "nil" else ("bad", "floating point") if what in ("float", "complex") else ("const", what)
+                return NIL if what == "nil" else ("bad", "floating point") if what in ("float", "complex") else ("const", what)
             if n.startswith("float"):
                 return ("bad", "floating point")
             if n.startswith("complex"):
@@ -100,17 +114,29 @@ class Types:
             return ("bad", f"type {n}")
         if k in ("named", "alias"):
             if t.get("n") == "error":
-                return ("bad", "error value (an interface)")
+                return ERROR
             if t.get("targs"):
                 return ("bad", "generics")
+            under = self.table[t["u"]] if k == "named" and 0 <= t["u"] < len(self.table) else None
+            if under is not None and under["k"] == "struct":     # a named struct: its fields are read when they are used
+                self.structs[t["n"]] = under["fields"]
+                return ("struct", t["n"])
             return self.get(t["u"])
+        if k == "ptr":                            # the pointee may be outside the subset: then the pointer is only passed on
+            return ("ptr", self.get(t["e"]))
+        if k == "struct":
+            return ("bad", "an unnamed struct type")
         if k == "slice":
             e = self.get(t["e"])
+            if e[0] in ("struct", "ptr", "error"):
+                return ("bad", f"a slice of {HELD[e[0]]}")
             return e if e[0] == "bad" else ("slice", e)
         if k == "array":
             e = self.get(t["e"])
             if e[0] == "array":
                 return ("bad", "array of arrays")
+            if e[0] in ("struct", "ptr", "error"):
+                return ("bad", f"an array of {HELD[e[0]]}")
             return e if e[0] == "bad" else ("array", t["len"], e)
         if k == "map":
             key, e = self.get(t["key"]), self.get(t["e"])
@@ -118,11 +144,18 @@ class Types:
                 return key if key[0] == "bad" else e
             if key[0] not in ("int", "bool", "string"):
                 return ("bad", "map with a key that is no int, bool or string")
+            if e[0] in ("struct", "ptr", "error"):
+                return ("bad", f"a map of {HELD[e[0]]}")
             return ("map", key, e)
         if k == "tuple":
             return ("tuple", tuple(self.get(x) for x in t["items"]))
-        return ("bad", {"ptr": "pointer", "chan": "channel", "struct": "struct", "func": "function value",
+        return ("bad", {"chan": "channel", "func": "function value",
                         "iface": "interface value", "typeparam": "generics"}.get(k, f"type {t.get('s', k)}"))
+
+    def fields(self, st):
+        """[(field name, its type)] of a named struct type, in order. A field of a type outside the subset has a
+        ("bad", reason) type: that is a reason only where the field is used, or the struct is copied."""
+        return [(f["n"], self.get(f["t"])) for f in self.structs[st[1]]]
 
 
 def span(t):
@@ -137,12 +170,29 @@ def fits(a, b):
 
 
 def kind_of(t):
-    """The shared kind of a Go type."""
-    return {"int": "int", "bool": "bool", "string": "bytes" if "string as text" not in ACTIVE else "text", "slice": "list", "array": "list", "map": "map", "tuple": "tuple"}[t[0]]
+    """The shared kind of a Go type. A pointer, an error and a struct value are all `ref`: a record, or nil."""
+    return {"int": "int", "bool": "bool", "string": "bytes" if "string as text" not in ACTIVE else "text", "slice": "list", "array": "list", "map": "map", "tuple": "tuple",
+            "ptr": "ref", "error": "ref", "struct": "ref"}[t[0]]
+
+
+def cls_of(t):
+    """The alias class of a place of this type. Two places can be one only if their types are identical; a pointer
+    conversion keeps the underlying type, so the class is by underlying type, and coarser where that costs nothing:
+    all pointers are one class, and int is in the class of the fixed-width type of its size."""
+    if t[0] == "int":
+        return f"{'i' if t[2] else 'u'}{t[1]}"
+    return {"ptr": "ptr", "struct": "record"}.get(t[0], t[0])
+
+
+def field_kind(t):
+    """What a field or a box of this type holds, for tree.Field.kind."""
+    return "record" if t[0] == "struct" else kind_of(t)
 
 
 def ty_of(t):
     """The declared type (shared/types.py) that a Go type is."""
+    if t[0] in ("ptr", "error", "struct"):
+        return Ty("ref")
     if t[0] in ("slice", "array"):
         return Ty("list", item=ty_of(t[-1]))
     if t[0] == "map":
@@ -166,6 +216,8 @@ def failures(x):
             out.add("slice")
         elif isinstance(n, T.Call):
             out.add("call")
+        elif isinstance(n, T.NonNil):
+            out.add("nil")
     return out
 
 
@@ -200,7 +252,7 @@ def is_call(x):
     return fun.get("mode") not in ("type", "builtin") or fun.get("mode") == "builtin" and fun.get("Name") == "append"
 
 
-IN_PLACE = (T.Const, T.Name, T.Op, T.Un, T.Wrap if hasattr(T, "Wrap") else Wrap, T.Item, T.Cmp, T.Star)
+IN_PLACE = (T.Const, T.Name, T.Op, T.Un, T.Wrap if hasattr(T, "Wrap") else Wrap, T.Item, T.Cmp, T.Star, T.Field, T.NonNil, T.Ref, T.Typed)
 
 
 def in_place(n):
@@ -222,6 +274,8 @@ def own_failure(n):
         return "slice"
     if isinstance(n, T.Call):
         return "call"
+    if isinstance(n, T.NonNil):
+        return "nil"
     return None
 
 
@@ -257,6 +311,17 @@ def order_open(roots):
     return False
 
 
+def at_store(place):
+    """Is this target a field of (or all of) what one local pointer points to, or of a local struct? Then nothing of
+    it runs before the store: Go evaluates the right side and the pointer first, and follows the pointer when it
+    assigns (the specification's two phases). The tree does the same: the value, then the target."""
+    if isinstance(place, T.Field):
+        place = place.e
+    if isinstance(place, T.NonNil):
+        place = place.e
+    return isinstance(place, T.Name)
+
+
 def units(body):
     """The expressions that each statement of a lowered body evaluates, statement by statement."""
     for s in body:
@@ -267,6 +332,8 @@ def units(body):
                     for x in (t.items if isinstance(t, T.Make) else (t,)):
                         if isinstance(x, T.Item):
                             parts += [x.seq, x.i]
+                        elif isinstance(x, T.Field) and not (len(ts) == 1 and x is t and at_store(x)):
+                            parts.append(x.e)
                 yield (*parts, e)
             case T.Do(e=e) | T.Return(e=e):
                 yield (e,)
@@ -286,9 +353,24 @@ LOOPS = ("ForStmt", "RangeStmt")
 BREAKABLE = (*LOOPS, "SwitchStmt", "TypeSwitchStmt", "SelectStmt", "FuncLit")
 
 
+class Whole:
+    """A place that holds a struct: a store into it writes each field of the record that is there."""
+
+    def __init__(self, place):
+        self.place = place
+
+
+class Boxed:
+    """A new variable whose address is taken: it is declared as a box, a record of one field, that holds the value."""
+
+    def __init__(self, name):
+        self.name = name
+
+
 class Lowering:
     def __init__(self, types, pkg):
         self.types, self.pkg = types, pkg
+        self.boxed = set()
 
     # ---- helpers
     def at(self, x):
@@ -348,10 +430,101 @@ class Lowering:
             return T.Op("mul", T.Make("list", (self.zero(t[2], x),), at=at), T.Const(t[1], at=at), at=at)
         if t[0] == "map":                         # a nil map: empty to every read, and a store into it panics
             return T.Apply(T.Sig("map", length=(0, 0)), (), "nil map", at=at)
+        if t[0] == "struct":
+            fields = self.leaves(t)
+            return T.Record(t[1], tuple((f"{t[1]}.{n}", cls_of(ft)) for n, ft in fields), tuple(self.zero(ft, x) for n, ft in fields), at=at)
         return T.Const(None, at=at)
 
-    def value(self, e, t):
-        """e as a value that is stored, passed or returned: an array is copied, unless it was just made."""
+    def leaves(self, st):
+        """The fields of a struct type that is used as a whole (made, copied, stored): each must be in the subset."""
+        out = []
+        for n, ft in self.types.fields(st):
+            if ft[0] == "array":
+                ft = ("bad", "an array inside a struct")
+            if ft[0] == "bad":
+                self.why[ft[1]] += 1
+            else:
+                out.append((n, ft))
+        return out
+
+    def field(self, e, st, n, ft, at):
+        return T.Field(e, f"{st[1]}.{n}", cls_of(ft), field_kind(ft), at=at)
+
+    def box(self, e, t, at):
+        return T.Record("*", ((CELL, cls_of(t)),), (e,), at=at)
+
+    def cell(self, e, t, at):
+        return T.Field(e, CELL, cls_of(t), field_kind(t), at=at)
+
+    def copied(self, e, st, at):
+        """A new record that holds what the record e holds: Go copies a struct wherever it is stored, passed or
+        returned. e is read once for each field; it has no effect."""
+        fields = self.leaves(st)
+        items = []
+        for n, ft in fields:
+            f = self.field(copy.deepcopy(e), st, n, ft, at)
+            items.append(self.copied(f, ft, at) if ft[0] == "struct" else f)
+        return T.Record(st[1], tuple((f"{st[1]}.{n}", cls_of(ft)) for n, ft in fields), tuple(items), at=at)
+
+    def fill(self, place, src, st, at):
+        """The stores that write each field of the record src into the record that is at `place`."""
+        out = []
+        for n, ft in self.leaves(st):
+            p, v = self.field(copy.deepcopy(place), st, n, ft, at), self.field(copy.deepcopy(src), st, n, ft, at)
+            out += self.fill(p, v, ft, at) if ft[0] == "struct" else [T.Assign((p,), v, at=at)]
+        return out
+
+    def put(self, target, tt, e, at):
+        """The statements that store the value e (already a value: self.value) in a target of self.target."""
+        if isinstance(target, Boxed):
+            return [T.Assign((target.name,), self.box(e, tt, at), at=at)]
+        if isinstance(target, Whole):
+            tmp = T.Name(self.temp(), "local", at=at)
+            return [T.Assign((tmp,), e, at=at), *(self.fill(target.place, tmp, tt, at) or [T.Do(copy.deepcopy(target.place), at=at)])]
+        return [T.Assign((target,), e, at=at)]
+
+    def several(self, targets, e, at):
+        """targets = e, with e a tuple of as many values. A target that is no plain place gets its value through a
+        temporary, after the others: such a value is new (a result of a call), and the stores cannot fail."""
+        plain, after = [], []
+        for target, tt in targets:
+            if isinstance(target, (Whole, Boxed)):
+                if isinstance(target, Whole) and failures(target.place):
+                    self.no(ORDER)
+                tmp = T.Name(self.temp(), "local", at=at)
+                plain.append(tmp)
+                after += self.put(target, tt, tmp, at)
+            else:
+                plain.append(target)
+        return [T.Assign((T.Make("tuple", tuple(plain), at=at),), e, at=at), *after]
+
+    def deref(self, e, pt, x):
+        """*e, for e of the pointer type pt: (the place, its type). A struct: the record itself. Anything else: the
+        one field of the box that the pointer points to. Go panics if e is nil: the obligation NonNil."""
+        at, elem = self.at(x), pt[1]
+        if elem[0] == "bad":
+            self.why[elem[1]] += 1
+            return T.Const(None), BAD
+        if elem[0] == "array":
+            return self.no("a pointer to an array")
+        rec = T.NonNil(e, at=at) if "nil dereference unchecked" not in ACTIVE else e
+        if elem[0] == "struct":
+            return rec, elem
+        return self.cell(rec, elem, at), elem
+
+    def value(self, e, t, et=None):
+        """e as a value that is stored, passed or returned as a t: an array is copied, unless it was just made, and so
+        is a struct. et: the type of e itself, where the place has a type of its own: Go converts then, and only
+        nil to a pointer or an error is in the subset."""
+        if t is BAD or et is BAD:
+            return e
+        if et is not None and et != t:
+            if t[0] == "error" and et[0] != "nil":
+                self.no(IFACE)
+            elif et[0] == "nil" and t[0] not in REFS and t[0] != "blank":
+                self.no(NIL_VALUE)
+        if t[0] == "struct" and not isinstance(e, (T.Record, T.Call)) and "struct shared" not in ACTIVE:
+            return self.copied(e, t, e.at)
         if t[0] == "array" and "array shared" not in ACTIVE and not isinstance(e, (T.Make, T.Op, T.Call)) \
                 and not (isinstance(e, T.Prim) and e.op == "copy"):
             return T.Prim("copy", (e,), "list", at=e.at)
@@ -363,6 +536,7 @@ class Lowering:
         self.names, self.count, self.temps, self.results = {}, collections.Counter(), 0, None
         self.calls_ok, self.pre = False, []
         d, sig = fn["decl"], fn.get("sig")
+        self.boxed = self.addressed(d)
         name = fn["name"]
         if not fn["body"]:
             self.no("no body (assembly, or linked from elsewhere)")
@@ -382,31 +556,35 @@ class Lowering:
                 for ident in f["Names"] or [None]:
                     t = self.known(self.types.get(next(types, None)))
                     n = self.temp() if ident is None or ident["Name"] == "_" else self.local(ident)
-                    names.append((n, t))
+                    names.append((n, t, False))
                     if t is BAD:
                         continue
+                    box = ident is not None and ident.get("o") and ident["o"]["id"] in self.boxed and t[0] != "struct"
+                    names[-1] = (n, t, box)
+                    here = T.Name(n, "local", at=self.at(f))
                     if how == "named result":
-                        entry.append(T.Assign((T.Name(n, "local", at=self.at(f)),), self.zero(t, f), at=self.at(f)))
+                        zero = self.zero(t, f)
+                        entry.append(T.Assign((here,), self.box(zero, t, self.at(f)) if box else zero, at=self.at(f)))
                     elif how == "parameter":
                         params.append((n, kind_of(t), "plain"))
                         claims[n] = (ty_of(t), ())
+                        if box:                    # its address is taken: from here on the parameter lives in a box
+                            entry.append(T.Assign((here,), self.box(T.Name(n, "local", at=self.at(f)), t, self.at(f)), at=self.at(f)))
             return names
         if d["Recv"] is not None:
-            rt = self.types.get(sig.get("recv"))
-            if rt[0] == "bad" and rt[1] == "pointer":
-                self.no("pointer receiver")
-            else:
-                recv = self.types.table[sig["recv"]]
-                name = f"{recv.get('n', '?').rsplit('.', 1)[-1]}.{name}"
-                take(d["Recv"]["List"], [sig["recv"]], "parameter")
+            recv = self.types.table[sig["recv"]]
+            if recv["k"] == "ptr":
+                recv = self.types.table[recv["e"]]
+            name = f"{recv.get('n', '?').rsplit('.', 1)[-1]}.{name}"
+            take(d["Recv"]["List"], [sig["recv"]], "parameter")
         take(d["Type"]["Params"]["List"], sig["params"], "parameter")
         res = d["Type"]["Results"]
         self.result_types = []
         if res is not None:
             named = any(f["Names"] for f in res["List"])
             got = take(res["List"], sig["results"], "named result" if named else "result")
-            self.results = [n for n, _ in got] if named else None
-            self.result_types = [t for _, t in got]
+            self.results = got if named else None
+            self.result_types = [t for _, t, _ in got]
         body = tuple(entry) + (self.block(d["Body"]["List"]) if fn["body"] else ())
         if not self.why and any(order_open(u) for u in units(body)):
             self.no(EXPR_ORDER)
@@ -414,6 +592,30 @@ class Lowering:
             return None
         f = T.Function(f"{self.pkg}.{name}", tuple(params), body, False, frozenset(), {}, at=self.at(d), claims=Claims(claims))
         return number_sites(f)
+
+    def addressed(self, d):
+        """The ids of the local variables whose address is taken: by &x, or by a call x.M() of a method with a pointer
+        receiver. Such a variable can change through a pointer, so no fact about it outlives a store or a call that
+        the checker cannot tell apart from it; a variable that is no struct lives in a box."""
+        out = set()
+        for n in find(d, lambda n: n.get("k") in ("UnaryExpr", "CallExpr")):
+            y = None
+            if n["k"] == "UnaryExpr" and n["Op"] == "&":
+                y = unparen(n["X"])
+            elif n["k"] == "CallExpr":
+                fun = unparen(n["Fun"])
+                if fun["k"] == "SelectorExpr" and fun.get("sel") == "method" and self.by_pointer(fun) \
+                        and self.types.get(fun["X"].get("t"))[0] != "ptr":
+                    y = unparen(fun["X"])
+            if y is not None and y["k"] == "Ident" and y.get("o") and y["o"].get("k") == "var":
+                out.add(y["o"]["id"])
+        return out
+
+    def by_pointer(self, fun):
+        """Does the method that this selector names have a pointer receiver?"""
+        o = fun["Sel"].get("o") or {}
+        sig = self.types.table[o["t"]] if o.get("t") is not None else {}
+        return sig.get("recv") is not None and self.types.table[sig["recv"]]["k"] == "ptr"
 
     def block(self, stmts):
         out = []
@@ -513,9 +715,11 @@ class Lowering:
                     continue
                 if values:
                     e, et = self.top(values[i], whole=True)
-                    e = self.value(e, t)
+                    e = self.value(e, t, et)
                 else:
                     e = self.zero(t, spec)
+                if ident["o"]["id"] in self.boxed and t[0] != "struct":
+                    e = self.box(e, t, self.at(spec))
                 target = T.Name(self.temp() if ident["Name"] == "_" else self.local(ident), "local", at=self.at(ident))
                 out += self.flush([T.Assign((target,), e, at=self.at(spec))])
         return out
@@ -535,12 +739,15 @@ class Lowering:
             e, et = self.top(rhs[0], whole=True)
             if tt is BAD or et is BAD:
                 return []
-            if isinstance(target, T.Item):       # Go fixes that the store comes last, not which of the two sides runs first
-                mine, other = failures((target.seq, target.i)), failures(e)
+            place = target.place if isinstance(target, Whole) else target
+            if isinstance(place, (T.Item, T.Field, T.NonNil)) and not at_store(place):
+                # Go fixes that the store comes last, not which of the two sides runs first
+                mine = failures((place.seq, place.i)) if isinstance(place, T.Item) else failures(place)
+                other = failures(e)
                 if mine and other and len(mine | other) > 1:
                     if self.no(ORDER)[1] is BAD:
                         return []
-            return self.flush([T.Assign((target,), self.value(e, tt), at=at)])
+            return self.flush(self.put(target, tt, self.value(e, tt, et), at))
         if any(find(rhs, is_call)):
             self.no(CALL_ORDER)
             return []
@@ -548,7 +755,7 @@ class Lowering:
             out = []
             for l, r in zip(lhs, rhs):
                 target, tt = self.target(l)
-                out.append(T.Assign((target,), self.value(self.ex(r)[0], tt), at=at))
+                out += self.put(target, tt, self.value(self.ex(r)[0], tt), at)
             return out
         # Go: the operands of the index expressions on the left and the right side first, then the stores in order.
         # In which order the first part runs, Go does not say, and gc does not go left to right: so this is taken
@@ -559,11 +766,19 @@ class Lowering:
             if isinstance(target, T.Item):
                 kinds |= failures((target.seq, target.i))
                 kinds.add("nilmap" if self.types.get(unparen(l)["X"].get("t"))[0] == "map" else "index")
+            elif isinstance(target, T.Field):
+                kinds |= failures(target)
+            elif isinstance(target, Whole):
+                self.no("a struct in an assignment of several values")
+                return []
             targets.append((target, tt))
-        for (target, tt), r in zip(targets, rhs):
+        for k, ((target, tt), r) in enumerate(zip(targets, rhs)):
             e, et = self.ex(r)
             kinds |= failures(e)
-            values.append(self.value(e, tt) if tt is not BAD else e)
+            e = self.value(e, tt, et) if tt is not BAD else e
+            if isinstance(target, Boxed):        # a new variable in a box: the box is made with the value in it
+                targets[k], e = (target.name, tt), self.box(e, tt, at)
+            values.append(e)
         if len(kinds) > 1:
             if self.no(ORDER)[1] is BAD:
                 return []
@@ -581,6 +796,10 @@ class Lowering:
                         part = n
                     parts.append(part)
                 targets[k] = (T.Item(*parts, at=target.at), tt)
+            elif isinstance(target, T.Field) and any(isinstance(n, T.Name) and n.id in assigned for n in T.walk(target.e)):
+                n = T.Name(self.temp(), "local", at=at)
+                pre.append(T.Assign((n,), target.e, at=at))
+                targets[k] = (T.Field(n, target.name, target.cls, target.kind, at=target.at), tt)
         return [*pre, T.Assign((T.Make("tuple", tuple(t for t, _ in targets), at=at),), T.Make("tuple", tuple(values), at=at), at=at)]
 
     def spread(self, lhs, r, s, define=False):
@@ -593,7 +812,8 @@ class Lowering:
                 if t[0] == "bad":
                     self.why[t[1] if len(t) > 1 else "an expression without a type"] += 1
                     t = BAD
-                targets.append((T.Name(self.temp() if l["Name"] == "_" else self.local(l), "local", at=at), t))
+                name = T.Name(self.temp() if l["Name"] == "_" else self.local(l), "local", at=at)
+                targets.append((Boxed(name) if t is not BAD and l["o"]["id"] in self.boxed and t[0] != "struct" else name, t))
             else:
                 targets.append(self.target(l, strict=is_call(r)))
         if r["k"] == "IndexExpr" and self.types.get(r["X"].get("t"))[0] == "map":
@@ -607,12 +827,12 @@ class Lowering:
                 pre, key = [T.Assign((n,), key, at=at)], n
             got = self.value(T.Method(m, "get", (key, self.zero(mt[2], r)), at=self.at(r)), mt[2])
             has = T.Cmp(key, ("in",), (m,), at=self.at(r))
-            return [*pre, T.Assign((T.Make("tuple", tuple(t for t, _ in targets), at=at),), T.Make("tuple", (got, has), at=at), at=at)]
+            return [*pre, *self.several(targets, T.Make("tuple", (got, has), at=at), at)]
         if is_call(r):
             e, et = self.top(r, whole=True)
             if et is BAD:
                 return []
-            return self.flush([T.Assign((T.Make("tuple", tuple(t for t, _ in targets), at=at),), e, at=at)])
+            return self.flush(self.several(targets, e, at))
         if r["k"] == "IndexExpr":                # v, ok := m[k] on a map outside the subset: its own reason says why
             self.ex(r["X"])
             if not self.why:
@@ -635,7 +855,19 @@ class Lowering:
             if t[0] == "bad":
                 self.why[t[1]] += 1
                 return T.Name(self.local(v), "local", at=at), BAD
-            return T.Name(self.local(v), "local", at=at), t
+            name = T.Name(self.local(v), "local", at=at)
+            if o["id"] in self.boxed:
+                if t[0] == "struct":              # it is shared: a store writes into the record that is there
+                    return (name if o.get("def") else Whole(name)), t
+                return (Boxed(name) if o.get("def") else self.cell(name, t, at)), t
+            return name, t
+        if v["k"] in ("SelectorExpr", "StarExpr") and (v["k"] == "StarExpr" or v.get("sel") == "field"):
+            if strict and not self.leaf(v["X"], scalar=False):
+                return self.no(CALL_ORDER)
+            place, t = self.ex(v)
+            if t is BAD:
+                return T.Const(None), BAD
+            return (Whole(place) if t[0] == "struct" else place), t
         if v["k"] == "IndexExpr":
             if strict and not (self.leaf(v["X"], scalar=False) and self.leaf(v["Index"])):
                 return self.no(CALL_ORDER)
@@ -646,7 +878,7 @@ class Lowering:
             if st[0] == "string":
                 return self.no("a store into a string")
             return T.Item(seq, i, at=at), st[-1]
-        return self.no({"StarExpr": "pointer", "SelectorExpr": "struct"}.get(v["k"], f"a store into a {v['k']}"))
+        return self.no({"SelectorExpr": "package-level variable"}.get(v["k"], f"a store into a {v['k']}"))
 
     def update(self, v, op, r, s):
         """x op= e, x++: x = x op e, at x's own width. x's operands run twice; they have no effect, so that is the same."""
@@ -675,7 +907,7 @@ class Lowering:
         at, rs = self.at(s), s["Results"]
         if not rs:
             if self.results:
-                e = tuple(T.Name(n, "local", at=at) for n in self.results)
+                e = tuple(self.value(self.cell(T.Name(n, "local", at=at), t, at) if box else T.Name(n, "local", at=at), t) for n, t, box in self.results)
                 return [T.Return(e[0] if len(e) == 1 else T.Make("tuple", e, at=at), at=at)]
             return [T.Return(T.Const(None, at=at), at=at)]
         if len(rs) == 1:
@@ -683,7 +915,7 @@ class Lowering:
             if et is BAD:
                 return []
             if et[0] != "tuple" and len(self.result_types) == 1 and self.result_types[0] is not BAD:
-                e = self.value(e, self.result_types[0])
+                e = self.value(e, self.result_types[0], et)
             return self.flush([T.Return(e, at=at)])
         if any(find(rs, is_call)):
             self.no(CALL_ORDER)
@@ -691,7 +923,7 @@ class Lowering:
         out = []
         for r, rt in zip(rs, self.result_types):
             e, et = self.ex(r)
-            out.append(self.value(e, rt) if rt is not BAD else e)
+            out.append(self.value(e, rt, et) if rt is not BAD else e)
         if self.results and len(failures(tuple(out))) > 1:
             if self.no(ORDER)[1] is BAD:                       # with named results this is a parallel assignment to them (see assign)
                 return []
@@ -713,9 +945,18 @@ class Lowering:
         takes it itself (`inside`: the kinds that do)?"""
         return any(find(body, lambda n: n.get("k") == "BranchStmt" and n["Tok"] == tok and n["Label"] is None, stop=inside))
 
+    def loop_variable(self, idents):
+        """Go makes a new variable for every turn of a loop: one whose address is taken is refused."""
+        for i in idents:
+            i = unparen(i)
+            if i is not None and i["k"] == "Ident" and i.get("o") and i["o"].get("def") and i["o"]["id"] in self.boxed:
+                self.no("the address of a loop variable")
+
     def for_loop(self, s):
         at = self.at(s)
         init, cond, post, body = s["Init"], s["Cond"], s["Post"], s["Body"]["List"]
+        if init is not None and init["k"] == "AssignStmt":
+            self.loop_variable(init["Lhs"])
         got = self.counting(init, cond, post, body)
         if got:
             ident, lo, hi, step, closed = got
@@ -786,7 +1027,7 @@ class Lowering:
             return True
         if r["k"] == "Ident":
             o = r.get("o")
-            return bool(o) and o["k"] == "var" and o["where"] == "local" and o["id"] not in changed
+            return bool(o) and o["k"] == "var" and o["where"] == "local" and o["id"] not in changed and o["id"] not in self.boxed
         if r["k"] == "CallExpr" and unparen(r["Fun"]).get("mode") == "builtin" and unparen(r["Fun"]).get("Name") == "len" and len(r["Args"]) == 1:
             a = unparen(r["Args"][0])
             return a["k"] == "Ident" and self.fixed(a, changed)
@@ -795,6 +1036,7 @@ class Lowering:
     def range_loop(self, s):
         at, body = self.at(s), s["Body"]["List"]
         key, value, x = s["Key"], s["Value"], s["X"]
+        self.loop_variable([key, value])
         xt = self.types.get(x.get("t"))
         if xt[0] == "bad":
             self.why[xt[1]] += 1
@@ -842,6 +1084,9 @@ class Lowering:
         tag = None
         if s["Tag"] is not None:
             e, tt = self.top(s["Tag"], whole=True)
+            if tt is not BAD and tt[0] in ("ptr", "error", "struct", "nil"):
+                self.no("a switch on a pointer, an error or a struct")
+                tt = BAD
             if tt is BAD:
                 tag = T.Const(None)
             elif isinstance(e, T.Const):
@@ -864,6 +1109,8 @@ class Lowering:
                     tests.append(self.test(v))
                 else:
                     e, et = self.ex(v)
+                    if et is not BAD and et[0] == "nil":
+                        self.no(NIL_SLICE)
                     again = T.Const(tag.v, at=at) if isinstance(tag, T.Const) else T.Name(tag.id, "local", at=at)
                     tests.append(T.Cmp(again, ("eq",), (e,), at=self.at(v)))
             arms.append((tests[0] if len(tests) == 1 else T.Logic("or_value", tuple(tests), at=self.at(c)), body))
@@ -892,6 +1139,8 @@ class Lowering:
             return True
         o = x.get("o") if x["k"] == "Ident" else None
         if not o or o["k"] != "var" or o["where"] != "local":
+            return False
+        if o["id"] in self.boxed:                 # a callee that has its address can change it
             return False
         return not scalar or self.types.get(o["t"])[0] in ("int", "bool", "string")
 
@@ -959,10 +1208,14 @@ class Lowering:
             return self.const(x, t)
         if k == "Ident":
             o = x.get("o")
+            if o is not None and o["k"] == "nil":
+                return T.Const(None, at=at), NIL
             if o is None or o["k"] != "var":
                 return self.no("function value" if o and o["k"] == "func" else f"a name that is no variable or constant")
             if o["where"] != "local":
                 return self.no("package-level variable")
+            if o["id"] in self.boxed and t[0] != "struct":
+                return self.cell(T.Name(self.local(x), "local", at=at), t, at), t
             return T.Name(self.local(x), "local", at=at), t
         if k == "BinaryExpr":
             op = x["Op"]
@@ -973,6 +1226,12 @@ class Lowering:
             if op in ("&&", "||"):
                 as_test = lambda e: e if isinstance(e, (T.Cmp, T.Logic, T.Const)) or isinstance(e, T.Un) and e.op == "not" else T.Prim("truth", (e,), at=e.at)
                 return T.Logic("and_value" if op == "&&" else "or_value", (as_test(a), as_test(b)), at=at), BOOL
+            if op in ("==", "!=") and (ta[0] in REFS or tb[0] in REFS):
+                if {ta[0], tb[0]} not in ({"ptr"}, {"ptr", "nil"}, {"error", "nil"}):
+                    return self.no("== on two interface values")       # it compares what they hold, and can panic
+                return T.Cmp(a, ("same" if op == "==" else "notsame",), (b,), at=at), BOOL
+            if op in COMPARE and "nil" in (ta[0], tb[0]):
+                return self.no(NIL_SLICE)
             if op in COMPARE:
                 ok = ("int", "const", "string", "bool") if op in ("==", "!=") else ("int", "const", "string")
                 if ta[0] == "array" and tb[0] == "array" and op in ("==", "!=") and ta[2][0] in ("int", "bool", "string"):
@@ -987,8 +1246,24 @@ class Lowering:
             return self.binary(op, a, t if op in ("<<", ">>") else ta if ta[0] == "int" else t, b, tb, x), t
         if k == "UnaryExpr":
             op = x["Op"]
-            if op in ("&", "<-"):
-                return self.no("pointer (address of a value)" if op == "&" else "channels")
+            if op == "<-":
+                return self.no("channels")
+            if op == "&":
+                y = unparen(x["X"])
+                if y["k"] == "CompositeLit":
+                    e, te = self.literal(y, self.type(y))
+                    if te is BAD:
+                        return T.Const(None), BAD
+                    return T.Ref(e if te[0] == "struct" else self.box(e, te, at), at=at), t
+                o = y.get("o") if y["k"] == "Ident" else None
+                if o is None or o["k"] != "var" or o["where"] != "local":
+                    return self.no("package-level variable" if o is not None and o["k"] == "var" else INNER)
+                te = self.known(self.types.get(o["t"]))
+                if te is BAD:
+                    return T.Const(None), BAD
+                if te[0] == "array":
+                    return self.no("a pointer to an array")
+                return T.Ref(T.Name(self.local(y), "local", at=at), at=at), t
             e, te = self.ex(x["X"])
             if te is BAD:
                 return T.Const(None), BAD
@@ -1032,8 +1307,28 @@ class Lowering:
         if k == "CompositeLit":
             return self.literal(x, t)
         if k == "SelectorExpr":
-            return self.no("package-level variable" if x.get("sel") is None else "struct" if x["sel"] == "field" else "function value")
-        return self.no({"StarExpr": "pointer", "TypeAssertExpr": "type assertion", "KeyValueExpr": "composite literal with keys"}.get(k, f"expression {k}"))
+            if x.get("sel") != "field":
+                return self.no("package-level variable" if x.get("sel") is None else "function value")
+            if x.get("depth", 1) != 1:
+                return self.no(PROMOTED)
+            base, bt = self.ex(x["X"])
+            if bt is not BAD and bt[0] == "ptr":
+                base, bt = self.deref(base, bt, x)
+            if bt is BAD:
+                return T.Const(None), BAD
+            if bt[0] != "struct":
+                return self.no("a field of a value that is no struct of the subset")
+            if t[0] == "array":
+                return self.no("an array inside a struct")
+            return self.field(base, bt, x["Sel"]["Name"], t, at), t
+        if k == "StarExpr":
+            e, te = self.ex(x["X"])
+            if te is BAD:
+                return T.Const(None), BAD
+            if te[0] != "ptr":
+                return self.no("* of a value that is no pointer")
+            return self.deref(e, te, x)
+        return self.no({"TypeAssertExpr": "type assertion", "KeyValueExpr": "composite literal with keys"}.get(k, f"expression {k}"))
 
     def inside(self, x):
         """x has a type outside the subset. Its parts are still read, so that their own reasons are found."""
@@ -1064,29 +1359,41 @@ class Lowering:
         return self.wrap(t, e, x) if name in WRAPS or name == "floordiv" else e
 
     def callee(self, x):
-        """The function that a call names, if it is one of this package that a call may be lowered for; else the reason."""
+        """The function or method that a call names, as go/types resolved it: (the unit's name, the receiver's
+        expression or None, its signature in the type table, what kind of call it is); else None, and the reason.
+        A method of a concrete type is one unit; a method of an interface is none."""
         fun = unparen(x["Fun"])
         if fun["k"] in ("IndexExpr", "IndexListExpr") or fun.get("inst"):
             self.no("generics")
             return None
         o = fun.get("o") if fun["k"] == "Ident" else None
+        recv = None
         if fun["k"] == "SelectorExpr":
-            sel = fun["Sel"].get("o") or {}
-            if fun.get("sel") in ("method", "methodexpr") or sel.get("method"):
-                self.no("call of a method")
-            elif sel.get("k") == "func":
-                self.no("call into another package")
-            else:
+            o = fun["Sel"].get("o") or {}
+            if fun.get("sel") == "methodexpr":
+                self.no("call of a method expression")
+                return None
+            if fun.get("sel") == "method" and o.get("k") == "func":
+                sig = self.types.table[o["t"]]
+                rt = self.types.get(sig.get("recv"))
+                if rt[0] == "error" or self.types.table[sig["recv"]]["k"] == "iface" or rt[0] == "bad" and "interface" in rt[1]:
+                    self.no("call of a method of an interface")
+                    return None
+                if "method call unresolved" in ACTIVE:
+                    self.no("call of a method")
+                    return None
+                if fun.get("depth", 1) != 1:
+                    self.no(PROMOTED)
+                    return None
+                recv = fun["X"]
+            elif fun.get("sel") is not None or o.get("k") != "func":
                 self.no("call of a function value")
-            return None
-        if fun["k"] == "FuncLit":
+                return None
+        elif fun["k"] == "FuncLit":
             self.no("function literal")
             return None
         if o is None or o["k"] != "func":
             self.no("call of a function value")
-            return None
-        if not o["same"]:
-            self.no("call into another package")
             return None
         if o["generic"]:
             self.no("generics")
@@ -1094,7 +1401,42 @@ class Lowering:
         if o["variadic"]:
             self.no("call of a variadic function")
             return None
-        return fun["Name"]
+        sig = self.types.table[o["t"]]
+        if recv is not None:                     # "(*bytes.Buffer).Len": the unit is the method of the named type
+            owner, method = o["full"][1:].split(").", 1)
+            owner = owner.lstrip("*")
+            if "method of another type" in ACTIVE:
+                owner = WRONG_OWNER.get(owner.rsplit(".", 1)[-1], owner)
+            name = f"{self.pkg}.{owner.rsplit('.', 1)[-1]}.{method}" if o["same"] else f"{owner}.{method}"
+            return name, recv, sig, "a method"
+        if not o["same"]:
+            return o["full"], None, sig, "a function of another package"
+        return f"{self.pkg}.{fun['Name']}", None, sig, "a function of the package"
+
+    def receiver(self, recv, sig):
+        """The first argument of a method call x.M(): x itself or its address or what it points to, as the method's
+        receiver says. Go takes the address of a variable for a pointer receiver, and copies for a value receiver;
+        a nil pointer panics only where it is followed."""
+        at = self.at(recv)
+        mt = self.types.get(sig["recv"])
+        r, rt = self.ex(recv)
+        if rt is BAD or self.known(mt) is BAD:
+            return r
+        if mt[0] == "ptr" and "pointer receiver by value" not in ACTIVE:
+            if rt[0] == "ptr":
+                return r
+            y = unparen(recv)
+            if y["k"] != "Ident" or not y.get("o") or y["o"].get("k") != "var" or y["o"].get("where") != "local":
+                self.no(INNER)
+                return r
+            if rt[0] == "array":
+                self.no("a pointer to an array")
+            return T.Ref(T.Name(self.local(y), "local", at=at), at=at)
+        if rt[0] == "ptr":
+            r, rt = self.deref(r, rt, recv)
+            if rt is BAD:
+                return r
+        return self.value(r, rt)
 
     def call(self, x, t):
         at, fun = self.at(x), unparen(x["Fun"])
@@ -1142,17 +1484,29 @@ class Lowering:
                 for more, _ in got[1:]:
                     e = T.Prim(name, (e, more), at=at)
                 return e, t
+            if name == "new":
+                elem = self.known(t[1])
+                if elem is BAD:
+                    return T.Const(None), BAD
+                if elem[0] == "array":
+                    return self.no("a pointer to an array")
+                zero = self.zero(elem, x)
+                return T.Ref(zero if elem[0] == "struct" else self.box(zero, elem, at), at=at), t
             if name == "make":
                 return self.no("make inside a larger expression")
             return self.no({"recover": "recover", "panic": "panic inside an expression"}.get(name, f"builtin {name}"))
-        name = self.callee(x)
+        got = self.callee(x)
+        name, recv, sig, what = got or (None, None, None, None)
         for a in args:
             if any(find(a, is_call)):
                 self.no(CALL_ORDER)
-        reads = []
-        for a in args:
+        reads = [self.receiver(recv, sig)] if recv is not None else []
+        wants = [self.types.get(i) for i in sig["params"]] if sig is not None and len(sig["params"]) == len(args) else [None] * len(args)
+        for a, want in zip(args, wants):
             e, et = self.ex(a)
-            reads.append(self.value(e, et) if et is not BAD else e)
+            if want is None or want[0] == "bad":
+                want = et
+            reads.append(self.value(e, want, et) if et is not BAD else e)
         if name is None:
             return T.Const(None), BAD
         if not self.calls_ok:
@@ -1163,7 +1517,8 @@ class Lowering:
                     self.why[i[1]] += 1
             return T.Const(None), BAD
         claim = (ty_of(t), ()) if t[0] != "tuple" or t[1] else None
-        return T.Call(f"{self.pkg}.{name}", tuple(reads), "call of a function of the package", f"the result of {name}()", claim=claim, at=at), t
+        short = name.removeprefix(f"{self.pkg}.") if what == "a function of the package" else name
+        return T.Call(name, tuple(reads), f"call of {what}", f"the result of {short}()", claim=claim, at=at), t
 
     def make(self, x):
         """make([]T, n), make([]T, n, c), make(map[K]V): a whole right side. A length that is negative or above the
@@ -1218,8 +1573,24 @@ class Lowering:
                     return T.Const(None), BAD
                 items += [key, self.value(v, t[2])]
             return T.Make("map", tuple(items), at=at), t
+        if t[0] == "struct":
+            fields = self.leaves(t)
+            names = [n for n, _ in fields]
+            given, order = {}, []
+            for k, e in enumerate(elts):
+                keyed = e["k"] == "KeyValueExpr"
+                n = e["Key"]["Name"] if keyed else self.types.structs[t[1]][k]["n"]
+                v, vt = self.ex(e["Value"] if keyed else e)
+                if vt is BAD or n not in names:
+                    return T.Const(None), BAD
+                given[n] = self.value(v, fields[names.index(n)][1], vt)
+                order.append(names.index(n))
+            if order != sorted(order) and any(failures(v) for v in given.values()):
+                return self.no("a composite literal whose keys are not in the order of the fields, with a part that can fail")
+            items = tuple(given[n] if n in given else self.zero(ft, x) for n, ft in fields)
+            return T.Record(t[1], tuple((f"{t[1]}.{n}", cls_of(ft)) for n, ft in fields), items, at=at), t
         if t[0] not in ("slice", "array"):
-            return self.no("struct")
+            return self.no("a composite literal of a type outside the subset")
         items = []
         for e in elts:
             if e["k"] == "KeyValueExpr":

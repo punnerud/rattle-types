@@ -78,7 +78,12 @@ func (d *dumper) typ(t types.Type) int {
 	case *types.Chan:
 		m = M{"k": "chan"}
 	case *types.Struct:
-		m = M{"k": "struct", "fields": t.NumFields()}
+		fields := []any{}
+		for i := 0; i < t.NumFields(); i++ {
+			f := t.Field(i)
+			fields = append(fields, M{"n": f.Name(), "t": d.typ(f.Type()), "emb": f.Embedded()})
+		}
+		m = M{"k": "struct", "fields": fields}
 	case *types.Tuple:
 		items := []int{}
 		for i := 0; i < t.Len(); i++ {
@@ -86,7 +91,17 @@ func (d *dumper) typ(t types.Type) int {
 		}
 		m = M{"k": "tuple", "items": items}
 	case *types.Signature:
-		m = M{"k": "func"}
+		ps, rs := []int{}, []int{}
+		for i := 0; i < t.Params().Len(); i++ {
+			ps = append(ps, d.typ(t.Params().At(i).Type()))
+		}
+		for i := 0; i < t.Results().Len(); i++ {
+			rs = append(rs, d.typ(t.Results().At(i).Type()))
+		}
+		m = M{"k": "func", "params": ps, "results": rs, "variadic": t.Variadic(), "generic": t.TypeParams().Len() > 0 || t.RecvTypeParams().Len() > 0}
+		if t.Recv() != nil {
+			m["recv"] = d.typ(t.Recv().Type())
+		}
 	case *types.Interface:
 		m = M{"k": "iface", "empty": t.Empty()}
 	case *types.TypeParam:
@@ -100,8 +115,10 @@ func (d *dumper) typ(t types.Type) int {
 
 func (d *dumper) object(id *ast.Ident) M {
 	obj := d.info.Uses[id]
+	def := false
 	if obj == nil {
 		obj = d.info.Defs[id]
+		def = obj != nil
 	}
 	if obj == nil {
 		return nil
@@ -112,6 +129,9 @@ func (d *dumper) object(id *ast.Ident) M {
 		d.oid[obj] = n
 	}
 	m := M{"id": n}
+	if def {
+		m["def"] = true
+	}
 	switch o := obj.(type) {
 	case *types.Var:
 		m["k"] = "var"
@@ -129,6 +149,7 @@ func (d *dumper) object(id *ast.Ident) M {
 	case *types.Func:
 		m["k"] = "func"
 		m["full"] = o.FullName()
+		m["t"] = d.typ(o.Type())
 		sig := o.Type().(*types.Signature)
 		m["method"] = sig.Recv() != nil
 		m["same"] = o.Pkg() == d.pkg
@@ -246,6 +267,8 @@ func (d *dumper) node(v reflect.Value) any {
 		if sel, ok := e.(*ast.SelectorExpr); ok {
 			if s, ok := d.info.Selections[sel]; ok {
 				m["sel"] = []string{"field", "method", "methodexpr"}[s.Kind()]
+				m["depth"] = len(s.Index())
+				m["recvt"] = d.typ(s.Recv())
 			}
 		}
 	}

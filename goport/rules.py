@@ -57,7 +57,8 @@ PLATFORM = ("int", "uint", "uintptr")             # as wide as the platform says
 ERRORS = {"divisor": "runtime error: integer divide by zero",
           "shift": "runtime error: negative shift amount",
           "overflow": None,                       # signed arithmetic wraps in Go: no such obligation
-          "index": "runtime error: index out of range, or slice bounds out of range"}
+          "index": "runtime error: index out of range, or slice bounds out of range",
+          "nil": "runtime error: invalid memory address or nil pointer dereference"}
 MORE = {"nilmap": "assignment to entry in nil map", "size": "runtime error: makeslice: len out of range (or cap)",
         "panic": "a call of panic"}
 

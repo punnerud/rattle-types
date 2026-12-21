@@ -28,7 +28,7 @@ import sys
 import time
 
 from . import godump
-from .evaluate import Map, Run, Slice, encode, new_slice
+from .evaluate import Err, Map, Rec, Run, Slice, encode, new_slice
 from .golower import functions
 from .planted import ACTIVE
 from .proposed import PATCHED
@@ -47,7 +47,43 @@ class Cap(list):
         self.extra = extra
 
 
+class Box:
+    """A pointer argument: the object that it points to (v, a value of the pointer's element type). One Box in two
+    places of a call's arguments is one object: that is how a run gets two pointers to the same struct."""
+
+    def __init__(self, v):
+        self.v = v
+
+
+# The struct types of the functions under test: {name: [(field, type)]}. Exported fields, so that the driver can fill
+# them by reflection. A struct argument is the list of its fields' values; an error argument is None or "error"
+STRUCTS = {"T": [("A", "int64"), ("B", "int32"), ("Ok", "bool"), ("Next", "*T")],
+           "U": [("N", "int16"), ("In", "T"), ("P", "*T")],
+           "V": [("A", "int64")]}
+TYPES = "\n".join(f"type {n} struct {{ {'; '.join(f'{f} {t}' for f, t in fs)} }}" for n, fs in STRUCTS.items()) + "\ntype N int64\n"
+# the places of an integer type that a value of a type gives: (path, type)
+PATHS = {"*T": [(".A", "int64"), (".B", "int32"), (".Next.A", "int64")], "T": [(".A", "int64"), (".B", "int32")],
+         "*U": [(".N", "int16"), (".In.A", "int64"), (".In.B", "int32"), (".P.A", "int64")],
+         "U": [(".N", "int16"), (".In.A", "int64"), (".In.B", "int32"), (".P.A", "int64")], "*int64": [("*", "int64")]}
+
 HELPERS = """
+func (t T) Sum() int64 { return t.A + int64(t.B) }
+func (t T) Add(v int64) int64 { return t.A + v }
+func (t T) With(v int64) T { t.A = v; return t }
+func (t *T) Bump(d int64) { t.A += d }
+func (t *T) Get() int64 { return t.A }
+func (t *T) Last() *T { for i := 0; i < 4 && t != nil && t.Next != nil; i++ { t = t.Next }; return t }
+func (v V) Sum() int64 { return v.A * 2 }
+func (v *V) Bump(d int64) { v.A -= d }
+func (n N) Twice() N { return n * 2 }
+func (n *N) Inc() { *n++ }
+func quo(a int64, b int64) int64 { return a / b }
+func setA(p *T, v int64) { p.A = v }
+func swapT(p *T, q *T) { t := *p; *p = *q; *q = t }
+func pick(p *T, q *T, c bool) *T { if c { return p }; return q }
+func mk(a int64, b int32) T { return T{A: a, B: b} }
+func chk(a int64, e error) (int64, error) { if a < 0 { return 0, e }; return a, nil }
+func addp(ip *int64, d int64) int64 { *ip += d; return *ip }
 func setfirst(a [4]int32) [4]int32 { a[0] = 5; return a }
 func bump(xs []int64) { xs[0]++ }
 func sq(x int64) int64 { return x * x }
@@ -55,7 +91,22 @@ func isneg(a int32) bool { return a < 0 }
 func divmod(a int64, b int64) (int64, int64) { return a / b, a % b }
 func two(a int64, b int64) int64 { return a + b }
 """
-HELPER_NAMES = set(re.findall(r"^func (\w+)", HELPERS, re.M))
+HELPER_NAMES = set(re.findall(r"^func (\w+)", HELPERS, re.M)) | {f"{a}.{b}" for a, b in re.findall(r"^func \(\w+ \*?(\w+)\) (\w+)", HELPERS, re.M)}
+
+
+def t1(a=3, b=4, ok=True, nxt=None):
+    return Box([a, b, ok, nxt])
+
+
+def loop1(a):
+    b = t1(a)
+    b.v[3] = b
+    return b
+
+
+def twice(b, *more):
+    return (b, b, *more)
+
 A3, A5 = [1, 2, 3], [10, 20, 30, 40, 50]
 SHIFTS = [(1, 0), (1, 31), (1, 32), (1, 33), (1, 63), (1, 64), (1, 65), (-1, 31), (-8, 1), (-8, 63), (-8, 64), (-8, 1000), (3, -1), (5, -64)]
 # ---- edge cases: (name, parameters, results, body, inputs)
@@ -199,6 +250,88 @@ EDGE = [
     ("boolvar", "a int32", ["bool", "bool"], "p := a > 0; q := !p; if p == q { return false, false }; return p, q || p", [(1,), (-1,)]),
     ("byterune", "s string, i int", ["int32", "uint8"], "return rune(s[i]) + 1, s[i] + 1", [(b"a\xff", 0), (b"a\xff", 1)]),
     ("incdec", "a int8, xs []int8", ["int8", "int8"], "a++; xs[0]--; a++; return a, xs[0]", [(126, [-128]), (0, [5])]),
+    # ---- structs, pointers, nil, methods, errors
+    ("pfield", "p *T", ["int64", "int32", "bool"], "return p.A, p.B, p.Ok", [(t1(),), (None,), (t1(-I64, I32 - 1, False),)]),
+    ("pstore", "p *T, v int64", ["int64"], "p.A = v; p.B++; return p.A", [(t1(), 9), (None, 9), (t1(1, I32 - 1), -1)]),
+    ("palias", "p *T, q *T", ["int64"], "p.A = 1; q.A = 0; return 10 / p.A", [(t1(), t1()), twice(t1()), (None, t1()), (t1(), None)]),
+    ("palias2", "p *T, q *T", ["int64"], "if q.A != 0 { p.A = 0; return 10 / q.A }; return 1", [(t1(), t1()), twice(t1()), twice(t1(0))]),
+    ("palias3", "p *T, q *T, xs []int64", ["int64"], "if p.B >= 0 && p.B < 3 { q.B -= 5; return xs[p.B] }; return 1", [(t1(), t1(), A5), twice(t1(1, 2), A5), twice(t1(1, 9), A5)]),
+    ("palias4", "p *T, q *T", ["int64"], "r := q; if p.A > 0 { r = p }; r.A = 0; return 10 / p.A", [(t1(), t1()), (t1(-1), t1()), twice(t1())]),
+    ("palias5", "p *T, ip *int64", ["int64"], "p.A = 2; *ip = 0; return 10 / p.A", [(t1(), Box(5)), (t1(), None)]),
+    ("palias6", "ip *int64, jp *int64", ["int64"], "*ip = 3; *jp -= 3; return 10 / *ip", [(Box(1), Box(2)), twice(Box(7)), (Box(3), Box(3))]),
+    ("palias7", "p *T, xs []int64", ["int64"], "p.A = 1; xs[0] = 0; return 10 / p.A", [(t1(), A3)]),
+    ("pfresh", "q *T", ["int64"], "p := &T{A: 1}; q.A = 0; return 10 / p.A", [(t1(),), (None,)]),
+    ("pfresh2", "q *T", ["int64"], "t := T{A: 2}; p := &t; setA(q, 0); x := t.A; p.A = 0; return x / t.A + 5", [(t1(),)]),
+    ("pfresh3", "q *T", ["int64"], "t := T{A: 2}; q.Next = &t; setA(q.Next, 0); return 10 / t.A", [(t1(),)]),
+    ("pfresh4", "a int64", ["int64"], "t := T{A: 2}; setA(&t, a); return 10 / t.A", [(1,), (0,)]),
+    ("pcopy", "p *T", ["int64", "int64"], "t := *p; t.A = 9; return p.A, t.A", [(t1(),), (None,)]),
+    ("pcopyback", "p *T, t T", ["int64", "int64"], "*p = t; t.A = 7; return p.A, t.A", [(t1(), [5, 6, False, None]), (None, [5, 6, False, None])]),
+    ("pcopyself", "p *T, q *T", ["int64", "int32"], "p.B = 8; *p = *q; q.A++; return p.A, p.B", [(t1(), t1(5, 6)), twice(t1()), (t1(), None), (None, t1())]),
+    ("sassign", "t T", ["int64", "int64"], "u := t; u.A++; return t.A, u.A", [([1, 2, True, None],)]),
+    ("sparam", "t T", ["int64"], "t.A = 5; t.Next = nil; return t.A", [([1, 2, True, t1()],)]),
+    ("sparamptr", "t T", ["int64"], "t.Next.A = 5; return t.A", [([1, 2, True, t1()],), ([1, 2, True, None],)]),
+    ("szero", "a int64", ["int64", "int32", "bool", "bool"], "var t T; t.A += a; return t.A, t.B, t.Ok, t.Next == nil", [(4,)]),
+    ("addr", "t T", ["int64"], "p := &t; p.A = 4; return t.A", [([1, 2, True, None],)]),
+    ("addrassign", "t T, u T", ["int64", "int64", "int32"], "p := &t; t = u; u.A = 0; return p.A, t.A, p.B", [([1, 2, True, None], [7, 8, False, None])]),
+    ("addrint", "a int64", ["int64", "int64"], "p := &a; *p = 7; a++; return a, *p", [(1,)]),
+    ("addrint2", "a int64, b int64", ["int64", "int64"], "p := &a; if b > 0 { p = &b }; *p = 0; return a, b", [(1, 2), (1, -2)]),
+    ("addrint3", "a int64", ["int64"], "var x int64; p := &x; q := p; *q = a; x *= 2; return *p + x", [(5,)]),
+    ("addrres", "a int64", ["r int64"], "p := &r; *p = a; return", [(5,)]),
+    ("addrcall", "a int64", ["int64", "int64"], "x := addp(&a, 5); return a, x", [(1,)]),
+    ("addrpp", "p *T, q *T", ["int64"], "pp := &p; *pp = q; return p.A", [(t1(1), t1(2)), (t1(1), None)]),
+    ("newt", "a int64", ["int64", "bool"], "p := new(T); p.A = a; q := new(int64); *q += a; return p.A + *q, p.Next == nil", [(3,)]),
+    ("plit", "a int64", ["int64", "int32", "bool"], "p := &T{B: 3, A: a}; return p.A, p.B, p.Ok", [(5,)]),
+    ("slit", "a int64, p *T", ["int64", "bool"], "t := T{a, 2, true, p}; return t.A + t.Next.A, t.Ok", [(5, t1()), (5, None)]),
+    ("nilcmp", "p *T, q *T", ["bool", "bool", "bool", "bool"], "return p == nil, p == q, p != q, nil != q", [(t1(), t1()), twice(t1()), (None, None), (None, t1())]),
+    ("nilassign", "p *T", ["bool", "int64"], "q := p; p = nil; return p == nil, q.A", [(t1(),), (None,)]),
+    ("snested", "u *U, t T", ["int64", "int64"], "u.In = t; t.A = 1; u.In.B = 2; return u.In.A, int64(u.In.B)", [(Box([1, [2, 3, False, None], None]), [5, 6, True, None]), (None, [5, 6, True, None])]),
+    ("nestcopy", "u U", ["int64", "int64"], "w := u; w.In.A = 77; w.P.A = 78; return u.In.A, u.P.A", [([1, [2, 3, False, None], t1()],)]),
+    ("nestread", "u *U", ["int64", "int16"], "t := u.In; t.A++; return u.In.A + u.P.A, u.N", [(Box([1, [2, 3, False, None], t1()]),), (Box([1, [2, 3, False, None], None]),)]),
+    ("chain", "p *T", ["int64"], "return p.Next.A", [(None,), (t1(),), (loop1(6),), (t1(1, 2, True, t1(9)),)]),
+    ("chainstore", "p *T", ["int64"], "p.Next.Next = p; p.Next.A = 8; return p.Next.Next.A", [(loop1(6),), (t1(1, 2, True, t1(9)),), (t1(),)]),
+    ("walk", "p *T", ["int64"], "var s int64; for i := 0; i < 5 && p != nil; i++ { s += p.A; p = p.Next }; return s", [(None,), (loop1(6),), (t1(1, 2, True, t1(9)),)]),
+    ("mval", "t T", ["int64", "int64"], "v := t.Sum(); return v, t.A", [([1, 2, True, None],)]),
+    ("mptr", "t T", ["int64"], "t.Bump(5); return t.A", [([1, 2, True, None],)]),
+    ("mptr2", "p *T", ["int64"], "p.Bump(5); return p.A", [(t1(),), (None,)]),
+    ("mauto", "p *T", ["int64"], "v := p.Sum(); return v", [(t1(),), (None,)]),
+    ("mnil", "p *T", ["bool"], "q := p.Last(); return q == p", [(t1(),), (None,), (t1(1, 2, True, t1(9)),)]),
+    ("mwith", "t T", ["int64", "int64"], "u := t.With(9); return t.A, u.A", [([1, 2, True, None],)]),
+    ("mnamed", "a int64", ["int64", "int64"], "n := N(a); n.Inc(); m := n.Twice(); return int64(n), int64(m)", [(5,), (I64 - 1,)]),
+    ("mtwo", "t T, a int64", ["int64", "int64"], "v := V{A: a}; v.Bump(1); t.Bump(1); x := v.Sum(); y := t.Sum(); return x, y", [([1, 2, True, None], 10)]),
+    ("mret", "p *T", ["int64"], "return p.Add(1)", [(t1(),), (None,)]),
+    ("err1", "e error", ["bool", "bool"], "return e == nil, nil != e", [(None,), ("error",)]),
+    ("err2", "a int64, e error", ["int64", "error"], "v, err := chk(a, e); if err != nil { return -1, err }; return v, nil", [(1, "error"), (-1, "error"), (-1, None)]),
+    ("err3", "a int64, e error", ["r int64", "err error"], "if a > 0 { err = e }; return", [(1, "error"), (-1, "error")]),
+    ("retptr", "p *T, q *T, c bool", ["*T", "*T"], "r := pick(p, q, c); return r, p", [(t1(1), t1(2), True), (t1(1), t1(2), False), (t1(1), None, False)]),
+    ("retstruct", "p *T", ["T"], "return *p", [(t1(1, 2, True, t1()),), (None,), (loop1(4),)]),
+    ("retaddr", "a int64", ["*T", "*int64"], "t := T{A: a}; return &t, &a", [(5,)]),
+    ("retnil", "a int64", ["*T", "error"], "return nil, nil", [(5,)]),
+    ("orderp2", "p *T, a int64, b int64", ["int64"], "p.A += a / b; return 0", [(None, 1, 0), (None, 1, 1), (t1(), 1, 0)]),
+    ("orderp3", "p *T, q *T", ["int64"], "p.A = q.A; return 0", [(None, t1()), (t1(), None), (None, None)]),
+    ("orderp4", "p *T, xs []int64", ["int64"], "return p.A + xs[5]", [(None, A3), (t1(), A3)]),
+    ("orderp5", "p *T, xs []int64", ["int64"], "return xs[5] + p.A", [(None, A3), (t1(), A3)]),
+    ("orderp6", "p *T, a int64, b int64", ["int64"], "x := T{A: a / b, B: p.B}; return x.A", [(None, 1, 0), (None, 1, 1), (t1(), 1, 0)]),
+    ("orderp7", "p *T, a int64, b int64", ["int64"], "x := T{A: p.A, B: int32(a / b)}; return x.A", [(None, 1, 0), (None, 1, 1), (t1(), 1, 0)]),
+    ("orderp8", "p *T, a int64, b int64", ["int64"], "p.Bump(a / b); return 0", [(None, 1, 0), (None, 1, 1), (t1(), 1, 0)]),
+    ("orderp9", "p *T, a int64, b int64", ["int64"], "p.A = quo(a, b); return p.A", [(None, 1, 0), (None, 1, 1), (t1(), 1, 0)]),
+    ("orderp19", "p *T, a int64, b int64", ["int64"], "*p = mk(a / b, 1); return p.A", [(None, 1, 0), (None, 1, 1), (t1(), 1, 0)]),
+    ("orderp21", "p *T, a int64, b int64", ["int64"], "p.A = a / b; return 0", [(None, 1, 0), (None, 1, 1), (t1(), 1, 0)]),
+    ("orderp22", "p *T, xs []int64, i int", ["int64"], "p.A = xs[i] << p.B; return 0", [(None, A3, 5), (None, A3, 1), (t1(1, -1), A3, 5), (t1(1, -1), A3, 1)]),
+    ("orderp23", "p *T, xs []int64, i int", ["int64"], "*p = T{A: xs[i]}; return 0", [(None, A3, 5), (None, A3, 1), (t1(), A3, 5)]),
+    ("orderp24", "ip *int64, a int64, b int64", ["int64"], "*ip = a / b; return 0", [(None, 1, 0), (None, 1, 1), (Box(1), 1, 0)]),
+    ("orderp25", "p *T, q *T, a int64, b int64", ["int64"], "p.Next = pick(q, q.Next, a / b > 0); return 0", [(None, None, 1, 0), (None, None, 1, 1), (None, t1(), 1, 0), (t1(), None, 1, 1)]),
+    ("orderp26", "u *U, a int64, b int64", ["int64"], "u.In = T{A: a / b}; return 0", [(None, 1, 0), (None, 1, 1)]),
+    ("orderp27", "p *T, q *T, a int64, b int64", ["int64"], "*p = *q; p.A = q.A / b; p.B /= int32(q.A); return 0", [(None, t1(), 1, 0), (t1(), None, 1, 0), (t1(), t1(0), 1, 1)]),
+    ("orderp20", "ip *int64, a int64, b int64", ["int64"], "*ip = quo(a, b); return *ip", [(None, 1, 0), (None, 1, 1), (Box(4), 1, 0)]),
+    ("orderp10", "p *T, q *T, a int64, b int64", ["int64"], "p.A, q.A = a, b; return p.A", [(None, t1(), 1, 2), (t1(), None, 1, 2), twice(t1(), 1, 2)]),
+    ("orderp11", "p *T, q *T", ["int64"], "p.A, q.A = q.A, p.A; return p.A", [(None, t1()), (t1(1), t1(2)), twice(t1())]),
+    ("orderp12", "p *T, q *T", ["int64"], "p, p.A = q, 5; return p.A", [(t1(1), t1(2)), (None, t1()), (t1(1), None)]),
+    ("orderp13", "p *T, a int64", ["int64"], "p.A = sq(a); return p.A", [(None, 3), (t1(), 3)]),
+    ("orderp14", "p *T, a int64, b int64", ["int64"], "t := *p; x := a / b; return t.A + x", [(None, 1, 0), (t1(), 1, 0)]),
+    ("orderp15", "p *T, a int64, b int64", ["int64", "int64"], "return p.A, a / b", [(None, 1, 0), (t1(), 1, 0), (None, 1, 1)]),
+    ("orderp16", "p *T, a int64, b int64", ["int64", "int64"], "return a / b, p.A", [(None, 1, 0), (t1(), 1, 0), (None, 1, 1)]),
+    ("orderp17", "p *T, q *T", ["int64"], "*p = *q; return 0", [(None, t1()), (t1(), None), (None, None)]),
+    ("orderp18", "p *T, ip *int64, b int64", ["int64"], "return p.A / (*ip / b)", [(None, None, 0), (t1(), None, 0), (t1(), Box(1), 0), (t1(), Box(0), 1)]),
 ]
 
 
@@ -214,6 +347,48 @@ var counter int64
 
 type D int64
 type P struct{ x int64 }
+type L struct {
+	next *L
+	v    int64
+}
+type Q struct {
+	P
+	arr [2]int64
+	y   int64
+}
+
+func l_err(a int64) error { return nil }
+func l_ptr(a int64) int64 { p := &a; return *p }
+func l_struct(a int64) int64 { p := P{a}; return p.x }
+func l_pkg(a int64) int64 { s := strconv.Itoa(int(a)); return int64(len(s)) }
+func l_pkg2(a int64) (int64, error) { return strconv.ParseInt("12", 10, int(a)) }
+func l_method(a int64) int64 { return int64(D(a).Twice()) }
+func l_method2(a int64) int64 { d := D(a); d.Set(); return int64(d) }
+func l_field(q *Q) int64 { return q.y }
+func l_store(p *P, a int64, b int64) int64 { p.x = a / b; return 0 }
+func r_order8(p *L, a int64, b int64) int64 { p.next.v = a / b; return 0 }
+func r_order9(p *P, xs []int64) int64 { p.x, xs[5] = 1, 2; return 0 }
+func r_imethod(e error) int { return len(e.Error()) }
+func r_errcmp(e error, f error) bool { return e == f }
+func r_errconv(p *P) error { return p }
+func r_inner(p *P) *int64 { return &p.x }
+func r_inner2(xs []int64) *int64 { return &xs[0] }
+func r_arrfield(q *Q) int64 { return q.arr[0] }
+func r_arrcopy(q *Q) Q { return *q }
+func r_embed(q *Q) int64 { return q.x }
+func r_ptrslice(ps []*P) int { return len(ps) }
+func r_structslice(ps []P) int { return len(ps) }
+func r_nilslice(xs []int64) int { xs = nil; return len(xs) }
+func r_loopaddr(n int) int { s := 0; for i := 0; i < n; i++ { p := &i; s += *p }; return s }
+func r_structcmp(p P, q P) bool { return p == q }
+func r_swptr(p *P) int { switch p { case nil: return 0 }; return 1 }
+func r_ptrarr(p *[2]int64) int64 { return p[0] }
+func r_ptrconv(p *P) int64 { type P2 struct{ x int64 }; q := (*P2)(p); return q.x }
+func r_methodval(d D) int64 { f := d.Twice; return int64(f()) }
+func r_call4(p *P, a int64) int64 { return p.x + sq2(a) }
+func (p P) Error() string { return "p" }
+func (p P) Val(v int64) int64 { return p.x + v }
+func r_order10(p *P, a int64, b int64) int64 { v := p.Val(a / b); return v }
 
 func sq2(x int64) int64 { return x * x }
 func bump2(xs []int64) { xs[0]++ }
@@ -234,9 +409,6 @@ func r_defer(xs []int64) int64 { defer bump2(xs); return 0 }
 func r_chan(a int64) int64 { c := make(chan int64, 1); c <- a; return <-c }
 func r_closure(a int64) int64 { f := func() int64 { return a }; return f() }
 func r_iface(a int64) int64 { var e interface{} = a; _ = e; return a }
-func r_err(a int64) error { return nil }
-func r_ptr(a int64) int64 { p := &a; return *p }
-func r_struct(a int64) int64 { p := P{a}; return p.x }
 func r_float(a int64) int64 { return int64(float64(a) * 1.5) }
 func r_strrange(s string) int { n := 0; for range s { n++ }; return n }
 func r_maprange(m map[int]int) int { n := 0; for k := range m { n += k }; return n }
@@ -247,9 +419,7 @@ func r_label(a int64) int64 { L: for { break L }; return a }
 func r_fall(a int64) int64 { switch a { case 1: fallthrough; case 2: return 5 }; return a }
 func r_typeswitch(a int64) int64 { var e interface{} = a; switch e.(type) { case int64: return 1 }; return 0 }
 func r_unsafe(a int64) int64 { return int64(uintptr(unsafe.Pointer(&a))) }
-func r_pkg(a int64) int64 { return int64(len(strconv.Itoa(int(a)))) }
 func r_global(a int64) int64 { counter += a; return counter }
-func r_method(a int64) int64 { return int64(D(a).Twice()) }
 func r_variadic(xs ...int64) int { return len(xs) }
 func r_gen[T int64 | int32](a T) T { return a + 1 }
 func r_gencall(a int64) int64 { return r_gen(a) }
@@ -259,15 +429,21 @@ func r_mapkey(m map[[2]int8]int8) int { return len(m) }
 func r_select(a int64) int64 { select { default: }; return a }
 func r_recover(a int64) (r int64) { defer func() { recover() }(); return a }
 """
-MUST_REFUSE = {"Set": "pointer receiver", "r_order": "more than one way", "r_call": "a call inside a larger expression", "r_go": "goroutines",
-               "r_defer": "defer", "r_chan": "channel", "r_closure": "function literal", "r_iface": "interface", "r_err": "error value",
-               "r_ptr": "pointer", "r_struct": "struct", "r_float": "floating point", "r_strrange": "range over a string",
+MUST_REFUSE = {"r_order": "more than one way", "r_call": "a call inside a larger expression", "r_go": "goroutines",
+               "r_defer": "defer", "r_chan": "channel", "r_closure": "function literal", "r_iface": "interface",
+               "r_float": "floating point", "r_strrange": "range over a string",
                "r_maprange": "range over a map", "r_nil": "nil", "r_string": "conversion to a string", "r_copy": "builtin copy",
                "r_label": "labels and goto", "r_fall": "fallthrough", "r_typeswitch": "type switch", "r_unsafe": "unsafe.Pointer",
-               "r_pkg": "call into another package", "r_global": "package-level variable", "r_method": "call of a method",
+               "r_global": "package-level variable",
                "r_variadic": "variadic", "r_gen": "generics", "r_gencall": "generics", "r_make": "make inside a larger expression",
-               "r_arr2": "array of arrays", "r_mapkey": "map with a key", "r_select": "select", "r_recover": "defer"}
-MUST_LOWER = ("sq2", "bump2", "D.Twice")
+               "r_arr2": "array of arrays", "r_mapkey": "map with a key", "r_select": "select", "r_recover": "defer",
+               "r_imethod": "call of a method of an interface", "r_errcmp": "two interface values", "r_errconv": "interface value",
+               "r_inner": "a pointer to a field or to an element", "r_arrfield": "an array inside a struct",
+               "r_arrcopy": "an array inside a struct", "r_embed": "embedded struct", "r_ptrslice": "a slice of pointers",
+               "r_structslice": "a slice of structs", "r_nilslice": "nil", "r_loopaddr": "the address of a loop variable",
+               "r_structcmp": "== on values", "r_swptr": "a switch on a pointer", "r_ptrarr": "an index into a value that is no slice",
+               "r_ptrconv": "conversion between types", "r_methodval": "function value"}
+MUST_LOWER = ("sq2", "bump2", "D.Twice", "D.Set", "l_err", "l_ptr", "l_struct", "l_pkg", "l_pkg2", "l_method", "l_method2", "l_field", "l_store", "P.Error", "P.Val")
 
 
 def check_refusals(work):
@@ -296,6 +472,10 @@ def check_refusals(work):
 
 def split_type(t):
     """("slice", T) / ("array", n, T) / ("map", K, V) / (name,) of a Go type in text."""
+    if t.startswith("*"):
+        return ("ptr", t[1:])
+    if t in STRUCTS:
+        return ("struct", t)
     if t.startswith("[]"):
         return ("slice", t[2:])
     if t.startswith("map["):
@@ -311,8 +491,16 @@ def split_type(t):
     return (t,)
 
 
+def refs(t):
+    """Does a value of this type hold a pointer, a struct or an error? Then the driver reads and prints it by
+    reflection, with the call's heap."""
+    return "*" in t or t == "error" or any(re.search(rf"\b{n}\b", t) for n in STRUCTS)
+
+
 def decode(t, e):
     """Go source that turns the driver's JSON value e into a value of type t."""
+    if refs(t):
+        return f"decv[{t}]({e}, h)"
     k = split_type(t)
     fn = lambda u: {"bool": "boolean", "string": "str"}.get(u) or (f"num[{u}]" if u in INTS else f"func(v any) {u} {{ return {decode(u, 'v')} }}")
     if k[0] == "slice":
@@ -324,8 +512,29 @@ def decode(t, e):
     return f"{fn(t)}({e})"
 
 
-def to_json(v, t):
+class Heap:
+    """The objects that the pointers of one call's arguments point to, as the driver gets them: a pointer is the
+    number of its object, and raw[number] is what the object holds."""
+
+    def __init__(self):
+        self.ids, self.raw = {}, []
+
+    def number(self, box, elem):
+        if id(box) not in self.ids:
+            self.ids[id(box)] = len(self.raw)
+            self.raw.append(None)                # numbered before it is filled: a struct may point to itself
+            self.raw[self.ids[id(box)]] = to_json(box.v, elem, self)
+        return self.ids[id(box)]
+
+
+def to_json(v, t, heap=None):
     k = split_type(t)
+    if k[0] == "ptr":
+        return None if v is None else heap.number(v, k[1])
+    if k[0] == "struct":
+        return [to_json(x, ft, heap) for x, (_, ft) in zip(v, STRUCTS[t], strict=True)]
+    if t == "error":
+        return None if v is None else 1
     if k[0] in ("slice", "array"):
         items = [to_json(x, k[-1]) for x in v]
         return {"s": items, "c": v.extra} if isinstance(v, Cap) else items
@@ -334,8 +543,26 @@ def to_json(v, t):
     return list(v) if t == "string" else v
 
 
-def to_model(v, t):
+AN_ERROR = Err()
+
+
+def to_model(v, t, memo=None):
+    """The evaluator's value for an argument. memo: {id of a Box: its record}, one for all arguments of a call."""
     k = split_type(t)
+    if k[0] == "ptr":
+        if v is None:
+            return None
+        if id(v) not in memo:
+            if k[1] in STRUCTS:
+                memo[id(v)] = rec = Rec(f"main.{k[1]}", {})
+                rec.f.update(to_model(v.v, k[1], memo).f)
+            else:
+                memo[id(v)] = Rec("*", {"*": to_model(v.v, k[1], memo)})
+        return memo[id(v)]
+    if k[0] == "struct":
+        return Rec(f"main.{t}", {f"main.{t}.{f}": to_model(x, ft, memo) for x, (f, ft) in zip(v, STRUCTS[t], strict=True)})
+    if t == "error":
+        return None if v is None else AN_ERROR
     if k[0] in ("slice", "array"):
         s = new_slice(to_model(x, k[-1]) for x in v)
         s.cap += getattr(v, "extra", 0)
@@ -348,12 +575,39 @@ def to_model(v, t):
     return bytes(v) if t == "string" else v
 
 
+def clone(v, t):
+    """A struct argument as the callee gets it: Go copies it, and the fields of structs inside it."""
+    if t in STRUCTS:
+        return Rec(v.type, {n: clone(x, ft) for (n, x), (_, ft) in zip(v.f.items(), STRUCTS[t], strict=True)})
+    return v
+
+
+def show(v, t, seen):
+    """A value of the evaluator as the driver prints one of type t. A pointer is null, or {"id": n, "v": what it
+    points to} where it is met first and {"id": n} after that, with n counted over the arguments and then the
+    results of one call (seen: {id of a record: n}): so two pointers to one object show as such."""
+    k = split_type(t)
+    if k[0] == "ptr":
+        if v is None:
+            return None
+        if id(v) in seen:
+            return {"id": seen[id(v)]}
+        seen[id(v)] = n = len(seen)
+        return {"id": n, "v": show(v if k[1] in STRUCTS else v.f["*"], k[1], seen)}
+    if k[0] == "struct":
+        return [show(v.f[f"main.{t}.{f}"], ft, seen) for f, ft in STRUCTS[t]]
+    if t == "error":
+        return None if v is None else "error"
+    return encode(v)
+
+
 # ---- random programs
 class Gen:
     OPS = ["+", "-", "*", "/", "%", "&", "|", "^", "&^"]
 
     def __init__(self, r):
         self.r = r
+        self.structs, self.pool = False, {}
 
     def edges(self, t):
         bits, signed = INTS[t]
@@ -412,11 +666,125 @@ class Gen:
         i, iv = self.expr(it, d, names)
         return self.loose(it, names) if iv is not None else i
 
+    def places(self, names, t=None):
+        """The places of an integer type (of type t) that are reached through a struct or a pointer in scope."""
+        out = []
+        for n, nt in names.items():
+            for path, ft in PATHS.get(nt, ()):
+                if t is None or ft == t:
+                    out.append((f"(*{n})" if path == "*" else n + path, ft))
+        return out
+
+    def pointer_stmt(self, names, d, frozen, loop, results):
+        """One statement on structs and pointers: stores through pointers, copies, new pointers to the same or to a
+        new struct, nil tests, methods with value and pointer receivers, errors."""
+        r = self.r
+        ptrs = [n for n, t in names.items() if t == "*T"]
+        vals = [n for n, t in names.items() if t == "T"]
+        us = [n for n, t in names.items() if t in ("*U", "U")]
+        ips = [n for n, t in names.items() if t == "*int64"]
+        kinds = ["store", "store", "store", "incr"]
+        if ptrs:
+            kinds += ["assign", "assign", "next", "guard", "guard", "method", "method", "bool", "copy", "copy"]
+        if vals:
+            kinds += ["copy", "method"]
+        if ips:
+            kinds += ["address", "method"]
+        if "e" in names:
+            kinds += ["error"]
+        kind = r.choice(kinds)
+        p, q = (r.choice(ptrs), r.choice(ptrs)) if ptrs else (None, None)
+        tv = r.choice(vals) if vals else None
+        new_t = lambda: f"T{{A: {self.expr('int64', 1, names)[0]}, B: {self.safe('int32', names)}}}"
+
+        def declare(prefix, t, e):
+            name = self.fresh(names, prefix)
+            names[name] = t
+            return [f"{name} := {e}", f"_ = {name}"]
+        if kind in ("store", "incr"):
+            place, t = r.choice(self.places(names))
+            if kind == "incr":
+                return [f"{place}{r.choice(['++', '--'])}"]
+            op = r.choice(["", "", "", "+", "-", "*", "^", "/"])
+            return [f"{place} = {self.safe(t, names)}" if op == "" else f"{place} {op}= {self.loose(t, names) if op == '/' else self.expr(t, 2, names)[0]}"]
+        if kind == "assign":
+            c = r.random()
+            e = q if c < 0.3 else f"{q}.Next" if c < 0.42 else "nil" if c < 0.46 else f"&{tv}" if c < 0.62 and tv else \
+                f"&{new_t()}" if c < 0.74 else "new(T)" if c < 0.80 else f"pick({p}, {q}, {self.cond(names, 1)})" if c < 0.92 else f"{q}.Last()"
+            if p in frozen or r.random() < 0.3:
+                return declare("p", "*T", e)
+            return [f"{p} = {e}"]
+        if kind == "next":
+            return [f"{p}.Next = {r.choice([q, q, 'nil', p + '.Next', '&' + new_t()])}"]
+        if kind == "guard":
+            c = r.random()
+            if c < 0.25:
+                return [f"if {p} == nil {{ return {', '.join(self.result(t, names) for t in results)} }}"]
+            if d <= 0:
+                return [f"if {p} != nil {{ {p}.A++ }}"]
+            test = f"{p} != nil" if c < 0.7 else f"{p} == {q}" if c < 0.85 else f"{p} != {q} && {q} != nil"
+            return [f"if {test} {{", *self.stmts(dict(names), d - 1, r.randint(1, 3), frozen, loop, results), "}"]
+        if kind == "bool":
+            return [f"{p}.Ok = {self.cond(names, 1)}"] if r.random() < 0.5 else declare("ok", "bool", f"{p}.Ok")
+        if kind == "copy":
+            c = r.random()
+            u = r.choice(us) if us else None
+            if c < 0.18 and tv and p:
+                return [f"{tv} = *{p}"]
+            if c < 0.36 and tv and p:
+                return [f"*{p} = {tv}"]
+            if c < 0.46 and p:
+                return [f"*{p} = *{q}"]
+            if c < 0.58:
+                return declare("t", "T", f"*{p}" if p and (not tv or r.random() < 0.5) else tv if tv else new_t())
+            if c < 0.68 and u and tv:
+                return [f"{u}.In = {tv}" if r.random() < 0.5 else f"{tv} = {u}.In"]
+            if c < 0.78 and tv:
+                return [f"{tv} = mk({self.safe('int64', names)}, {self.safe('int32', names)})" if r.random() < 0.5 else f"{tv} = {tv}.With({self.safe('int64', names)})"]
+            if c < 0.90 and tv:
+                return [f"{tv} = T{{B: {self.safe('int32', names)}, A: {self.safe('int64', names)}, Next: {p or 'nil'}}}"]
+            return [f"*{p} = {new_t()}"] if p else declare("t", "T", new_t())
+        if kind == "method":
+            c = r.random()
+            arg = self.expr("int64", 2, names)[0]
+            if c < 0.2 and p:
+                return [f"{p}.Bump({arg})"]
+            if c < 0.35 and tv:
+                return [f"{tv}.Bump({arg})"]
+            if c < 0.5 and p:
+                return declare("v", "int64", f"{p}.{r.choice(['Get', 'Sum'])}()")
+            if c < 0.6 and tv:
+                return declare("v", "int64", f"{tv}.{r.choice(['Get', 'Sum'])}()")
+            if c < 0.7 and p:
+                return [f"setA({p}, {arg})" if r.random() < 0.6 else f"swapT({p}, {q})"]
+            if c < 0.8 and p:
+                return declare("v", "int64", f"{r.choice([p, tv or p])}.Add({arg})")
+            if ips:
+                return declare("v", "int64", f"addp({r.choice(ips)}, {arg})")
+            return [f"{p}.Bump({arg})"] if p else []
+        if kind == "address":
+            ints = [k for k, t in names.items() if t == "int64" and k not in frozen and not k.startswith("i")]
+            ip = r.choice(ips)
+            if ints and r.random() < 0.6:
+                return [f"{ip} = &{r.choice(ints)}"] if ip not in frozen else declare("ip", "*int64", f"&{r.choice(ints)}")
+            return [f"{ip} = {r.choice(ips)}"] if r.random() < 0.5 else declare("ip", "*int64", "new(int64)")
+        if kind == "error":
+            if r.random() < 0.5:
+                return [f"if e != nil {{ return {', '.join(self.result(t, names) for t in results)} }}"]
+            v, err = self.fresh(names), self.fresh(names, "err")
+            names[v], names[err] = "int64", "error"
+            return [f"{v}, {err} := chk({self.safe('int64', names)}, e)", f"_, _ = {v}, {err}"]
+        return []
+
     def expr(self, t, d, names):
         """(Go source, v) of an expression of integer type t. v: its value if it is a literal, "c" if it is another
         constant expression, None if it is no constant. Go works constants out when it compiles, and refuses one that
         overflows, divides by zero or is a negative index: so no expression here is made of constants alone."""
         r = self.r
+        if self.structs and t in ("int64", "int32", "int16") and r.random() < 0.2:
+            pool = self.places(names, t)
+            if pool:
+                return r.choice(pool)[0], None
         if d <= 0 or r.random() < 0.22:
             got = self.var(t, names)
             return (got, None) if got and r.random() < 0.7 else self.lit(t)
@@ -532,6 +900,9 @@ class Gen:
         r, out = self.r, []
         own = set(names) if top else set()       # declared in this very block: := of such a name is no declaration
         for _ in range(n):
+            if self.structs and r.random() < 0.4:
+                out += self.pointer_stmt(names, d, frozen, loop, results)
+                continue
             c = r.random()
             ints = [k for k, t in names.items() if t in INTS and k not in frozen]
             if c < 0.16:
@@ -686,6 +1057,10 @@ class Gen:
             return self.r.choice(pool)
         if k[0] == "slice" and k[1] in INTS:
             return self.slice_expr(t, names)
+        if k[0] == "ptr" or t == "error":
+            return "nil" if self.r.random() < 0.3 else "new(T)" if t == "*T" else None
+        if k[0] == "struct":
+            return f"{t}{{}}"
         return '"q"' if t == "string" else None
 
     def result(self, t, names):
@@ -694,8 +1069,13 @@ class Gen:
         if t == "bool":
             return self.cond(names)
         pool = [n for n, nt in names.items() if nt == t]
-        if pool:
+        if pool and (t != "T" or self.r.random() < 0.7):
             return self.r.choice(pool)
+        if t == "T":
+            pool = [n for n, nt in names.items() if nt == "*T"]
+            return f"*{self.r.choice(pool)}" if pool and not self.named else "T{}"
+        if t.startswith("*") or t == "error":
+            return "nil"
         return {"string": '"none"'}.get(t) or f"{t}{{}}"
 
     def loop(self, names, d, frozen, results):
@@ -751,9 +1131,16 @@ class Gen:
             params.append(("arr", f"[4]{r.choice(list(INTS))}"))
         if r.random() < 0.3:
             params.append(("ok", "bool"))
+        self.structs = r.random() < 0.6
+        if self.structs:
+            params += [("p", "*T"), ("q", "*T")]
+            params += [(n, t) for n, t, chance in (("t", "T", 0.5), ("u", "*U", 0.4), ("w", "U", 0.15), ("e", "error", 0.3), ("ip", "*int64", 0.35), ("jp", "*int64", 0.2))
+                       if r.random() < chance]
         results = [r.choice(list(INTS)) for _ in range(r.randint(1, 3))]
         if r.random() < 0.3:
             results.append(r.choice(["bool", "[]" + elem, "string"]))
+        if self.structs and r.random() < 0.4:
+            results.append(r.choice(["*T", "T", "error", "*int64"]))
         names = dict(params)
         named = self.named = r.random() < 0.2
         if named:
@@ -765,9 +1152,30 @@ class Gen:
         head = f"func {name}({', '.join(f'{n} {t}' for n, t in params)}) ({sig}) {{"
         return [head, *("\t" + l for l in body), "}"], params, results
 
+    def inputs(self, params):
+        """The arguments of one call. Pointers are drawn from one pool for the call: two of them, or a pointer and
+        a field of a struct, are often the same object."""
+        self.pool = {}
+        return tuple(self.input(t) for _, t in params)
+
     def input(self, t):
         r = self.r
         k = split_type(t)
+        if k[0] == "ptr":
+            pool = self.pool.setdefault(k[1], [])
+            c = r.random()
+            if c < 0.08:
+                return None
+            if pool and (c < 0.5 or len(pool) >= 4):
+                return r.choice(pool)
+            box = Box(None)
+            pool.append(box)                     # in the pool before it is filled: a struct may point to itself
+            box.v = self.input(k[1])
+            return box
+        if k[0] == "struct":
+            return [self.input(ft) for _, ft in STRUCTS[t]]
+        if t == "error":
+            return None if r.random() < 0.6 else "error"
         if t in INTS:
             return self.value(t)
         if t == "bool":
@@ -787,7 +1195,7 @@ class Gen:
 # ---- building and running
 def sources(programs):
     """(text of G.go, {function name: (first line, last line)})."""
-    lines, where = ["package main", ""], {}
+    lines, where = ["package main", "", *TYPES.splitlines()], {}
     for name, params, results, body, _ in EDGE:
         res = f" ({', '.join(results)})" if results else ""
         lines.append(f"func {name}({params}){res} {{ {body} }}")
@@ -803,21 +1211,26 @@ def driver(sigs):
     """The driver's text for these functions: {name: ([parameter types], [result types])}."""
     text = (godump.HERE / "gosrc" / "driver.go.txt").read_text()
     out = [text, ""]
+    shown = lambda x, t: f"oerr({x})" if t == "error" else f"e.o({x})"
     for name, (params, results) in sigs.items():
-        out.append(f"func call_{name}(a []any) (res result) {{")
+        out.append(f"func call_{name}(a []any, h *heap) (res result) {{")
         for i, t in enumerate(params):
             out.append(f"\tx{i} := {decode(t, f'a[{i}]')}")
+        for i, t in enumerate(results):
+            out.append(f"\tvar r{i} {t}")
         out.append("\tdefer func() {")
-        out.append(f"\t\tres.A = []any{{{', '.join(f'o(x{i})' for i in range(len(params)))}}}")
-        out.append("\t\tif e := recover(); e != nil {\n\t\t\tres.P, res.R = classify(e), nil\n\t\t}\n\t}()")
+        out.append("\t\te := newEnc()")
+        out.append(f"\t\tres.A = []any{{{', '.join(shown(f'x{i}', t) for i, t in enumerate(params))}}}")
+        out.append("\t\tif p := recover(); p != nil {\n\t\t\tres.P, res.R = classify(p), nil\n\t\t\treturn\n\t\t}")
+        out.append(f"\t\tres.R = []any{{{', '.join(shown(f'r{i}', t) for i, t in enumerate(results))}}}")
+        out.append("\t}()")
         call = f"{name}({', '.join(f'x{i}' for i in range(len(params)))})"
         if results:
-            out.append(f"\t{', '.join(f'r{i}' for i in range(len(results)))} := {call}")
+            out.append(f"\t{', '.join(f'r{i}' for i in range(len(results)))} = {call}")
         else:
             out.append(f"\t{call}")
-        out.append(f"\tres.R = []any{{{', '.join(f'o(r{i})' for i in range(len(results)))}}}")
         out.append("\treturn\n}")
-    out.append("var table = map[string]func([]any) result{")
+    out.append("var table = map[string]func([]any, *heap) result{")
     out += [f'\t"{name}": call_{name},' for name in sigs]
     out.append("}")
     return "\n".join(out) + "\n"
@@ -840,7 +1253,7 @@ def generate(n_programs, runs, seed):
         text, params, results = g.program(name, leaves if i % 4 == 3 else [])
         programs.append((name, text, set(g.called)))
         sigs[name] = ([t for _, t in params], results)
-        inputs[name] = [tuple(g.input(t) for _, t in params) for _ in range(runs)]
+        inputs[name] = [g.inputs(params) for _ in range(runs)]
         if not g.called and len(leaves) < 40 and i % 4 != 3:
             leaves.append((name, params, results))
     return programs, sigs, inputs
@@ -873,20 +1286,43 @@ def legal(programs, work):
     return [p for p in programs if p[0] not in bad], why
 
 
-def same(model, got, post, sig):
+def same(model, got, post, res):
     if model[0] == "err":
         return got["p"] == model[1] and got["a"] == post
     if got["p"]:
         return False
-    v = model[1]
-    res = [] if v is None and not sig[1] else [encode(x) for x in v] if isinstance(v, tuple) else [encode(v)]
     return got["r"] == res and got["a"] == post
+
+
+def results_of(model, sig, seen):
+    """What the driver prints for the results of a run that ended well."""
+    v = model[1]
+    if v is None and not sig[1]:
+        return []
+    return [show(x, t, seen) for x, t in zip(v, sig[1], strict=True)] if isinstance(v, tuple) else [show(v, sig[1][0], seen)]
+
+
+def describe(v, seen=None):
+    """Arguments in a form that can be printed: a Box as its number and what it holds."""
+    seen = {} if seen is None else seen
+    if isinstance(v, Box):
+        if id(v) in seen:
+            return f"&{seen[id(v)]}"
+        seen[id(v)] = len(seen)
+        return {f"&{seen[id(v)]}": describe(v.v, seen)}
+    if isinstance(v, (list, tuple)):
+        return [describe(x, seen) for x in v]
+    return v
 
 
 def plans(f, lang):
     """The shared checker's obligations for a lowered function, each with the helper's opinion (shared/prove.py).
     None if the function is too large for the checker: it then says nothing at all."""
     from shared import check as K, prove as P
+    global WRITTEN
+    WRITTEN = WRITTEN or K.State.written
+    # the planted fault "alias facts kept": a store through a pointer loses no fact
+    K.State.written = (lambda self, cls=None, obj=None: None) if "alias facts kept" in ACTIVE else WRITTEN
     run = K.check(f, lang)
     if getattr(run, "too_large", False):
         return None
@@ -894,6 +1330,7 @@ def plans(f, lang):
     return {key: planner.plan(site) for key, site in run.sites.items()}
 
 
+WRITTEN = None
 OPEN_ORDER = ("Go leaves the order of evaluation open",)
 
 
@@ -956,10 +1393,17 @@ def check(programs, sigs, inputs, tag="harness", timeout=600, checker=True):
         if f is None:
             continue
         types = all_sigs[name][0]
-        model_args = [to_model(a, t) for a, t in zip(args, types)]
+        memo = {}
+        model_args = [to_model(a, t, memo) for a, t in zip(args, types)]
         run = Run(f, trees)
-        model = run.call(model_args)
+        model = run.call([clone(m, t) for m, t in zip(model_args, types)])
         stats["runs"] += 1
+        if any(refs(t) for t in (*types, *all_sigs[name][1])):
+            stats["runs with a struct, a pointer or an error among the arguments or results"] += 1
+        if any(run.alias):
+            stats["runs that exercised aliasing: a record written through one name and read through another"] += 1
+            stats["  of them within one call (two names of one function)"] += bool(run.alias[0])
+            stats["  of them across a call (the caller's name and the callee's)"] += bool(run.alias[1])
         stats["edge runs" if name in edge_names else "random runs"] += 1
         mine = opinions.get(f"main.{name}")
         for kind, at, held in run.watch:
@@ -969,10 +1413,10 @@ def check(programs, sigs, inputs, tag="harness", timeout=600, checker=True):
             x = mine.get((kind, at))
             if x is None:
                 stats["failed obligations without a site"] += 1
-                bad.append((name, args, "a failed obligation without a site", kind, at))
+                bad.append((name, describe(args), "a failed obligation without a site", kind, at))
             elif x.status == "proved":
                 stats["PROVED, and it failed"] += 1
-                bad.append((name, args, "PROVED, and it failed", kind, at, x.assumptions))
+                bad.append((name, describe(args), "PROVED, and it failed", kind, at, x.assumptions))
             else:
                 stats[f"failed in a run, and the checker said: {x.status}"] += 1
         if model[0] == "open":
@@ -984,24 +1428,33 @@ def check(programs, sigs, inputs, tag="harness", timeout=600, checker=True):
                                           if "4 million" in model[1] else "it calls a program that the lowering refused")] += 1
             else:
                 stats["model stuck"] += 1
-                bad.append((name, args, model, None))
+                bad.append((name, describe(args), model, None))
             continue
-        post = [encode(to_model(a, t)) if split_type(t)[0] == "array" else encode(m) for a, t, m in zip(args, types, model_args)]
-        todo.append((name, args, model, post))
-        lines.append(f"{name}\t{json.dumps([to_json(a, t) for a, t in zip(args, types)])}\n")
+        seen = {}
+        post = [encode(to_model(a, t)) if split_type(t)[0] == "array" else show(m, t, seen) for a, t, m in zip(args, types, model_args)]
+        try:
+            res = results_of(model, all_sigs[name], seen) if model[0] == "ok" else None
+        except (KeyError, AttributeError, TypeError, ValueError) as e:
+            stats["model stuck"] += 1
+            bad.append((name, describe(args), "a result that is no value of its type", repr(e)))
+            continue
+        todo.append((name, args, model, post, res))
+        heap = Heap()
+        sent = [to_json(a, t, heap) for a, t in zip(args, types)]
+        lines.append(f"{name}\t{json.dumps(sent)}\t{json.dumps(heap.raw)}\n")
     p = subprocess.run([*godump.LOW, str(binary)], input="".join(lines), capture_output=True, text=True, env=godump.env(), timeout=timeout)
     got = [json.loads(l) for l in p.stdout.splitlines()]
     if p.returncode != 0 or len(got) != len(todo):
         raise RuntimeError(f"the Go binary stopped after {len(got)} of {len(todo)} calls (exit {p.returncode}): {p.stderr[-1500:]}; next call: {todo[len(got)][:2] if len(got) < len(todo) else None}")
-    for (name, args, model, post), g in zip(todo, got):
+    for (name, args, model, post, res), g in zip(todo, got):
         stats["compared"] += 1
         if g["p"]:
             stats[f"Go panicked: {g['p']}"] += 1
-        if same(model, g, post, all_sigs[name]):
+        if same(model, g, post, res):
             stats["agree"] += 1
         else:
             stats["disagree"] += 1
-            bad.append((name, args, (model[0], encode(model[1])), post, g))
+            bad.append((name, describe(args), (model[0], res if model[0] == "ok" else model[1]), post, g))
     stats["obligations watched"] = sum(watched.values())
     stats["obligations that failed in a run"] = sum(v for (k, held), v in watched.items() if not held)
     return {"stats": dict(stats), "checker": dict(results), "watched": {f"{k} {'held' if h else 'failed'}": v for (k, h), v in sorted(watched.items())},

@@ -2,13 +2,18 @@
 It is compared with real Go binaries (goport/harness.py). It is not the shared checker: that reads the same tree on
 unknown values and finds obligations.
 
-Every obligation is watched while it runs: each division, shift, index and slice expression records whether its
-condition held. A run ends with ("ok", value), ("err", kind) with kind one of divisor, shift, index, slice, nilmap,
-size, panic, ("open", why) where Go itself does not fix the answer, or ("stuck", why) where the tree has something
+Every obligation is watched while it runs: each division, shift, index and slice expression and each pointer that is
+followed records whether its condition held. A run ends with ("ok", value), ("err", kind) with kind one of divisor,
+shift, index, slice, nil, nilmap, size, panic, ("open", why) where Go itself does not fix the answer, or ("stuck", why) where the tree has something
 that this evaluator does not run.
 
-Values: int, bool, bytes (a string), Slice (a slice or an array: a window on a shared buffer), Map, and a tuple for
-several results.
+Values: int, bool, bytes (a string), Slice (a slice or an array: a window on a shared buffer), Map, a tuple for
+several results, Rec (a struct, or the box of a variable whose address is taken: an object with fields; a pointer is
+the Rec itself, nil is None, and two pointers are the same if they are one Rec), and Err (an error that is not nil).
+
+A struct is a value in Go, and the tree says so: every copy is a Record node that the lowering wrote. The evaluator
+copies nothing by itself. `alias` notes, for the harness's count, the runs in which a record was written through one
+name and then read through another.
 
 Open, because Go does not fix the answer: the capacity of what append or []byte(s) allocates. Such a slice is
 `loose`: cap(), a reslice beyond its length, a second append from it while the first result is alive, and a store
@@ -78,6 +83,25 @@ class Map(dict):
     nil = False
 
 
+class Rec:
+    """A record: a struct, or a box. f: {field name: value}, in the order of the fields."""
+    __slots__ = ("type", "f", "wrote")
+
+    def __init__(self, type, f):
+        self.type, self.f, self.wrote = type, f, None      # wrote: the names through which it was last written
+
+
+class Err:
+    """An error value that is not nil. Nothing of it is ever read."""
+
+
+def root(e):
+    """The name through which a Field's record is reached, or None."""
+    while isinstance(e, (T.Field, T.NonNil, T.Ref)):
+        e = e.e
+    return e.id if isinstance(e, T.Name) else None
+
+
 def encode(v):
     """A value as JSON data, the way the harness's Go driver prints it."""
     if isinstance(v, Slice):
@@ -94,10 +118,12 @@ def same(a, b):
 
 
 class Run:
-    def __init__(self, f, funcs=None, fuel=None, depth=0):
+    def __init__(self, f, funcs=None, fuel=None, depth=0, watch=None, alias=None):
         self.f, self.funcs, self.depth = f, funcs or {}, depth
         self.fuel = fuel if fuel is not None else [300_000]
-        self.watch = []              # (kind, at, held)
+        self.watch = [] if watch is None else watch         # (kind, at, held), of this function and of those it calls
+        self.alias = [0, 0] if alias is None else alias     # reads of a record through another name than wrote it: of the
+                                                            # same call, and of another call
 
     def call(self, args):
         env = {p[0]: a for p, a in zip(self.f.params, args)}
@@ -204,6 +230,12 @@ class Run:
                     raise Stuck("a store into a value that is no slice, array or map")
                 self.index(seq, j, t.at)
                 self.write(seq.buf, seq.off + j, v)
+            case T.Field(e=x, name=n):
+                o = self.record(x, t, env)
+                if n not in o.f:
+                    raise Stuck(f"a store into the field {n} of a {o.type}")
+                o.f[n] = v
+                o.wrote = (self.depth, root(x))
             case T.Make(kind="tuple", items=ts):
                 if not isinstance(v, tuple) or len(v) != len(ts):
                     raise Stuck("several targets for a value that is no tuple of as many")
@@ -211,6 +243,16 @@ class Run:
                     self.store(x, y, env)
             case _:
                 raise Stuck(f"store into {type(t).__name__}")
+
+    def record(self, x, node, env):
+        """The record that the Field `node` reads or writes. nil: Go panics. The lowering states that as a NonNil
+        around x; where it did not, the failure is noted at the Field itself, where no checker has a site."""
+        o = self.ex(x, env)
+        if o is None:
+            self.obligation("nil", node.at, False)
+        if not isinstance(o, Rec):
+            raise Stuck("a field of a value that is no record")
+        return o
 
     def write(self, buf, k, v):
         if buf.shared():
@@ -261,7 +303,11 @@ class Run:
                 x = self.ex(a, env)
                 for op, r in zip(ops, rest):
                     y = self.ex(r, env)
-                    if op == "in":
+                    if op in ("same", "notsame"):
+                        if not all(v is None or isinstance(v, (Rec, Err)) for v in (x, y)):
+                            raise Stuck("an identity test of values that are no pointers")
+                        ok = (x is y) == (op == "same")
+                    elif op == "in":
                         ok = x in y
                     elif op in ("eq", "ne"):
                         ok = same(x, y) == (op == "eq")
@@ -292,6 +338,24 @@ class Run:
                 return self.item(seq, j)
             case Reslice():
                 return self.reslice(e, env)
+            case T.Record(type=name, fields=fields, items=items):
+                return Rec(name, {n: self.ex(x, env) for (n, _), x in zip(fields, items, strict=True)})
+            case T.Field(e=x, name=n):
+                o = self.record(x, e, env)
+                if n not in o.f:
+                    raise Stuck(f"the field {n} of a {o.type}")
+                if o.wrote is not None and o.wrote != (self.depth, root(x)):
+                    self.alias[o.wrote[0] != self.depth] += 1
+                return o.f[n]
+            case T.Ref(e=x):
+                o = self.ex(x, env)
+                if not isinstance(o, Rec):
+                    raise Stuck("the address of a value that is no record")
+                return o
+            case T.NonNil(e=x):
+                o = self.ex(x, env)
+                self.obligation("nil", e.at, o is not None)
+                return o
             case T.Make(kind="list", items=items):
                 return new_slice(self.ex(x, env) for x in items)
             case T.Make(kind="tuple", items=items):
@@ -319,7 +383,7 @@ class Run:
                     raise Stuck(f"a call of {fn}, which was not lowered")
                 if self.depth > 40:
                     raise Stuck("too deep")
-                got = Run(f, self.funcs, self.fuel, self.depth + 1).call([self.ex(x, env) for x in reads])
+                got = Run(f, self.funcs, self.fuel, self.depth + 1, None, self.alias).call([self.ex(x, env) for x in reads])
                 if got[0] == "ok":
                     return got[1]
                 raise Raised(got[1]) if got[0] == "err" else Open(got[1]) if got[0] == "open" else Stuck(got[1])
