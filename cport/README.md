@@ -10,10 +10,11 @@ Platform, asked of clang and recorded in the `Language` (name `c`, version = cla
 **Apple clang version 21.0.0 (clang-2100.4.1.1), arm64-apple-darwin25.6.0, LP64** (char 8 bits and signed, short 16,
 int 32, long 64, long long 64, pointer 64), `__STDC_VERSION__` 201710L. No result crosses to another target.
 
-The two things C needs from `shared/` that it does not have (an obligation kind `overflow` with a node `Fits`, and
-facts at entry `Function.given`) are NOT applied in the working tree. They are in `shared-changes.patch`, explained
-in `NOTES.md`. Without the patch the lowering, the harness, the faults, the coverage and the cross-check all run
-(`proposed.py` supplies the node); only `patchtest.py` needs a patched copy.
+The two things C first needed from `shared/` (an obligation kind `overflow` with a node `Fits`, and facts at entry
+`Function.given`) are in `shared/` now; `shared-changes.patch` and the first half of `NOTES.md` are the record of
+that change. Structs and pointers to structs use the record model of `shared/tree.py` (`Record`, `Field`, `Ref`,
+`NonNil`, the obligation kind `nil`) as it is: see "Structs and pointers to structs" below. Sections that are older
+than that say so; their numbers were measured on the code of their time.
 
 ## What is here
 
@@ -26,7 +27,7 @@ in `NOTES.md`. Without the patch the lowering, the harness, the faults, the cove
 | `evaluate.py` | a reference evaluator of the tree with C's rules; records every obligation met and whether it held |
 | `harness.py` | edge cases, refusal snippets and random programs: evaluator against the compiled binary under the sanitizers and against a plain `-O2` build |
 | `faults.py`, `planted.py` | 11 planted faults and which check catches each |
-| `patchtest.py` | the lowering through the patched `shared/check.py` and `shared/prove.py`, and through AnTT (run in a patched copy) |
+| `patchtest.py` | every lowered function through `shared/check.py` and the planner of `shared/prove.py` (and through AnTT on request): no obligation called proved may fail in a run, every failed one must be a site |
 | `coverage.py` | share of functions lowered in musl, zlib and zstd as found on this disk; refusal reasons ranked |
 | `samples/cross.c`, `crosscheck.py` | javaport's 25 sample functions in C; what the trees of C, Python and Java share |
 | `shared-changes.patch`, `NOTES.md` | the proposed change to `shared/`, and why |
@@ -52,6 +53,72 @@ arrays, a struct as a result, a struct passed to a call, a switch with fall-thro
 expression, a comma inside an expression, a 128-bit integer, an atomic type, a statement expression, a compound
 literal, a call of a builtin, and some eighty more of the same kind (`grep 'Refused("' clower.py`).
 
+## Structs and pointers to structs
+
+**Two passes, so that no old tree moves.** A function is first lowered as before. Only if that is refused it is
+lowered again with every struct as a record. So a function of integer structs by value keeps its tree (one variable
+per field) and its hashes; checked on the 335 functions of the cross-check sample and of the harness programs of seed
+7 as the old code generated them: 335 the same, 0 moved (`hashing.exact` without `claims`, and `hashing.shape`).
+`Function.claims` had no repr by content, so the full exact hash of a C function held a memory address and differed
+from run to run; `Claims.__repr__` now writes the content.
+
+**Lowered in the second pass:**
+
+| C | Tree |
+|---|---|
+| `struct S *p` as a parameter, a local, a result, an argument | a reference: parameter kind `ref`, claim `Ty("ref")` of class `declared` |
+| `p->f`, `(*p).f` | `Field(NonNil(p), "S.f", class, kind)`: the obligation `nil` |
+| `s.f` on a struct variable, `s.in.f`, `p->in.f` | `Field(s, ..)`, `Field(Field(.., "P.in", "rec", "record"), "S.f", ..)`: no obligation of its own |
+| fields | integers, `_Bool`, pointers to structs (also to the struct itself, and to a struct that is only named), structs by value |
+| `struct S s = {a, b}`, `= t`, `= *p`, `= f(x)` | `s = Record(..)`: a new record. From another struct: a `Record` of the fields read (C copies) |
+| `struct S s;` | a record whose fields count as unassigned one by one (below) |
+| `s = t`, `*p = *q`, `p->in = s`, `*p = f(x)` | a store into every field of the record that exists (others may point to it). The target is found first, as clang does for a struct |
+| `p->f = e`, `p->f op= e`, `p->f++` | `e` first, then `p`, as clang does: `Assign(Field(NonNil(p), ..), e)`; for `op=` the record is taken once (`$1 = NonNil(p)`) and read and stored through it |
+| a struct argument | a `Record` of the fields read, and the callee copies its parameter again at entry: no pointer of the caller reaches it |
+| a struct result | `Return(Record(..))` |
+| `NULL`, `p == NULL`, `p != 0`, `!p`, `if (p)`, `p && q`, `p == q`, `_Bool b = p`, `c ? p : q` | `Const(None)`; `Cmp` with `same` / `notsame` |
+| `&s` | `Ref(s)`, only of a struct variable that lives for the whole call |
+
+**Alias classes** (`Field.cls`; `rules.alias_class`), after C's effective-type rule (C17 6.5p7): integer fields by
+width with signed and unsigned in one class (`i16`, `i32`, `i64`; `long` and `long long` share `i64`, which is more
+careful than C asks); every character type `?`, which is in every class (a char lvalue may alias anything); `_Bool`
+is `bool`; every pointer is `ptr`; a struct held by value is `rec` (nothing is ever stored to that place as a whole).
+A pointer parameter that does not point to an object of its declared type breaks the claim `declared` of that
+parameter; inside a lowered function no cast or union can make one.
+
+**The lifetime rule.** `&x` is taken only of a struct variable that lives for the whole call: a parameter, or a local
+declared in the outermost block of the function. For every pointer variable the lowering works out, without regard to
+order, whether it may hold such an address (`p = &x`, `q = p`, `c ? p : q`). A pointer that may is
+
+- never returned ("the address of a local as a result"),
+- never stored in a field, also not through a struct initialiser ("the address of a local stored in a field"),
+- passed to a call only if the callee is a function of the same file that is lowered and keeps that parameter
+  nowhere: it does not return it, store it in a field, or pass it on to a function that may ("the address of a local
+  passed to a call that may keep it"). A function without a body in the file may keep it.
+
+So no field ever holds the address of a local, a pointer read from a field or returned by a call is never one, and
+no pointer outlives what it points to. Only structs: `&x` of an integer, and `int *` locals, stay refused.
+
+**Uninitialised structs.** `struct S s;` is a record whose fields are unassigned one by one in the flow check:
+`s.x = 1` assigns one, a read of `s.x` needs that one, and a read of the whole struct (a copy, `&s`, an argument)
+needs them all; otherwise "a local that may be read before it is assigned".
+
+**Order.** Checked against clang by the harness: `p->f = a / b` evaluates `a / b` before `p`; `p->f op= e` evaluates
+`e`, then `p`, then the operator's own checks; `*p = f(a / b)` checks `p` first. A struct argument that is read
+through a pointer (`g(*p, x)`) is loaded when the call is made, after the arguments that follow it (clang passes it
+uncopied), so it is refused before an argument that can fail, and a read of a field or of a whole struct counts as a
+memory read beside a call (`g(s, h(&s))` is refused: clang gives `g` the struct as `h` left it).
+
+**Still refused by name:** pointer arithmetic (also `p++`, `p - q`), a pointer to a struct used as an array (`p[1]`),
+a cast between pointer types, a void pointer, a cast between a pointer and an integer, an ordered comparison of
+pointers, a union, a function pointer and a call through one, the address of a field, the address of a variable
+(an integer), the address of a variable that does not live for the whole call, the three lifetime refusals above, an
+array inside a struct and an array or pointer inside a struct (when it is used or the struct is copied; `p->n` beside
+an array field is lowered), a pointer inside a struct that points to no struct, a bit-field, an unnamed field, a
+struct argument read through a pointer before an argument that can fail, a compound literal, a conditional that gives
+a struct, a struct as a value (a call's result used as `f(x).v`), an array of structs or pointers, a local pointer
+(to an integer). A field whose type is outside the subset is refused only where it is read or the struct is copied.
+
 ## Every UB of the subset, and what it became
 
 | UB (C17) | In the tree | Kind |
@@ -71,7 +138,13 @@ literal, a call of a builtin, and some eighty more of the same kind (`grep 'Refu
 | unsequenced modification | **refused**: a side effect is a statement of its own or a clause of `for`, so nothing is modified twice or modified and read without a sequence point | refusal |
 | unspecified order of evaluation | a call beside another call or a memory read in one expression is refused. For what is left the order only decides which of two failing obligations is met first; the tree has clang's order (operands left to right; for `a[i] = e` and `a[i] op= e` the right side first) | refusal |
 | the end of a non-void function reached | refused where the flow check cannot rule it out | refusal |
-| null dereference, dangling pointers, aliasing, pointer provenance | no kind for them. Null is the list of length 0 (so an index obligation); everything else is kept out by refusing local pointers, address-of, pointer results, pointer casts and pointer arithmetic | refusal |
+| null `int *` | null is the list of length 0, so an index obligation, as before | `index` |
+| `p->f`, `(*p).f`, `*p` with a null pointer to a struct | `NonNil(p)`. (UBSan: "member access within null pointer", "store to null pointer of type 'struct ..'"; a whole struct read through NULL has no check of UBSan's and faults at address 0 under ASan) | `nil` |
+| use of a pointer after its object's lifetime | **refused** where the function itself could make one: the lifetime rule. A pointer parameter is alive by its claim (`declared`) | refusal |
+| access through a pointer of another type (effective type) | cannot arise inside a lowered function (no pointer casts, no unions); for a parameter it is the claim `declared`. The alias classes are what the checker may assume from it | refusal, claim |
+| read of an uninitialised struct or field | **refused** by the flow check, field by field | refusal |
+| a store through one pointer that changes what another reads | not UB: the tree's records have identity, and the checker drops what it knows by alias class (`shared/check.py`) | none |
+| pointer arithmetic, comparison of unrelated pointers with `<`, provenance | refused | refusal |
 
 `_Bool` is the tree's bool (`bool_is_int=False`); a comparison is a `Cmp`, wrapped in `Prim int` where C uses it as a
 number.
@@ -82,17 +155,14 @@ Python 3.12+, standard library only. Everything is written under `scratch/cport/
 `/Volumes/StorSSD/cache/cport-tmp` (clang's TMPDIR). From the root of the repository:
 
     python3 -B -m cport.harness --programs 300 --runs 12 --seed 1    # reference check; exit 1 on any disagreement
-    python3 -B -m cport.faults                                       # 11 planted faults; exit 1 unless all are caught
+    python3 -B -m cport.faults                                       # 15 planted faults; exit 1 unless all are caught
     python3 -B -m cport.coverage                                     # musl, zlib, zstd (or name one of them)
     python3 -B -m cport.crosscheck                                   # C against Python and Java
 
-The patch test runs in a copy of the tree with the patch applied (`ROOT` = the repository):
+    python3 -B -m cport.patchtest --programs 300 --runs 12 --seed 1  # the same programs through the shared checker; exit 1 on any problem
 
-    mkdir -p scratch/cport && rsync -a --exclude scratch --exclude .git --exclude cport --exclude goport ./ scratch/cport/patched2/
-    (cd scratch/cport/patched2 && patch -p1 < ../../../cport/shared-changes.patch)
-    ln -sfn /Volumes/StorSSD/rattle scratch/cport/rattle             # where shared/prove.py looks for AnTT, for --antt
-    (cd scratch/cport/patched2 && PYTHONPATH=.:../../.. python3 -B -m cport.patchtest --programs 300 --runs 12 --seed 1 --antt 25)
-    (cd scratch/cport/patched2 && python3 -B tests/run.py --loose)    # Python's own loose checks, with the patch
+`patchtest.py` runs in place (the changes of `shared-changes.patch` are in `shared/` now; the file is kept for the
+record). `--antt N` asks AnTT about the first N functions (`ln -sfn /Volumes/StorSSD/rattle scratch/cport/rattle`).
 
 ## The reference check (harness)
 
@@ -104,7 +174,29 @@ For each run the evaluator's answer must match: a failed obligation of kind K ag
 (table `harness.KINDS`), and a value against the same value from BOTH builds (result and the final contents of every
 array). Each array argument is given exactly its declared length, so the claim `len(a) >= n` is tested, not assumed.
 
-Measured on the final code, 21 December 2026, `--programs 300 --runs 12 --seed 1` (76 s):
+**With structs (final code of the branch `structs-c`, 21 December 2026).** 164 edge cases (55 of them for records)
+and random programs of which about half have pointers to structs, struct values, struct arguments and results, NULL
+checks, `&local`, and writes through one pointer followed by reads through another; the driver often passes one
+struct for two pointer parameters. 118 refusal snippets.
+
+| | `--programs 300 --runs 12 --seed 1` | `--programs 200 --runs 6 --seed 7` |
+|---|---|---|
+| functions, all lowered | 462 | 362 |
+| runs (function, input) | 4,183 | 1,783 |
+| runs with a struct | 2,310 | 936 |
+| same value (result, arrays, every field of every struct of the pool) in the evaluator, the sanitized and the `-O2` build | 1,845 | 875 |
+| failed obligation = sanitizer report of the same kind | 2,335 (divisor 745, index 654, shift 447, overflow 290, **nil 199**) | 908 (divisor 250, index 187, shift 180, overflow 166, **nil 125**) |
+| **disagreements** | **0** | **0** |
+| not comparable (an index beyond the guard) | 3 | 0 |
+| **runs that exercised aliasing**: a field read through another reference than the one it was last written through, in one call | **316** | **99** |
+| runs where a field written in one call was read in another | 25 | 12 |
+| obligations met in the evaluator (held or not) | overflow 14,098, index 11,498, nil 9,589, divisor 5,983, shift 1,265 | overflow 4,467, nil 3,801, index 3,743, divisor 1,927, shift 573 |
+| refusal snippets with the expected reason | 118 of 118 | 118 of 118 |
+| seconds (at background priority) | 603 | 253 |
+
+The numbers below this line are older: the code before structs, 109 edge cases, 57 snippets.
+
+Measured on the code before structs, 21 December 2026, `--programs 300 --runs 12 --seed 1` (76 s):
 
 | | |
 |---|---|
@@ -123,9 +215,14 @@ obligation); and two sanitizer messages for a far index that the kind table did 
 
 ## Planted faults
 
-`faults.py` plants each fault in the lowering (or the evaluator) and runs the refusal snippets and the harness on the
-edge cases and 40 random programs with 6 inputs each (653 runs). Final code: **11 of 11 caught, and "nothing
-planted" passes** (0 disagreements, 0 refusal problems), 143 s.
+`faults.py` plants each fault in the lowering (or the evaluator, or for "alias kept" the shared checker, for the run
+only) and runs the refusal snippets, the harness and the checker step (`patchtest.programs`) on the edge cases and 40
+random programs with 6 inputs each. Final code of `structs-c`: **15 of 15 caught, and "nothing
+planted" passes** (harness, refusals and checker step all empty), 2895 s at background priority, 823 runs per fault.
+The last four rows are the faults of the record model; their third column is from this run.
+
+Before structs (11 faults, no checker step): 11 of 11 caught, "nothing planted" passes, 143 s; the runs that
+disagreed then are the third column of the first eleven rows.
 
 | Fault | Caught by | Runs that disagree |
 |---|---|---|
@@ -140,10 +237,43 @@ planted" passes** (0 disagreements, 0 refusal problems), 143 s.
 | conversion to `_Bool` without `!= 0` | harness | 32 |
 | a read of a maybe-unassigned local let through | refusal snippets | (1 snippet) |
 | `a[i] = e` checks the index before `e` (in the evaluator) | harness | 1 |
+| a fact about a field kept across a store through another pointer of the same class (`State.written` does nothing) | checker | 10 problems |
+| `struct S c = s` shares the record instead of copying it | harness, refusals | 10 of 823 runs disagree |
+| `p->f` and `*p` with no obligation that `p` is not NULL | harness, refusals, checker | 1 of 823 runs disagree |
+| a struct passed by value is the caller's own record in the callee | harness | 1 of 823 runs disagree |
 
-The first seven are the ones the task names. The last is caught by one edge case only (`xs[a / b] = xs[a + 5]`).
+The first seven are the ones the first task names; the index-order fault is caught by one edge case only
+(`xs[a / b] = xs[a + 5]`). Of the record faults, "no nil" and "by reference" disagree in one harness run each (edge
+cases `ordermk` and `usebump`): without the obligation the evaluator still stops at a NULL, so only the order of two
+failures shows it there, while the checker step sees 54 failed obligations with no site (measured apart, seed 2).
 
-## Through the patched checker
+## Through the checker, with structs
+
+`patchtest.py` runs in place now (the patch is in `shared/`). Final code of `structs-c`; the same functions and runs
+as the two harness runs above. Each function is checked by `shared/check.py` and planned by `shared/prove.py` (the
+helper's opinion; AnTT was not asked in these runs), then every run is watched in the evaluator.
+
+| | seed 1, 300 programs, 12 runs | seed 7, 200 programs, 6 runs |
+|---|---|---|
+| functions checked / checker crashes / too large for the budget | 462 / 0 / 1 | 362 / 0 / 2 |
+| obligation sites | 6,376 | 4,243 |
+| proved / moved to the caller / unknown | 3,507 / 980 / 1,889 | 2,277 / 729 / 1,237 |
+| `nil` sites: proved / moved / unknown | 1,378 / 300 / 19 | 894 / 213 / 18 |
+| proved, by grade | declared 2,701; none 415; guessed 391 | declared 1,757; none 250; guessed 270 |
+| runs / runs that exercised aliasing | 4,183 / 316 | 1,783 / 99 |
+| failed obligations in the runs | 2,228: 1,400 at unknown sites, 821 at moved sites, 7 in the function too large for the budget | 849: 467 unknown, 370 moved, 12 in the two too large |
+| failed obligations inside a callee | 110 | 59 |
+| **proved, and it failed** | **0** | **0** |
+| a failed obligation that is no site | 0 | 0 |
+| border test | 0 problems | 0 problems |
+| seconds | 242 | 195 |
+
+That no fact survives a store through an alias is what "proved, and it failed: 0" says here, and the planted fault
+"alias kept" shows that the programs would see it. The most common reasons for unknown (seed 1): a number that a
+loop changes (467), the result of a call (395), "an attribute or its length" (367: a field that was not stored in
+this function, or whose value a store of the same class may have changed), an array item (255).
+
+## Through the patched checker (before structs)
 
 `patchtest.py`, in `scratch/cport/patched2` (the working tree as it is now, plus `shared-changes.patch`), final code,
 `--programs 300 --runs 12 --seed 1 --antt 25` (47 s). The same 410 functions and 4,013 runs as the harness; each
@@ -194,7 +324,41 @@ Only parsed, never compiled or run. A function counts once, under the FIRST thin
 ranking says what to add first, not how much each addition would gain. A lowered function may call functions that
 are not lowered (a call is an unknown to the checker).
 
-Measured on the final code (clang parses musl for `aarch64-unknown-linux-musl`, the others for the host):
+**Before and after structs** (same script, same corpora; "before" is the baseline run of commit 9d382a4 on the same
+day, equal to the older table below). After: the final code of `structs-c`; every lowered function also went through
+the checker and the planner: **0 crashes of the lowering, 0 of the checker**, none too large.
+
+| | musl | zlib | zstd |
+|---|---|---|---|
+| functions with a body | 1,698 | 45 | 384 |
+| lowered before | 171 (10.1 %) | 14 (31.1 %) | 42 (10.9 %) |
+| **lowered after** | **316 (18.6 %)** | **15 (33.3 %)** | **80 (20.8 %)** |
+| of those, with structs as records (refused before) | 145 | 1 | 38 |
+| lowered, with at least one obligation | 64 | 3 | 33 |
+| `nil` sites: proved / moved / unknown | 35 / 37 / 1 | none | 69 / 23 / 0 |
+| all sites: proved / moved / unknown | 129 / 79 / 28 | 19 / 1 / 3 | 130 / 37 / 49 |
+
+Refusals after, by the first reason met (second pass):
+
+| musl | | zlib | | zstd | |
+|---|---|---|---|---|---|
+| floating point | 266 | a cast between pointer types | 14 | a void pointer | 180 |
+| a void pointer | 191 | a pointer or array as a value | 3 | a function pointer | 17 |
+| a pointer as a result | 128 | a pointer as a result | 3 | an array or pointer inside a struct | 14 |
+| a cast between a pointer and an integer | 119 | a local pointer | 3 | a local pointer | 13 |
+| a pointer to a pointer | 80 | a side effect inside an expression | 2 | a pointer to a struct used as an array | 13 |
+| a local pointer | 51 | a global variable | 1 | the address of a field | 11 |
+| volatile | 49 | a function pointer | 1 | pointer arithmetic | 7 |
+| an array or pointer inside a struct | 47 | a static or extern local | 1 | a pointer as a result | 6 |
+| a struct that is not defined here | 43 | a local array without an initialiser | 1 | a global variable | 6 |
+| varargs | 40 | a pointer to a pointer | 1 | a call of a builtin | 6 |
+
+"A pointer to a struct", the first reason in every corpus before (534, 22, 202), is gone. What stands behind it
+now: `void *` (zstd passes its buffers as `void *`; musl too), zlib's cast of `strm->state` to its own struct type,
+and `char *` / `int *` used as more than an array parameter ("a pointer as a result", "a local pointer": pointers to
+integers, which this work did not touch).
+
+Measured on the code before structs (clang parses musl for `aarch64-unknown-linux-musl`, the others for the host):
 
 | | musl (Zig's copy) | zlib (inflate side) | zstd 1.6.0 (common, compress, decompress) |
 |---|---|---|---|
@@ -255,7 +419,23 @@ fail where Python gives a big number or counts the index from the end. Evaluator
 
 ## What is not done
 
-- **The patch is not applied**, and goport needs one line when it is (`NOTES.md`).
+- **Pointers to integers are as before**: an array parameter only. No `int *` local, result or field, no `&x` of an
+  integer (so no out-parameters), no pointer arithmetic. After structs these are most of what is refused.
+- **`void *`, casts between pointer types, unions, function pointers**: refused. No allocation (`malloc` gives
+  `void *`), so every struct in a lowered program is a local or comes from the caller.
+- **Arrays inside structs, arrays of structs, `p[i]` on a pointer to a struct, `&p->f`, compound literals, a
+  struct from `?:`**: refused.
+- **The address of a local goes to no function outside the file**, and to one inside only if it keeps the pointer
+  nowhere; the analysis has no order (a pointer that holds a local's address anywhere holds it everywhere).
+- **An uninitialised struct** must have every field assigned by name before it is used whole; `init(&s)` on an
+  unassigned `s` is refused.
+- **Aliasing between an `int *` array and a struct's field** is allowed for by the checker but never happens in the
+  harness, whose arrays and structs do not overlap. The effective-type rule itself (a `long` store does not change
+  an `int` field) is only ever run with pointers that obey it.
+- **AnTT** was not asked about the record programs; "proved" in the struct tables is the planner's opinion.
+- **Designated initialisers** of a struct are read in clang's field order, as the old lowering did; their order of
+  evaluation was not tested.
+- The cross-check with Python and Java has no struct sample.
 - **Proof strength.** `truncdiv`, `truncmod`, `shl`, the bit operators and array items have no lemma or range in the
   checker, so obligations after them are unknown or moved although the lowering's own interval analysis knows more.
   Parameter ranges (`int` lies in 32 bits) are not handed to the checker either.
