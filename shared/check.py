@@ -323,6 +323,8 @@ class Run:
         self.mute, self.steps, self.depth, self.shared, self.entry = 0, 0, 0, f.shared, set()
         self.cache, self.loops, self.dyn = {}, 0, set()
         self.entry_of, self.entry_obj, self.entry_key = {}, {}, {}      # boundary.py
+        self.seen_by = set()                        # the local names that a nested function made so far reads: it sees whatever
+                                                   # the name is bound to when it runs, also a value that is stored later
 
     def tags(self, t):
         out = set()
@@ -918,7 +920,7 @@ class Run:
             case T.Name(id=n, where=w):
                 if w in ("local", "shared") and n in self.shared or w == "local":
                     s.env[n] = v if v.name not in ("a new value", "a value") else v.but(name=n)
-                if w != "local" or n in self.shared:      # a module-level name, or one that a nested function sees
+                if w != "local" or n in self.shared or n in self.seen_by:      # a module-level name, or one that a nested function sees
                     s.escape(v)
                 s.attrs.pop(("module", n), None)
                 return [s]
@@ -1164,6 +1166,7 @@ class Run:
                     for n in names:
                         if n in a.env:
                             a.escape(a.env[n])
+                    self.seen_by.update(names)
                     out.append((a, V("other", name="a nested function")))
                 self.later(e)
                 return out
