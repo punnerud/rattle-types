@@ -19,17 +19,21 @@ class Language:
     """What the tree's meaning leaves to the language. There are no defaults: an adapter decides each one."""
     name: str
     version: str
-    ints: str               # unbounded; wrap64, trap64 and the like are refused
-    index: str              # from_end: -n <= i < n; from_start: 0 <= i < n is refused until it is tested
+    ints: str               # unbounded; wrap: the adapter puts a Wrap node where a fixed width loses high bits. trap is refused
+    index: str              # from_end: -n <= i < n; from_start: 0 <= i < n
     text_mod: str           # what floormod does with text on its left: format, or error
     bool_is_int: bool
-    errors: dict            # the name of the error that a failed obligation of a kind raises
+    division: str           # floor: the language's / and % are floordiv and floormod, and truncdiv / truncmod are refused;
+                            # trunc: they are truncdiv and truncmod, and floordiv / floormod come from named calls
+    errors: dict            # the name of the error that a failed obligation of a kind raises; None: the kind never fails
+                            # in this language (a shift whose count the adapter masks)
     methods: dict           # (kind of the receiver, name) -> Sig
     only: dict              # method name -> the kinds that a value of unknown type is then assumed to be of
 
     def check(self):
-        for what, got, known in (("ints", self.ints, {"unbounded"}), ("index", self.index, {"from_end"}),
-                                 ("text_mod", self.text_mod, {"format", "error"}), ("bool_is_int", self.bool_is_int, {True})):
+        for what, got, known in (("ints", self.ints, {"unbounded", "wrap"}), ("index", self.index, {"from_end", "from_start"}),
+                                 ("text_mod", self.text_mod, {"format", "error"}), ("bool_is_int", self.bool_is_int, {True, False}),
+                                 ("division", self.division, {"floor", "trunc"})):
             if got not in known:
                 raise Unsupported(f"{self.name}: {what} = {got!r} is not implemented, only {', '.join(map(str, sorted(known)))}")
         if set(self.errors) != set(OBLIGATIONS):
@@ -41,7 +45,7 @@ KINDS = ("int", "bool", "float", "none", "text", "bytes", "tuple", "list", "map"
 SEQUENCES = ("text", "bytes", "tuple", "list", "range")
 FIXED = ("int", "bool", "float", "none", "text", "bytes", "tuple", "range", "other")       # no call changes such a value
 PRIMS = ("len", "range", "enumerate", "zip", "reversed", "min", "max", "abs", "truth", "int", "copy", "isnone")
-DIVISIONS = ("floordiv", "floormod", "truediv")          # truncdiv and truncmod are refused: no lemma for them yet
+DIVISIONS = ("floordiv", "floormod", "truediv", "truncdiv", "truncmod")   # trunc*: toward zero; no lemma, so their value is unknown
 SHIFTS = ("shl", "ashr")
 ARITH = ("add", "sub", "mul", "pow", "bitand", "bitor", "bitxor", "matmul", *DIVISIONS, *SHIFTS)
 COMPARE = ("eq", "ne", "lt", "le", "gt", "ge", "same", "notsame", "in", "notin")
@@ -153,6 +157,11 @@ class Later(Loose):      # a function, lambda or lazy generator: its body runs a
     body: tuple
     reads: tuple         # defaults and decorators, evaluated now
     names: tuple         # what it captures
+@node
+class Wrap(Loose):       # e, an unbounded integer, reduced to `bits` bits: two's complement if signed, else unsigned.
+    bits: int            # A fixed-width language (Language.ints == "wrap") puts one wherever its arithmetic may lose
+    signed: bool         # high bits; Op itself stays unbounded in every language
+    e: object
 @node
 class Unknown(Loose):    # any value, any effect
     reads: tuple

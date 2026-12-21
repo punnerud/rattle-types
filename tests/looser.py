@@ -571,7 +571,7 @@ def border(need):
         else:
             need(False, "a porting tree holds a node of the checking path")
         n += 1
-    for what, value in (("ints", "wrap64"), ("ints", "trap64"), ("index", "from_start"), ("text_mod", "unknown"), ("bool_is_int", False), ("errors", {})):
+    for what, value in (("ints", "wrap64"), ("ints", "trap64"), ("index", "from_middle"), ("text_mod", "unknown"), ("division", "round"), ("errors", {})):
         import dataclasses
         try:
             dataclasses.replace(lang.PYTHON, **{what: value}).check()

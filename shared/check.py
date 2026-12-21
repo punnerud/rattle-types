@@ -1100,6 +1100,8 @@ class Run:
                 return [z for q, ok in self.cond(s, c) for z in self.ev(q, x if ok else y)]
             case T.Item(seq=x, i=i):
                 return [y for a, (o, j) in self.many(s, (x, i)) for y in self.get(a, e, o, j)]
+            case T.Wrap():
+                return [y for a, v in self.ev(s, e.e) for y in self.wrap(a, e, v)]
             case T.Cut(seq=x, parts=ps):
                 return [y for a, vs in self.many(s, (x, *(p for p in ps if p))) for y in self.cut(a, ps, vs)]
             case T.Make(kind=kind, items=items):
@@ -1498,6 +1500,8 @@ class Run:
     def binary(self, s, e, op, a, b):
         self.operator(s, a, b)
         tags = a.tags | b.tags
+        if op in ("truncdiv", "truncmod") and self.lang.division != "trunc":
+            raise T.Unsupported(f"operator {op} in {self.lang.name}, whose division is {self.lang.division}")
         if op in T.DIVISIONS:
             void = self.divide(s, e, op, a, b)
             if void:
@@ -1588,8 +1592,39 @@ class Run:
             self.goal(s, "divisor", e, [("ne", s.number(b))], over | b.tags)
         return False
 
+    def wrap(self, s, e, v):
+        """A fixed-width result: v itself where it fits, else some number of the width. Sound for any v."""
+        lo, hi = (-(1 << (e.bits - 1)), (1 << (e.bits - 1)) - 1) if e.signed else (0, (1 << e.bits) - 1)
+        n = s.number(v) if v.kind in ("int", "bool") else None
+        if n is not None and not n.parts:
+            c = n.const & ((1 << e.bits) - 1)
+            c = c - (1 << e.bits) if e.signed and c > hi else c
+            return [(s, V("int", v.tags, Lin(c), name=v.name))]
+        out = []
+        if n is not None:
+            for a, above in self.split(s, n - Lin(lo), v.tags):            # n >= lo ?
+                if not above:
+                    out.append((a, None))
+                    continue
+                for b, below in self.split(a, Lin(hi) - n, v.tags):        # n <= hi ?
+                    out.append((b, v if below else None))
+        else:
+            self.operator(s, v)
+            out.append((s, None))
+        done = []
+        for a, w in out:
+            if w is None:
+                t = a.fresh("z", v.tags, f"{v.name}, wrapped to {e.bits} bits")
+                a.add("le", Lin(lo) - t, v.tags)
+                a.add("le", t - Lin(hi), v.tags)
+                w = V("int", v.tags, t, name=f"{v.name}, wrapped")
+            done.append((a, w))
+        return done
+
     def shift(self, s, e, a, b):
-        """Obligation: the count is not negative."""
+        """Obligation: the count is not negative. None in a language whose adapter masks the count."""
+        if self.lang.errors.get("shift") is None:
+            return
         n = s.number(b)
         if a.kind not in ("int", "bool", "any") or n is None:
             self.site("shift", e).stuck.append("an operand is no number")
@@ -1630,7 +1665,8 @@ class Run:
             site.stuck.append("the index is no number")
         else:
             size = s.length(o)
-            self.goal(s, "index", e, [("le", -size - n), ("le", n - size + 1)], o.tags | j.tags)
+            low = -n if self.lang.index == "from_start" else -size - n         # 0 <= n, or -len <= n
+            self.goal(s, "index", e, [("le", low), ("le", n - size + 1)], o.tags | j.tags)
 
     def cut(self, s, ps, vs):
         """o[lo:hi:step]: never an error, and the result is no longer than o."""

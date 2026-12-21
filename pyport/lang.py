@@ -70,5 +70,5 @@ ONLY = {n: ("text", "bytes") for n in (*_both, "split by a literal", "rsplit by 
 
 PYTHON = Language(
     name="python", version=".".join(map(str, sys.version_info[:3])), ints="unbounded", index="from_end", text_mod="format",
-    bool_is_int=True, errors={"divisor": "ZeroDivisionError", "shift": "ValueError", "index": "IndexError"},
+    bool_is_int=True, division="floor", errors={"divisor": "ZeroDivisionError", "shift": "ValueError", "index": "IndexError"},
     methods=METHODS, only=ONLY)

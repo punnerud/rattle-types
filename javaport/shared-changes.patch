@@ -1,0 +1,142 @@
+--- a/shared/tree.py
++++ b/shared/tree.py
+@@ -19,17 +19,21 @@
+     """What the tree's meaning leaves to the language. There are no defaults: an adapter decides each one."""
+     name: str
+     version: str
+-    ints: str               # unbounded; wrap64, trap64 and the like are refused
+-    index: str              # from_end: -n <= i < n; from_start: 0 <= i < n is refused until it is tested
++    ints: str               # unbounded; wrap: the adapter puts a Wrap node where a fixed width loses high bits. trap is refused
++    index: str              # from_end: -n <= i < n; from_start: 0 <= i < n
+     text_mod: str           # what floormod does with text on its left: format, or error
+     bool_is_int: bool
+-    errors: dict            # the name of the error that a failed obligation of a kind raises
++    division: str           # floor: the language's / and % are floordiv and floormod, and truncdiv / truncmod are refused;
++                            # trunc: they are truncdiv and truncmod, and floordiv / floormod come from named calls
++    errors: dict            # the name of the error that a failed obligation of a kind raises; None: the kind never fails
++                            # in this language (a shift whose count the adapter masks)
+     methods: dict           # (kind of the receiver, name) -> Sig
+     only: dict              # method name -> the kinds that a value of unknown type is then assumed to be of
+ 
+     def check(self):
+-        for what, got, known in (("ints", self.ints, {"unbounded"}), ("index", self.index, {"from_end"}),
+-                                 ("text_mod", self.text_mod, {"format", "error"}), ("bool_is_int", self.bool_is_int, {True})):
++        for what, got, known in (("ints", self.ints, {"unbounded", "wrap"}), ("index", self.index, {"from_end", "from_start"}),
++                                 ("text_mod", self.text_mod, {"format", "error"}), ("bool_is_int", self.bool_is_int, {True, False}),
++                                 ("division", self.division, {"floor", "trunc"})):
+             if got not in known:
+                 raise Unsupported(f"{self.name}: {what} = {got!r} is not implemented, only {', '.join(map(str, sorted(known)))}")
+         if set(self.errors) != set(OBLIGATIONS):
+@@ -41,7 +45,7 @@
+ SEQUENCES = ("text", "bytes", "tuple", "list", "range")
+ FIXED = ("int", "bool", "float", "none", "text", "bytes", "tuple", "range", "other")       # no call changes such a value
+ PRIMS = ("len", "range", "enumerate", "zip", "reversed", "min", "max", "abs", "truth", "int", "copy", "isnone")
+-DIVISIONS = ("floordiv", "floormod", "truediv")          # truncdiv and truncmod are refused: no lemma for them yet
++DIVISIONS = ("floordiv", "floormod", "truediv", "truncdiv", "truncmod")   # trunc*: toward zero; no lemma, so their value is unknown
+ SHIFTS = ("shl", "ashr")
+ ARITH = ("add", "sub", "mul", "pow", "bitand", "bitor", "bitxor", "matmul", *DIVISIONS, *SHIFTS)
+ COMPARE = ("eq", "ne", "lt", "le", "gt", "ge", "same", "notsame", "in", "notin")
+@@ -154,6 +158,11 @@
+     reads: tuple         # defaults and decorators, evaluated now
+     names: tuple         # what it captures
+ @node
++class Wrap(Loose):       # e, an unbounded integer, reduced to `bits` bits: two's complement if signed, else unsigned.
++    bits: int            # A fixed-width language (Language.ints == "wrap") puts one wherever its arithmetic may lose
++    signed: bool         # high bits; Op itself stays unbounded in every language
++    e: object
++@node
+ class Unknown(Loose):    # any value, any effect
+     reads: tuple
+     why: str
+--- a/shared/check.py
++++ b/shared/check.py
+@@ -1100,6 +1100,8 @@
+                 return [z for q, ok in self.cond(s, c) for z in self.ev(q, x if ok else y)]
+             case T.Item(seq=x, i=i):
+                 return [y for a, (o, j) in self.many(s, (x, i)) for y in self.get(a, e, o, j)]
++            case T.Wrap():
++                return [y for a, v in self.ev(s, e.e) for y in self.wrap(a, e, v)]
+             case T.Cut(seq=x, parts=ps):
+                 return [y for a, vs in self.many(s, (x, *(p for p in ps if p))) for y in self.cut(a, ps, vs)]
+             case T.Make(kind=kind, items=items):
+@@ -1498,6 +1500,8 @@
+     def binary(self, s, e, op, a, b):
+         self.operator(s, a, b)
+         tags = a.tags | b.tags
++        if op in ("truncdiv", "truncmod") and self.lang.division != "trunc":
++            raise T.Unsupported(f"operator {op} in {self.lang.name}, whose division is {self.lang.division}")
+         if op in T.DIVISIONS:
+             void = self.divide(s, e, op, a, b)
+             if void:
+@@ -1587,9 +1591,40 @@
+         else:
+             self.goal(s, "divisor", e, [("ne", s.number(b))], over | b.tags)
+         return False
++
++    def wrap(self, s, e, v):
++        """A fixed-width result: v itself where it fits, else some number of the width. Sound for any v."""
++        lo, hi = (-(1 << (e.bits - 1)), (1 << (e.bits - 1)) - 1) if e.signed else (0, (1 << e.bits) - 1)
++        n = s.number(v) if v.kind in ("int", "bool") else None
++        if n is not None and not n.parts:
++            c = n.const & ((1 << e.bits) - 1)
++            c = c - (1 << e.bits) if e.signed and c > hi else c
++            return [(s, V("int", v.tags, Lin(c), name=v.name))]
++        out = []
++        if n is not None:
++            for a, above in self.split(s, n - Lin(lo), v.tags):            # n >= lo ?
++                if not above:
++                    out.append((a, None))
++                    continue
++                for b, below in self.split(a, Lin(hi) - n, v.tags):        # n <= hi ?
++                    out.append((b, v if below else None))
++        else:
++            self.operator(s, v)
++            out.append((s, None))
++        done = []
++        for a, w in out:
++            if w is None:
++                t = a.fresh("z", v.tags, f"{v.name}, wrapped to {e.bits} bits")
++                a.add("le", Lin(lo) - t, v.tags)
++                a.add("le", t - Lin(hi), v.tags)
++                w = V("int", v.tags, t, name=f"{v.name}, wrapped")
++            done.append((a, w))
++        return done
+ 
+     def shift(self, s, e, a, b):
+-        """Obligation: the count is not negative."""
++        """Obligation: the count is not negative. None in a language whose adapter masks the count."""
++        if self.lang.errors.get("shift") is None:
++            return
+         n = s.number(b)
+         if a.kind not in ("int", "bool", "any") or n is None:
+             self.site("shift", e).stuck.append("an operand is no number")
+@@ -1630,7 +1665,8 @@
+             site.stuck.append("the index is no number")
+         else:
+             size = s.length(o)
+-            self.goal(s, "index", e, [("le", -size - n), ("le", n - size + 1)], o.tags | j.tags)
++            low = -n if self.lang.index == "from_start" else -size - n         # 0 <= n, or -len <= n
++            self.goal(s, "index", e, [("le", low), ("le", n - size + 1)], o.tags | j.tags)
+ 
+     def cut(self, s, ps, vs):
+         """o[lo:hi:step]: never an error, and the result is no longer than o."""
+--- a/pyport/lang.py
++++ b/pyport/lang.py
+@@ -70,5 +70,5 @@
+ 
+ PYTHON = Language(
+     name="python", version=".".join(map(str, sys.version_info[:3])), ints="unbounded", index="from_end", text_mod="format",
+-    bool_is_int=True, errors={"divisor": "ZeroDivisionError", "shift": "ValueError", "index": "IndexError"},
++    bool_is_int=True, division="floor", errors={"divisor": "ZeroDivisionError", "shift": "ValueError", "index": "IndexError"},
+     methods=METHODS, only=ONLY)
+--- a/tests/looser.py
++++ b/tests/looser.py
+@@ -571,7 +571,7 @@
+         else:
+             need(False, "a porting tree holds a node of the checking path")
+         n += 1
+-    for what, value in (("ints", "wrap64"), ("ints", "trap64"), ("index", "from_start"), ("text_mod", "unknown"), ("bool_is_int", False), ("errors", {})):
++    for what, value in (("ints", "wrap64"), ("ints", "trap64"), ("index", "from_middle"), ("text_mod", "unknown"), ("division", "round"), ("errors", {})):
+         import dataclasses
+         try:
+             dataclasses.replace(lang.PYTHON, **{what: value}).check()

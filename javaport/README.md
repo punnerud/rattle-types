@@ -1,0 +1,152 @@
+# javaport: Java and Kotlin adapters for rattle-types
+
+This folder reads Java and Kotlin source, prints it back, lowers functions to the checking tree in `shared/tree.py`,
+and tests that lowering against the real JVM. Everything here only parses the corpora (the JDK's `src.zip` and the
+Kotlin stdlib sources); nothing from them is ever run. Only small generated programs and the samples run, on the JVM.
+
+The new rules that Java and Kotlin need in `shared/` are not applied here. They are in `shared-changes.patch`, with
+the reasons in `NOTES.md`.
+
+## What is here
+
+| File | What it does |
+|---|---|
+| `jvm/TreeDump.java` | javac Tree API to JSON, one JVM per batch of files. Positions, literal values (floats as raw bits), and the internal flags the public API hides (enum constant, varargs, compact record constructor, `var`). |
+| `jvm/KtDump.java`, `ktdump.py` | Kotlin PSI (kotlin-compiler 2.5.0) to JSON. Whitespace and comments are dropped. |
+| `jvm/Runner.java` | A long-lived JVM that calls compiled methods with JSON arguments and reports the value or the exception. |
+| `jvm_run.py` | Compiles the Java tools with JDK 21 and runs the dumper under javac 21 or 27. |
+| `jprint.py`, `jround.py` | Java printer and round trip: source, tree, printed, reparsed, same tree. |
+| `ktprint.py`, `ktround.py` | The same for Kotlin. The printer works at the token level. |
+| `rules.py` | The language rules for Java and Kotlin (DESIGN §13), each stated, and the `Language` values. |
+| `jlower.py`, `klower.py` | Lowering to the checking tree. Anything it cannot say becomes `Unknown` with a reason. |
+| `proposed.py` | The new `Wrap` node, the new operators, and `needs_shared()`, which lists the new rules a function uses. |
+| `evaluate.py` | A reference evaluator for the checking tree with Java semantics. It records each obligation it meets and whether it held. |
+| `harness.py` | Runs edge cases and random programs both in the evaluator and on the JVM (Java and Kotlin), and compares them. |
+| `coverage.py` | Lowering coverage on a corpus: Unknown share, top reasons, what needs the shared change. |
+| `jversion.py` | Parser-version check: javac 21 against javac 27, and a Kotlin 2.5.0 baseline. |
+| `samples/`, `crosscheck.py` | 20 functions with the same meaning in Python, Java and Kotlin, plus 5 that deliberately differ. |
+| `faults.py`, `planted.py` | 13 planted faults, and which check catches each one. |
+| `patchtest.py` | Runs the lowering through a copy of the repository with `shared-changes.patch` applied. |
+
+## Measured numbers
+
+All numbers are from 20 and 21 December 2026, on javac 21.0.2, javac 27.0.1 and kotlin-compiler 2.5.0 (language
+version 2.5).
+
+**Round trip.** Java, java.base from JDK 21's `src.zip`: 3,082 of 3,082 files and 52,195 of 52,195 methods give the
+same tree after printing and reparsing (80 s). Kotlin stdlib sources: 400 of 400 files and 8,934 of 8,934 functions.
+All Kotlin source jars of the compiler: 1,351 files and 23,266 functions, all the same.
+
+**Lowering coverage.**
+
+| | Java (java.base) | Kotlin (stdlib) |
+|---|---|---|
+| functions with a body | 47,830 | 6,811 |
+| share of nodes that are Unknown | 8.8 % | 12.8 % |
+| functions with no Unknown | 13,122 | 1,418 |
+| of those, checkable by `shared/` as it is | 11,697 | 1,257 |
+| functions that need the shared change | 7,823 | 1,437 |
+| lowering crashes | 0 | 0 |
+
+Top Unknown reasons, Java: a call of a method of the same class (39,698), a static call to another class (21,177),
+`new` of an object (18,020), `==` on a value of unknown type (7,148), comparisons, adds and subs on unknown types,
+stores into other expressions, object arrays, floating point (1,017). Kotlin: a function call (8,218), comparisons of
+unknown type (1,554), arithmetic on unknown types, `++` inside expressions, named or spread arguments, `when` as a value.
+Almost all of it comes from one thing: there is no type attribution or project resolution yet.
+
+Needs the shared change (count of nodes): Java `Wrap` 35,553, index from the start 19,592, `truncdiv` 522, `truncmod` 329.
+Kotlin: index 2,068, `Wrap` 861, `truncdiv` 33, `truncmod` 9.
+
+**JVM harness.** 300 random programs with 12 inputs each, plus 153 edge-case runs (MIN_VALUE / -1, shifts by 32 and
+64, `>>>` on negatives, char and byte wrap, division and remainder signs, store order, and others). Java: 3,753 of 3,753
+runs agree with the evaluator. Kotlin: 3,753 of 3,753. The evaluator met 10,749 obligations; 2,347 failed in some run
+(731 divisors, 1,616 indexes), and each of those failures matched an exception on the JVM.
+
+**Parser versions.** javac 27 (with `--release 21` and with its default 27) against javac 21, on java.base: 52,195
+methods in each, 0 parse errors, 0 lowering crashes. The raw tree differs for 441 methods, all in one place: javac 27
+gives a new `VAR_TYPE` node for `var` where javac 21 gives null. The checking tree differs for 0 methods. Kotlin has
+only 2.5.0 installed, so it is a baseline (6,811 functions, 0 crashes), with nothing to compare against.
+
+**Cross-check (20 same-meaning and 5 different functions).** CPython and the JVM give the same outputs for all 20
+same-meaning functions, and Java and Kotlin agree on all 25. The trees, compared by `shared/hashing`:
+
+- Python and Java are equal exactly for 5 (index_of_max, clamp, gcd, max3, contains). They are equal for 19 once the
+  width (`Wrap`) and `+=` against `x = x + ...` are erased. digit_sum differs because Python `//` is floor division and
+  Java `/` truncates.
+- Java and Kotlin are equal exactly for 18 of 20. gcd and digit_sum differ because the Kotlin versions copy a parameter
+  into a local.
+- The result keys (which include the language) differ for all of them, as they should.
+- The 5 different functions: d_divide, d_remainder and d_shift still differ after erasure. d_multiply is equal after
+  erasure but not exactly (overflow). d_last has the same tree in all three but a different result key (index -1 is
+  the last item in Python and an exception on the JVM).
+
+**Planted faults.** 13 planted, 13 caught, and the clean run has no complaints. Caught by the harness: floor for trunc,
+unbounded ints, unmasked shift count, `>>>` as `>>`, a missing narrowing on `op=`, char as signed, Kotlin `..` as
+`until`, `downTo` stopping early, negative index from the end, and Python's store order. Caught by the rules check: a
+Kotlin `T?` parameter treated as non-null. Caught by the round trips: the Java printer dropping casts, and the Kotlin
+printer dropping `as`.
+
+**The shared patch.** `shared-changes.patch` (reasons in `NOTES.md`) applies to milestone C (c5c637d)
+with no offsets or fuzz. With it, Python's `tests/run.py --loose` gives exactly the same results as without it: all
+30,325 cases pass and every count is equal. Java and Kotlin through the patched checker (`patchtest`, the same 300
+programs × 12 inputs plus edge cases, every obligation watched in the evaluator):
+
+| | sites | proved | moved | unknown | obligations failed in runs | proved but failed |
+|---|---|---|---|---|---|---|
+| Java | 3,364 | 848 | 761 | 1,755 | 2,347 | 0 |
+| Kotlin | 3,364 | 1,149 | 695 | 1,520 | 2,347 | 0 |
+
+On 300 java.base methods that have a site: 291 sites proved, 43 moved and 553 unknown, with 0 crashes (median 0.013 s,
+95th percentile 1.7 s per method). The top reasons for unknown: a value that a loop changes (149), nothing known about
+an argument or its length (138), the result of a call (106).
+
+## What is trusted, and what is not
+
+Trusted, because it was measured against javac or the JVM: the round trips, the lowering of integer arithmetic, shifts,
+casts, char and byte, array indexing and store order, the loop forms covered by the harness, and the fact that javac 27
+gives the same checking trees as javac 21 on java.base.
+
+Not trusted yet:
+
+- "Proved" in `patchtest` is only the opinion of the Python helper in `shared/`. AnTT was not run.
+- Java arrays and objects may be null, so their parameters get no kind and most proofs about them need assumptions.
+  Null is not an obligation in `shared/`, so a null dereference is never reported.
+- There are no bounds on parameters or array lengths, so many division and index sites stay "unknown".
+- The prover has no lemmas for `truncdiv` and `truncmod` yet.
+- The harness covers only the program shapes its generator makes. Code shapes outside them (labeled loops, switch
+  fall-through, try/finally with exits) are lowered to Unknown rather than tested.
+- The Kotlin printer works on tokens. It proves the tree is complete but does not print readable Kotlin.
+
+## Not done
+
+- Type attribution and project resolution (the main source of Unknown).
+- Floating point, strings beyond length and index, boxing, generics, lambdas, exceptions as values.
+- The parser version in the reuse key, and other Kotlin compiler versions to compare against.
+- Checking moved preconditions in `patchtest`.
+
+## How to run it
+
+From the repository root, with Python 3 (standard library only), JDK 21, and Kotlin 2.5.0 at the path in `ktdump.py`.
+Heavy commands should run one at a time under `taskpolicy -b`. Everything is written under `scratch/javaport/`.
+
+```sh
+# Corpus for Java (once): java.base from JDK 21's src.zip
+mkdir -p scratch/javaport/corpus/jdk21
+unzip -q "$(/usr/libexec/java_home -v 21)/lib/src.zip" 'java.base/*' -d scratch/javaport/corpus/jdk21
+
+python3 -m javaport.jround                       # Java round trip  (--faults cut_casts to plant the fault)
+python3 -m javaport.ktround                      # Kotlin round trip (--all for every source jar, --fault ...)
+python3 -m javaport.coverage java                # or: kotlin
+python3 -m javaport.harness --programs 300 --runs 12 --seed 1
+python3 -m javaport.jversion java                # javac 21 against 27; "kotlin" for the baseline
+python3 -m javaport.crosscheck
+python3 -m javaport.faults
+
+# Against a copy of the repository with the shared patch applied:
+rsync -a --exclude scratch --exclude .git --exclude javaport ./ scratch/javaport/patched/
+(cd scratch/javaport/patched && patch -p1 < ../../../javaport/shared-changes.patch \
+  && PYTHONPATH=.:../../.. python3 -m javaport.patchtest --programs 300 --runs 12 --corpus 300)
+```
+
+The JVMs run with `-Xmx2g -XX:ActiveProcessorCount=2 -Djava.io.tmpdir=/Volumes/StorSSD/cache/jvm-tmp`. The Kotlin
+compiler runs in-process with its home folder in `scratch/javaport/kt/home`, so nothing is written to the home folder.
