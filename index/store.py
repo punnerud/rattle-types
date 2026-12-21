@@ -3,8 +3,11 @@
     header()            the header and the rarity sketch (the hot file)
     feature(h)          (df, [(function id, rank)]) of a stored feature, or None
     function(i)         the record of one function
-    exact(h), shape(h)  the function ids whose hash, or shape hash, is h
+    exact(h), shape(h)  the function ids whose hash (the core-tree hash), or shape hash, is h
     validations(h)      the validations stored for exactly this hash
+
+The sharded layout (`Static`) has three more: `anchor(a)` (ids by the SHA-256 of a function's source lines),
+`file(blob)` (the function hashes of a file, by its git blob hash) and `meta()` (formats and sources).
 
 Readers: Static (sharded files), SqlitePages (our own page reader, so a SQLite file can be read with HTTP Range
 requests and every page counted) and SqliteLocal (Python's sqlite3, to check the page reader). Fetchers: Dir (local
@@ -15,9 +18,12 @@ import json
 import struct
 import urllib.request
 
-FORMAT = "rattle-types/index/store-1"
+FORMAT = "rattle-types/index/store-2"
 EXACT_BITS = 12         # exact/shape hash shards
 VALID_BITS = 8          # validation shards
+FILE_BITS = 8           # file shards: git blob hash -> the function hashes of the file
+SLOT = 4096             # function id = file slot * SLOT + place in the file
+EXACT_KINDS = ((0, "hash"), (1, "shape"), (2, "anchor"))     # what the exact shards map to function ids
 BLOCK = 8               # function records per file (measured: 32, 16, 8)
 MAGIC = b"RTIX1\n"
 
@@ -26,14 +32,17 @@ CREATE TABLE meta(key TEXT PRIMARY KEY, value) WITHOUT ROWID;
 CREATE TABLE feature(hash BLOB PRIMARY KEY, id INTEGER, df INTEGER) WITHOUT ROWID;
 CREATE TABLE hit(feature INTEGER, function INTEGER, rank INTEGER, PRIMARY KEY(feature, function)) WITHOUT ROWID;
 CREATE TABLE function(id INTEGER PRIMARY KEY, path TEXT, qualname TEXT, line INTEGER, end_line INTEGER,
-                      language TEXT, language_version TEXT, licence TEXT, hash BLOB, shape BLOB, nodes INTEGER);
+                      language TEXT, language_version TEXT, licence TEXT, hash BLOB, shape BLOB, nodes INTEGER,
+                      anchor BLOB, blob BLOB, source INTEGER, unit INTEGER);
 CREATE INDEX function_hash ON function(hash);
 CREATE INDEX function_shape ON function(shape);
 CREATE TABLE validation(hash BLOB, context BLOB, checker TEXT, checker_version TEXT, result TEXT, proof_hash TEXT,
-                        proof_at TEXT, note TEXT, PRIMARY KEY(hash, context, checker, checker_version)) WITHOUT ROWID;
+                        proof_at TEXT, note TEXT, detail TEXT, PRIMARY KEY(hash, context, checker, checker_version)) WITHOUT ROWID;
 CREATE TABLE context(hash BLOB PRIMARY KEY, what TEXT) WITHOUT ROWID;
 """
-FN_FIELDS = ("path", "qualname", "line", "end_line", "language", "language_version", "licence", "hash", "shape", "nodes")
+FN_FIELDS = ("path", "qualname", "line", "end_line", "language", "language_version", "licence", "hash", "shape", "nodes",
+             "anchor", "blob", "source", "unit")
+FN_BYTES = ("hash", "shape", "anchor", "blob")
 
 
 # ---------------------------------------------------------------- encoding
@@ -69,9 +78,53 @@ def shard_name(p, bits):
     return "%0*x.bin.gz" % ((bits + 3) // 4, p)
 
 
-def write_gz(path, data):
-    with open(path, "wb") as f:
-        f.write(gzip.compress(data, 9, mtime=0))
+def gz(data):
+    return gzip.compress(data, 9, mtime=0)
+
+
+def post_name(h, bits):
+    return "post/" + shard_name(prefix(h, bits), bits)
+
+
+def exact_name(h):
+    return "exact/" + shard_name(prefix(h, EXACT_BITS), EXACT_BITS)
+
+
+def file_name(blob):
+    return "file/" + shard_name(prefix(blob, FILE_BITS), FILE_BITS)
+
+
+def valid_name(h):
+    return "valid/" + shard_name(prefix(h, VALID_BITS), VALID_BITS).replace(".bin", ".json")
+
+
+def pack_file(blob, places, hashes):
+    """One file: its git blob hash (20 bytes), where it stands [(source, slot, path)], and the core-tree hashes of
+    its functions in source order. Files with equal bytes are one entry with several places."""
+    out = bytearray(blob) + varint(len(places))
+    for source, slot, path in places:
+        p = path.encode()
+        out += varint(source) + varint(slot) + varint(len(p)) + p
+    out += varint(len(hashes)) + b"".join(hashes)
+    return bytes(out)
+
+
+def unpack_files(b):
+    out, i = {}, 0
+    while i < len(b):
+        blob = bytes(b[i:i + 20])
+        n, i = unvarint(b, i + 20)
+        places = []
+        for _ in range(n):
+            source, i = unvarint(b, i)
+            slot, i = unvarint(b, i)
+            k, i = unvarint(b, i)
+            places.append((source, slot, bytes(b[i:i + k]).decode()))
+            i += k
+        n, i = unvarint(b, i)
+        out[blob] = {"places": places, "hashes": [bytes(b[i + 32 * k:i + 32 * k + 32]) for k in range(n)]}
+        i += 32 * n
+    return out
 
 
 def pack_posting(h, df, hits):
@@ -277,13 +330,28 @@ class Static:
         return self.files[key].get(h)
 
     def function(self, fid):
-        rows = json.loads(self._file("fn/%d.json.gz" % (fid // self.header()[0]["block"])))
-        r = rows[fid % self.header()[0]["block"]]
-        assert r["id"] == fid
-        return {**r, "hash": bytes.fromhex(r["hash"]), "shape": bytes.fromhex(r["shape"])}
+        block = (self._head[0] if self._head else self.meta())["block"]      # no hot file needed for a record
+        rows = json.loads(self._file("fn/%d.json.gz" % (fid // block)))
+        r = next(r for r in rows if r["id"] == fid)
+        return {**r, **{k: bytes.fromhex(r[k]) for k in FN_BYTES}}
+
+    def anchor(self, h):
+        return self._exact(2, h)
+
+    def file(self, blob):
+        """What is stored for a file with this git blob hash: {"places": [(source, slot, path)], "hashes": [..]},
+        or None. One GET. The hashes hold under the rules version of `meta()` only."""
+        name = file_name(blob)
+        key = ("file", name)
+        if key not in self.files:
+            self.files[key] = unpack_files(self._file(name))
+        return self.files[key].get(blob)
+
+    def meta(self):
+        return json.loads(self._file("meta.json.gz"))
 
     def _exact(self, kind, h):
-        name = "exact/" + shard_name(prefix(h, EXACT_BITS), EXACT_BITS)
+        name = exact_name(h)
         key = ("exact", name)
         if key not in self.files:
             self.files[key] = unpack_exact(self._file(name))
@@ -296,8 +364,7 @@ class Static:
         return self._exact(1, h)
 
     def validations(self, h):
-        name = "valid/" + shard_name(prefix(h, VALID_BITS), VALID_BITS).replace(".bin", ".json")
-        rows = json.loads(self._file(name))
+        rows = json.loads(self._file(valid_name(h)))
         return [{**r, "hash": bytes.fromhex(r["hash"]), "context": bytes.fromhex(r["context"])}
                 for r in rows if bytes.fromhex(r["hash"]) == h]
 
@@ -489,10 +556,11 @@ class SqlitePages:
         return [r[-1] for r in self.scan("function_shape", (h,))]
 
     def validations(self, h):
-        cols = ("hash", "context", "checker", "checker_version", "result", "proof_hash", "proof_at", "note")
+        cols = ("hash", "context", "checker", "checker_version", "result", "proof_hash", "proof_at", "note", "detail")
         out = []
         for r in self.scan("validation", (h,)):
             v = dict(zip(cols, r))
+            v["detail"] = json.loads(v["detail"])
             what = self.scan("context", (v["context"],))
             v["context_what"] = json.loads(what[0][1]) if what else None
             out.append(v)
@@ -530,11 +598,12 @@ class SqliteLocal:
         return [r[0] for r in self.db.execute("SELECT id FROM function WHERE shape=? ORDER BY id", (h,))]
 
     def validations(self, h):
-        cols = ("hash", "context", "checker", "checker_version", "result", "proof_hash", "proof_at", "note")
+        cols = ("hash", "context", "checker", "checker_version", "result", "proof_hash", "proof_at", "note", "detail")
         out = []
         for r in self.db.execute("SELECT %s FROM validation WHERE hash=? ORDER BY context, checker, checker_version"
                                  % ",".join(cols), (h,)):
             v = dict(zip(cols, r))
+            v["detail"] = json.loads(v["detail"])
             w = self.db.execute("SELECT what FROM context WHERE hash=?", (v["context"],)).fetchone()
             v["context_what"] = json.loads(w[0]) if w else None
             out.append(v)
