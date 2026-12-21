@@ -1,8 +1,8 @@
 {
- "schema": 1,
+ "schema": 2,
  "tool": {
   "name": "rtcheck",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "tool_hash": "<blanked>",
   "rules_hash": "<blanked>",
   "commit": "<blanked>",
@@ -20,6 +20,9 @@
   "judgement": "nothing was judged locally: AnTT, the proof checker, is not part of this tool and no --antt was given. `planned` is a proof plan that no kernel has judged; only `validated` (the index, for exactly this code) rests on a checker's yes",
   "antt": null,
   "scope": "each function is read alone in its module, as the index hashes it: no project around it, no stubs, no interfaces of the functions it calls",
+  "context": {
+   "mode": "module"
+  },
   "index": {
    "configured": false,
    "where": "<blanked>",
@@ -47,6 +50,9 @@
   "nodes": 9,
   "index": {
    "status": "no index configured"
+  },
+  "context": {
+   "mode": "module"
   },
   "sites": [
    {

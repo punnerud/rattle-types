@@ -17,14 +17,19 @@ from .source import UsageError
 FAIL_ON = ("unknown", "unvalidated", "guessed")
 SCOPE = ("each function is read alone in its module, as the index hashes it: no project around it, no stubs, "
          "no interfaces of the functions it calls")
+SCOPE_PROJECT = ("functions that are units of the project are checked with the project around them: the checked interfaces of the "
+                 "functions they call, the facts of their class's attributes, and conditions that callees moved to their callers "
+                 "at call sites with constant arguments. Each function says which context its result came from. The index is still "
+                 "looked up by the hash of the function alone in its module: a row of the index says nothing about this project")
 
 
 # ---------------------------------------------------------------- one file
 
-def analyse(item, antt=None, detail=False, only=None, keep=False):
+def analyse(item, antt=None, detail=False, only=None, keep=False, project=None):
     """One file's record. item: {"path": as printed, "data": bytes in blob form, "eol", "note", "old": the old
     version's bytes or None, "diff": is this a comparison}. only: qualified names to keep. keep: also return the
-    parsed module (for the similarity search). Returns (record, module or None)."""
+    parsed module (for the similarity search). project: (context.State, the file's path in it) or None: every
+    function alone in its module. Returns (record, module or None)."""
     path, data = item["path"], item["data"]
     a = languages.adapter_for(path)
     rec = {"path": path, "language": a.LANGUAGE, "status": "ok", "blob": source.blob_hash(data), "eol": item.get("eol", "lf"),
@@ -58,8 +63,9 @@ def analyse(item, antt=None, detail=False, only=None, keep=False):
             f["diff"] = {"change": "changed" if d["qualname"] in old["names"] else "added",
                          "text_changed": d["anchor"] not in old["anchors"]}
         try:
-            got = a.findings(m, d, antt, detail)
+            got, f["context"] = in_context(a, m, d, antt, detail, project, rec["blob"])
         except RecursionError:
+            f["context"] = {"mode": "module"}
             got = {"sites": [], "too_large": False}
             f["note"] = "nested too deeply for the checker on this platform: its sites were not tried"
         if got is None:
@@ -71,6 +77,31 @@ def analyse(item, antt=None, detail=False, only=None, keep=False):
                 f["note"] = "over the checker's budget: its sites are `not tried`"
         rec["functions"].append(f)
     return rec, (m if keep else None)
+
+
+def in_context(a, m, d, antt, detail, project, blob):
+    """(the findings of one function, the context they were made in). With a project, a function that is a unit of
+    it is checked with the project around it; every other one alone in its module, with the reason."""
+    if project is None:
+        return a.findings(m, d, antt, detail), {"mode": "module"}
+    state, rel = project
+    fid = f"{rel}::{d['qualname']}"
+    why = None
+    if rel is None or rel not in state.blobs:
+        why = "the file is not below the project's folder"
+    elif state.blobs[rel] != blob:
+        why = "these bytes are not the working tree's (a staged or an old version): the project is read from the working tree"
+    elif fid not in state.functions or not state.functions[fid].get("unit"):
+        why = (state.functions.get(fid) or {}).get("note") or "not a unit of the project (inside another function, or its file did not parse there)"
+    if why:
+        return a.findings(m, d, antt, detail), {"mode": "module", "why": why}
+    from . import context
+    got = state.check(fid, detail, antt)
+    faces = state.rec["faces"]
+    ctx = {"mode": "project", "unit": state.functions[fid]["unit"],
+           "interfaces_used": [{"unit": c, "hash": h, "status": (faces.get(c) or {}).get("status"), "kind": (faces.get(c) or {}).get("kind")} for c, h in got["used"].items()],
+           "call_sites": context.call_sites(state, fid)}
+    return got, ctx
 
 
 def changed(d, old):
@@ -265,6 +296,35 @@ def judgement(antt):
             "judgement": "every proof plan was sent to AnTT, and `proved (local)` is its yes on this machine, for this function alone in its module"}
 
 
+def open_project(a, paths):
+    """(state, root, the header's block) for --project, or (None, None, {"mode": "module"})."""
+    if not a.project:
+        if a.typeshed:
+            raise UsageError("--typeshed is used with --project: a function alone in its module reads no stubs")
+        return None, None, {"mode": "module"}
+    from . import context, multi
+    if a.project == "auto":
+        root, how = multi.detect_root(paths[0] if paths else os.getcwd())
+    else:
+        root, how = os.path.abspath(a.project), "given with --project"
+        if not os.path.isdir(source.longpath(root)):
+            raise UsageError(f"--project {a.project}: no such folder")
+    typeshed = a.typeshed or os.environ.get(info.ENV_TYPESHED)
+    declared = None
+    if typeshed:
+        if not os.path.isdir(os.path.join(typeshed, "stdlib")):
+            raise UsageError(f"{typeshed}: not a checkout of typeshed (it has no stdlib/ folder)")
+        from pyport import declared as D
+        declared = lambda mods: D.Declared(mods, root=typeshed)
+    state = multi.folder_state(root, context.Cache(on=False), declared)
+    state.load()
+    head = {"mode": "project", "root": root.replace(os.sep, "/"), "root_from": how, **{k: v for k, v in state.counts().items() if k != "from_cache"},
+            "typeshed": typeshed.replace(os.sep, "/") if typeshed else None,
+            "declared": ("annotations of the project and the stubs of typeshed, both as claims: a result that rests on one lists it"
+                         if typeshed else "the kinds that parameter annotations name, as claims; no stubs (give --typeshed DIR)")}
+    return state, root, head
+
+
 def cmd_check(a):
     t0 = time.perf_counter()
     if a.diff and a.staged:
@@ -277,10 +337,16 @@ def cmd_check(a):
         if not a.paths:
             raise UsageError("check needs a PATH (a file or a folder), or --diff REV, or --staged")
         items, others = plain_items(a.paths, git)
+    state, root, ctx_head = open_project(a, a.paths)
+
+    def project_of(it):
+        if state is None:
+            return None
+        return state, source.below(it["path"], root)
     antt = make_antt(a)
     ix = open_index(a)
     try:
-        jobs = 1 if antt is not None else max(1, min(a.jobs, len(items), os.cpu_count() or 1))
+        jobs = 1 if antt is not None or state is not None else max(1, min(a.jobs, len(items), os.cpu_count() or 1))
         modules = {}
         if jobs > 1:
             import concurrent.futures
@@ -290,7 +356,7 @@ def cmd_check(a):
         else:
             recs = []
             for it in items:
-                rec, m = analyse(it, antt, keep=ix is not None and a.similar > 0)
+                rec, m = analyse(it, antt, keep=ix is not None and a.similar > 0, project=project_of(it))
                 recs.append(rec)
                 modules[it["path"]] = m
         by_path = {it["path"]: it for it in items}
@@ -313,7 +379,8 @@ def cmd_check(a):
                     for s in f["sites"]:
                         s["local"].pop("assumptions", None)
         doc = base_doc("check")
-        doc["header"] = {**judgement(antt), "scope": SCOPE, "index": index_header(ix), "diff": diff_head, "jobs": jobs}
+        doc["header"] = {**judgement(antt), "scope": SCOPE if state is None else SCOPE_PROJECT, "context": ctx_head,
+                         "index": index_header(ix), "diff": diff_head, "jobs": jobs}
         doc["files"] = files
         doc["summary"] = summary(files, time.perf_counter() - t0)
         doc["exit"] = verdict(files, a.fail_on or [])
@@ -422,13 +489,17 @@ def cmd_explain(a):
     antt = make_antt(a)
     ix = open_index(a)
     try:
-        rec, _ = analyse(item, antt, detail=True, only={d["qualname"]})
+        state, root, ctx_head = open_project(a, [item["path"]])
+        project = None
+        if state is not None:
+            project = state, source.below(item["path"], root)
+        rec, _ = analyse(item, antt, detail=True, only={d["qualname"]}, project=project)
         f = rec.pop("functions")[0]
         f["index"] = index_block(ix, f)
         for s in f["sites"]:
             s["words"] = words(s)
         doc = base_doc("explain")
-        doc["header"] = {**judgement(antt), "scope": SCOPE, "index": index_header(ix)}
+        doc["header"] = {**judgement(antt), "scope": SCOPE if state is None else SCOPE_PROJECT, "context": ctx_head, "index": index_header(ix)}
         doc["file"] = rec
         doc["function"] = f
         return doc, info.EXIT_OK
@@ -518,10 +589,15 @@ def parser():
     kern = argparse.ArgumentParser(add_help=False)
     kern.add_argument("--antt", metavar="PATH", help="an antt binary: proof plans are sent to it, and only its yes is `proved (local)`")
     kern.add_argument("--rattle", metavar="DIR", help=f"a checkout of Rattle, for the libraries that the proofs import (default: ${info.ENV_RATTLE}, or found above the binary)")
-    p = Parser(prog=info.NAME, description="Check Python functions against a validated-code index and with a local helper. "
-               "Nothing is run or imported: files are parsed only.")
+    proj = argparse.ArgumentParser(add_help=False)
+    proj.add_argument("--project", nargs="?", const="auto", metavar="ROOT",
+                      help="check with the project around each function: the Python files below ROOT (without ROOT: the nearest folder above with a "
+                           "pyproject.toml, setup.py or setup.cfg, else the top of the git repository). Default: each function alone in its module")
+    proj.add_argument("--typeshed", metavar="DIR", help=f"with --project: a checkout of typeshed whose stubs are read as claims (default: ${info.ENV_TYPESHED}; none. Not bundled)")
+    p = Parser(prog=info.NAME, description="Check Python functions against a validated-code index and with a local helper, and keep several agents "
+               "that work on one code base from colliding (deps, impact, claim, merge-check, guard). Nothing is run or imported: files are parsed only.")
     sub = p.add_subparsers(dest="command", parser_class=Parser, metavar="COMMAND")
-    c = sub.add_parser("check", parents=[common, ixs, kern], help="files, folders or a git diff: identity, index lookup and local findings per function")
+    c = sub.add_parser("check", parents=[common, ixs, kern, proj], help="files, folders or a git diff: identity, index lookup and local findings per function")
     c.add_argument("paths", nargs="*", metavar="PATH")
     c.add_argument("--diff", metavar="REV", help="only functions whose core-tree hash changed against REV (working tree, untracked files included)")
     c.add_argument("--staged", action="store_true", help="only functions whose core-tree hash changed in the staged version against HEAD")
@@ -530,7 +606,7 @@ def parser():
     c.add_argument("--jobs", type=int, default=1, metavar="N", help="worker processes, one file each (started with `spawn`; default 1)")
     c.add_argument("--brief", action="store_true", help="leave out functions without sites that the index does not know, and the texts of assumptions")
     c.set_defaults(run=cmd_check)
-    e = sub.add_parser("explain", parents=[common, ixs, kern], help="one function in detail: PATH::FUNCTION")
+    e = sub.add_parser("explain", parents=[common, ixs, kern, proj], help="one function in detail: PATH::FUNCTION")
     e.add_argument("target", metavar="PATH::FUNCTION")
     e.set_defaults(run=cmd_explain)
     lk = sub.add_parser("lookup", parents=[common, ixs], help="what the index holds for one core-tree hash")
@@ -544,6 +620,53 @@ def parser():
     v.set_defaults(run=cmd_version)
     t = sub.add_parser("self-test", parents=[common], help="a fixed sample with known results; prints the sample hash that every platform must agree on")
     t.set_defaults(run=cmd_selftest)
+    from . import multi
+    more = dict(epilog=multi.epilog(), formatter_class=argparse.RawDescriptionHelpFormatter)
+    nc = argparse.ArgumentParser(add_help=False)
+    nc.add_argument("--no-cache", action="store_true", help="do not read or write the cache of dependency records")
+    who = argparse.ArgumentParser(add_help=False)
+    who.add_argument("--agent", metavar="LABEL", help=f"the label of the agent that runs this (default: ${info.ENV}_AGENT, then `git config {info.NAME}.agent`)")
+    who.add_argument("--no-refs", action="store_true", help="read claims from the working tree only, not from the other branches of this clone")
+    d = sub.add_parser("deps", parents=[common, nc], help="what PATH::FUNCTION reads, and who reads it, with the hashes", **more)
+    d.add_argument("target", metavar="PATH::FUNCTION")
+    d.add_argument("--project", metavar="ROOT", help="the Python files below ROOT in place of the git repository's working tree")
+    d.set_defaults(run=multi.cmd_deps)
+    i = sub.add_parser("impact", parents=[common, nc], help="what the current change writes, which interfaces it changes, what that invalidates, and the results after rechecking", **more)
+    i.add_argument("--diff", metavar="REV", help="the working tree against REV")
+    i.add_argument("--staged", action="store_true", help="the staged version against HEAD")
+    i.add_argument("--worktree", action="store_true", help="the working tree against HEAD (the default)")
+    i.add_argument("--fail-on", action="append", choices=("worse", "readers", "cannot-tell"), help="exit 1 if the condition holds; may be given more than once")
+    i.set_defaults(run=multi.cmd_impact)
+    mc = sub.add_parser("merge-check", parents=[common, nc], help="write, dependency and semantic conflicts between two changes of one base, without touching the working tree", **more)
+    mc.add_argument("revs", nargs="*", metavar="REV", help="BASE A B; or with --into: the branch to merge (default HEAD)")
+    mc.add_argument("--into", metavar="TARGET", help="my branch against TARGET: the base is their merge base")
+    mc.add_argument("--fail-on", action="append", choices=("conflict", "cannot-tell"), help="exit 1 if the condition holds; may be given more than once")
+    mc.set_defaults(run=multi.cmd_merge_check)
+    cl = sub.add_parser("claim", parents=[common, nc, who], help="declare what you are about to change: a small JSON file under .rtcheck/claims/", **more)
+    cl.add_argument("targets", nargs="+", metavar="TARGET", help="PATH::FUNCTION, a file (all of it), or a folder (every Python file below it)")
+    cl.add_argument("--interface", choices=("stays", "changes", "unspecified"), default="unspecified", help="whether the interfaces of the targets will change (default: unspecified)")
+    cl.add_argument("--intent", metavar="TEXT", help="one line on what the change is for")
+    cl.add_argument("--base", metavar="REV", help="the commit the work starts from (default HEAD)")
+    cl.add_argument("--force", action="store_true", help="write the claim although it collides, and record which claims it overrides")
+    cl.add_argument("--stage", action="store_true", help="`git add` the claim file (nothing is committed)")
+    cl.set_defaults(run=multi.cmd_claim)
+    rl = sub.add_parser("release", parents=[common, nc, who], help="mark claims as released (or delete their files)")
+    rl.add_argument("ids", nargs="*", metavar="ID")
+    rl.add_argument("--all", action="store_true", help="every open claim of the agent")
+    rl.add_argument("--delete", action="store_true", help="remove the file instead of marking it (other branches may still hold the open copy)")
+    rl.set_defaults(run=multi.cmd_release)
+    cs = sub.add_parser("claims", parents=[common, nc, who], help="the claims, with staleness and the collisions between them", **more)
+    cs.add_argument("--all", action="store_true", help="released claims too")
+    cs.set_defaults(run=multi.cmd_claims)
+    g = sub.add_parser("guard", parents=[common, nc, who], help="for a pre-commit hook or CI: the staged change against the claims of others and against its own old results; exit 1 if blocked", **more)
+    g.set_defaults(run=multi.cmd_guard)
+    hk = sub.add_parser("hook", parents=[common], help="install, show or uninstall a git pre-commit hook that runs `guard` (nothing is installed unless asked)")
+    hk.add_argument("action", choices=("install", "show", "uninstall"))
+    hk.add_argument("--agent", metavar="LABEL", help="bake this agent label into the hook")
+    hk.add_argument("--tool", metavar="PATH", help="the zipapp that the hook calls (default: the file that is running now)")
+    hk.add_argument("--python", metavar="NAME", help="the interpreter of the hook's first line (default: python3; python on Windows)")
+    hk.add_argument("--force", action="store_true", help="replace a pre-commit hook that this tool did not write")
+    hk.set_defaults(run=multi.cmd_hook)
     return p
 
 
@@ -563,7 +686,7 @@ def main(argv=None, stdout=None, stderr=None):
         info.seed_rules()
         a = parser().parse_args(argv)
         if not a.command:
-            raise UsageError("a command is needed: check, explain, lookup, similar, version, self-test (--help lists them)")
+            raise UsageError("a command is needed: check, explain, lookup, similar, deps, impact, claim, release, claims, merge-check, guard, hook, version, self-test (--help lists them)")
         doc, code = a.run(a)
         report.guard(doc)
         put(doc, stdout)

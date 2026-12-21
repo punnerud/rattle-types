@@ -8,10 +8,11 @@ import os
 import sys
 
 NAME = "rtcheck"                 # the working name of the command; it will change
-VERSION = "0.1.0"
-SCHEMA = 1                       # the number of the JSON schema; raised when a field changes meaning or goes away
+VERSION = "0.2.0"
+SCHEMA = 2                       # the number of the JSON schema. 2: the multi-agent commands, and `context` on every
+                                 # function of `check`; every field of schema 1 is still there with its meaning
 ENV = NAME.upper().replace("-", "_")
-ENV_INDEX, ENV_CACHE, ENV_RATTLE = ENV + "_INDEX", ENV + "_CACHE_DIR", ENV + "_RATTLE"
+ENV_INDEX, ENV_CACHE, ENV_RATTLE, ENV_TYPESHED = ENV + "_INDEX", ENV + "_CACHE_DIR", ENV + "_RATTLE", ENV + "_TYPESHED"
 
 EXIT_OK, EXIT_FAIL_ON, EXIT_USAGE, EXIT_INTERNAL = 0, 1, 2, 3
 
@@ -20,10 +21,11 @@ EXIT_OK, EXIT_FAIL_ON, EXIT_USAGE, EXIT_INTERNAL = 0, 1, 2, 3
 MANIFEST = {
     "shared": ("__init__", "assume", "borrow", "check", "demand", "formulas", "hashing", "linear", "project", "prove",
                "templates", "tree", "types"),
-    "pyport": ("__init__", "check", "core", "evaluate", "front", "lang", "layout", "loose", "refute"),
+    "pyport": ("__init__", "check", "core", "declared", "evaluate", "front", "lang", "layout", "loose", "mapkeys", "project", "refute"),
     "index": ("__init__", "coretree", "features", "files", "query", "store", "validate"),
 }
-APP = ("__init__", "info", "source", "pyadapter", "languages", "indexio", "anttrun", "report", "selftest", "main")
+APP = ("__init__", "info", "source", "pyadapter", "languages", "indexio", "anttrun", "report", "selftest", "main",
+       "context", "gitio", "collide", "multi")
 LEMMAS = ("Core.antt", "Eval.antt", "Floor.antt")          # antt/src: what a proof by AnTT is stated against
 SAMPLE = ("sample.py", "expected.json")                    # cli/sample: the fixed sample of the self-test
 RULES = ("index/coretree.py", "pyport/loose.py", "pyport/lang.py", "shared/tree.py", "shared/hashing.py")
