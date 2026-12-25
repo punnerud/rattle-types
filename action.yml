@@ -5,6 +5,9 @@ inputs:
   path:
     description: what to check
     default: "."
+  full:
+    description: let Rattle's proof checker judge every proof (x86 Linux and Apple silicon runners)
+    default: "false"
   overlap:
     description: compare a pull request with the others that are open
     default: "true"
@@ -23,6 +26,7 @@ runs:
         "${{ steps.python.outputs.python-path }}" -I -c 'import hashlib, os, pathlib
         root = pathlib.Path(os.environ["GITHUB_ACTION_PATH"])
         files = sorted([root / "pyproject.toml", *(root / "src").rglob("*.py")])
+        files += [root / "src/tools/rattle.json", *(root / "src/antt/src").glob("*.antt")]
         print("hash=" + hashlib.sha256(b"".join(f.read_bytes() for f in files)).hexdigest())' >> "$GITHUB_OUTPUT"
     - uses: actions/cache@v4
       id: tool
@@ -34,6 +38,11 @@ runs:
         path: ${{ runner.temp }}/rattle-types-answers
         key: rattle-types-answers-${{ github.run_id }}-${{ github.run_attempt }}
         restore-keys: rattle-types-answers-
+    - uses: actions/cache@v4
+      if: inputs.full == 'true'
+      with:                                    # AnTT, its libraries and what it has checked of them
+        path: ${{ runner.temp }}/rattle-types-full
+        key: rattle-types-full-${{ runner.os }}-${{ runner.arch }}-${{ steps.self.outputs.hash }}
     - name: Install
       if: steps.tool.outputs.cache-hit != 'true'
       shell: bash
@@ -46,9 +55,11 @@ runs:
       env:
         RATTLE_TYPES_CACHE: ${{ runner.temp }}/rattle-types-answers
         WHAT: ${{ inputs.path }}
+        FULL: ${{ inputs.full }}
+        RATTLE_TYPES_RATTLE: ${{ runner.temp }}/rattle-types-full
       run: |
         t="$RUNNER_TEMP/rattle-types-tool"; p="$t/bin/python"; [ -x "$p" ] || p="$t/Scripts/python"
-        "$p" -m rattle_types check "$WHAT"
+        if [ "$FULL" = true ]; then "$p" -m rattle_types check "$WHAT" --full; else "$p" -m rattle_types check "$WHAT"; fi
     - name: Overlap with other pull requests
       if: always() && github.event_name == 'pull_request' && inputs.overlap == 'true'
       shell: bash

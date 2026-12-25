@@ -14,7 +14,8 @@
 
     --json            the answer for programs          --no-cache        check everything afresh
     --as NAME         who you are; or RATTLE_TYPES_AGENT, or git's user.name
-    --antt PATH --rattle DIR                           let AnTT, Rattle's proof checker, judge every proof
+    --full            let AnTT, Rattle's proof checker, judge every proof (fetched the first time; Apple silicon and x86 Linux)
+    --antt PATH --rattle DIR                           the same with a Rattle of your own
 
 Status 0: nothing to say. 1: something is wrong, or the branches collide. 2: the question could not be answered.
 """
@@ -119,7 +120,31 @@ class Judge:
             self.with_.__exit__(*x)
 
 
+def full(opts):
+    """--full: AnTT and the libraries it needs, fetched once (tools/get_rattle.py), with its own cache kept from run to run."""
+    import contextlib
+    import importlib.util
+    home = os.environ.get("RATTLE_TYPES_RATTLE") or os.path.join(cache.user_folder(), "full")
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    spec = importlib.util.spec_from_file_location("get_rattle", os.path.join(here, "tools", "get_rattle.py"))
+    get = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(get)
+    into = os.path.join(home, "rattle")
+    antt = os.path.join(into, *get.ANTT)
+    if not os.path.isfile(antt):
+        os.makedirs(home, exist_ok=True)
+        try:
+            with contextlib.redirect_stdout(sys.stderr):
+                get.main(["--into", into])
+        except (SystemExit, OSError, subprocess.CalledProcessError) as e:
+            raise Usage(f"--full: Rattle could not be fetched: {e}. On another system, let GitHub Actions do the full check") from None
+    os.environ.setdefault("ANTT_CACHE_DIR", os.path.join(home, "antt-cache"))
+    opts["--antt"], opts["--rattle"] = antt, into
+
+
 def cmd_check(args, opts):
+    if "--full" in opts:
+        full(opts)
     files, kept = read(args or ["."]), keeper(opts)
     with Judge(opts) as judge:
         doc = run(files, kept, judge)
@@ -139,7 +164,8 @@ def cmd_check(args, opts):
         print(f"{name}: {x['covered']} of {x['functions']} functions are covered")
     if not doc["languages"]:
         print("no function here has a rattle line")
-    print(f"{len(doc['problems'])} problem(s)" if doc["problems"] else "ok")
+    by = ", every proof judged by AnTT" if opts.get("--antt") else ""
+    print(f"{len(doc['problems'])} problem(s)" if doc["problems"] else "ok" + by)
     return 1 if doc["problems"] else 0
 
 
@@ -388,6 +414,8 @@ jobs:
         with:
           fetch-depth: 0
       - uses: punnerud/rattle-types@main
+        with:
+          full: true          # Rattle's proof checker has to accept every proof
 """
 
 
@@ -444,7 +472,7 @@ def main(argv=None):
                 print(f"rattle-types: {x} needs a value", file=sys.stderr)
                 return 2
             opts[x] = argv.pop(0)
-        elif x in ("--json", "--no-cache"):
+        elif x in ("--json", "--no-cache", "--full"):
             opts[x] = True
         elif x.startswith("--"):
             print(f"rattle-types: {x} is not understood; see rattle-types --help", file=sys.stderr)

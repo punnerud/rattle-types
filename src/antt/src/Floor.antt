@@ -2,7 +2,7 @@
 -- RattleIntegers.Proofs.Integer has them for the other operations. The divisor is a numeral, of either sign.
 from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌/◌, ◌<◌
 from RattleIntegers.Integer use
-    floor_div, negative_part, neg_ℤ, negsuc, pos, positive_part, ℤ, ◌+ℤ◌, ◌<ℤ◌, ◌≤ℤ◌
+    floor_div, negative_part, neg_ℤ, negsuc, pos, positive_part, ℤ, ◌*ℤ◌, ◌+ℤ◌, ◌<ℤ◌, ◌≤ℤ◌
 from RattleIntegers.Proofs.Integer use integers
 from RattleIntegers.Proofs.Modulo use floor_div-modulo, modulo-lt
 from native.Bits use bit_and-le_right
@@ -59,3 +59,33 @@ masked x n h = omega (floors, and-mask x 255)
 -- a hypothesis with a choice
 pub nonzero : (x y : ℤ) (n : ℕ) → (pos n ≡ pos 0) ⊎ (pos 3 <ℤ y) → pos 2 ≤ℤ pos n → y ≡ pos 0 → ⊥
 nonzero x y n h k = omega floors
+
+-- Products of unknowns. `omega` takes `p *ℤ q` for a number of its own; these say what it lies between where p and q are bounded: the
+-- four corners, each from (p - l) * (q - m) not being negative. shared/linear.py `corners` says which of them a theorem lists.
+pub product-nonneg : (a b : ℤ) → pos 0 ≤ℤ a → pos 0 ≤ℤ b → pos 0 ≤ℤ a *ℤ b
+product-nonneg (pos m) (pos n) h k = omega floors
+product-nonneg (pos m) (negsuc n) h k = absurd omega
+product-nonneg (negsuc m) b h k = absurd omega
+
+pub corner-ll : (p q l m : ℤ) → l ≤ℤ p → m ≤ℤ q → (p *ℤ m) +ℤ (q *ℤ l) ≤ℤ (p *ℤ q) +ℤ (l *ℤ m)
+corner-ll p q l m h k = grind (product-nonneg (p +ℤ neg_ℤ l) (q +ℤ neg_ℤ m) (omega floors) (omega floors))
+
+pub corner-hh : (p q h n : ℤ) → p ≤ℤ h → q ≤ℤ n → (p *ℤ n) +ℤ (q *ℤ h) ≤ℤ (p *ℤ q) +ℤ (h *ℤ n)
+corner-hh p q h n a b = grind (product-nonneg (n +ℤ neg_ℤ q) (h +ℤ neg_ℤ p) (omega floors) (omega floors))
+
+pub corner-lh : (p q l n : ℤ) → l ≤ℤ p → q ≤ℤ n → (p *ℤ q) +ℤ (l *ℤ n) ≤ℤ (p *ℤ n) +ℤ (q *ℤ l)
+corner-lh p q l n a b = grind (product-nonneg (p +ℤ neg_ℤ l) (n +ℤ neg_ℤ q) (omega floors) (omega floors))
+
+pub corner-hl : (p q h m : ℤ) → p ≤ℤ h → m ≤ℤ q → (p *ℤ q) +ℤ (h *ℤ m) ≤ℤ (p *ℤ m) +ℤ (q *ℤ h)
+corner-hl p q h m a b = grind (product-nonneg (h +ℤ neg_ℤ p) (q +ℤ neg_ℤ m) (omega floors) (omega floors))
+
+-- a quotient of a number that is not negative by one that is positive lies between 0 and it
+pub quotient-within : (p q : ℤ) → pos 0 ≤ℤ p → pos 0 <ℤ q → (pos 0 ≤ℤ quotient p q) × (quotient p q ≤ℤ p)
+quotient-within (pos a) (pos n) h k =
+    grind (product-nonneg (floor_div (pos a) n) (pos n +ℤ neg_ℤ (pos 1)) (omega floors) (omega floors),
+           floor_div-modulo n n_positive (pos a), modulo-lt n n_positive (pos a))
+  where
+    n_positive : 0 < n
+    n_positive = omega
+quotient-within (pos a) (negsuc n) h k = absurd omega
+quotient-within (negsuc a) q h k = absurd omega

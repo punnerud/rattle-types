@@ -93,7 +93,13 @@ class Signature:
             if isinstance(types[s], str):
                 raise BadLine(types[s])
             return "must", s, types[s], *default[1:]
-        raise BadLine(f"the type `{s}` is not known: int, bool, text, [T], T? or a type of rattle.types")
+        if re.search(r"\bself\b", s):                        # the condition written where the type goes
+            try:
+                conds = refine.parse(s, lambda n: types.get(n) if type(types.get(n)) is int else None)
+            except refine.NotUnderstood as e:
+                raise BadLine(f"the condition `{s}` is not understood: {e}") from None
+            return "must", s, conds, *default[1:]
+        raise BadLine(f"the type `{s}` is not known: int, bool, text, [T], T?, a condition on self, or a type of rattle:type or rattle.types")
 
     def native(self, name, t):
         """The width that the language's own declaration gives a parameter."""

@@ -22,6 +22,12 @@ FORM = b"rattle-types/answers-1\0"
 MOST = 4_000_000                                               # bytes of one remote answer
 
 
+def user_folder():
+    """Where this user's answers, and what --full fetches, are kept."""
+    root = os.environ.get("XDG_CACHE_HOME") or (os.environ.get("LOCALAPPDATA") if os.name == "nt" else None) or os.path.join(os.path.expanduser("~"), ".cache")
+    return os.environ.get("RATTLE_TYPES_CACHE") or os.path.join(root, "rattle-types")
+
+
 def tool():
     """One hash of all the code that has a say in an answer."""
     h = hashlib.sha256(FORM)
@@ -32,6 +38,11 @@ def tool():
             if name.endswith(".py"):
                 with open(os.path.join(d, name), "rb") as f:
                     h.update(name.encode() + b"\0" + hashlib.sha256(f.read()).digest())
+    lemmas = os.path.join(here, "antt", "src")                  # and the rules that proofs may use, and which Rattle judges them
+    for p in [*(os.path.join(lemmas, n) for n in (sorted(os.listdir(lemmas)) if os.path.isdir(lemmas) else ())), os.path.join(here, "tools", "rattle.json")]:
+        if os.path.isfile(p):
+            with open(p, "rb") as f:
+                h.update(os.path.basename(p).encode() + b"\0" + hashlib.sha256(f.read()).digest())
     return h.digest()
 
 
@@ -69,10 +80,7 @@ def text(x, line, out):
 
 class Cache:
     def __init__(self, folder=None, url=None, token=None, judge=""):
-        if folder is None:
-            root = os.environ.get("XDG_CACHE_HOME") or (os.environ.get("LOCALAPPDATA") if os.name == "nt" else None) or os.path.join(os.path.expanduser("~"), ".cache")
-            folder = os.environ.get("RATTLE_TYPES_CACHE") or os.path.join(root, "rattle-types")
-        self.folder, self.url, self.token = folder, (url or "").rstrip("/"), token
+        self.folder, self.url, self.token = folder or user_folder(), (url or "").rstrip("/"), token
         self.base = hashlib.sha256(tool() + judge.encode()).digest()
         self.hits = self.remote = self.misses = 0
         self.down = None

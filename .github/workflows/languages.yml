@@ -87,5 +87,9 @@ jobs:
         id: wrong
         continue-on-error: true
         with: {path: demo/wrong, overlap: "false"}
+      - name: The full check, with Rattle's proof checker
+        if: runner.os == 'Linux' || runner.os == 'macOS'
+        uses: ./
+        with: {path: demo/right, overlap: "false", full: "true"}
       - name: The wrong one was stopped
         run: test "${{ steps.wrong.outcome }}" = failure

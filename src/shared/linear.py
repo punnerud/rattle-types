@@ -142,10 +142,10 @@ def facts(found):
     return out
 
 
-def products(found, cons):
-    """What is known of p * q where numbers are known that p and q lie between: the four corners. With l <= p and m <= q, for one,
-    (p - l) * (q - m) is not negative, and written out it is linear in p, q and p * q. And p // q lies between 0 and p, if p is not
-    negative and q is positive."""
+def corners(found, cons):
+    """[(rule, atom, u, v)]: the rules about p * q and p // q that the bounds of p and q allow, inner atoms first. A rule is one of the
+    lemmas of antt/src/Floor.antt, so that the helper here never knows more of a product than the kernel can be shown: u and v are the
+    bounds of p and of q that it is used with."""
     muls = [a for a in found if a[0] == "mul" or a[0] == "quot" and a[2].parts]
     if not muls:
         return []
@@ -169,29 +169,32 @@ def products(found, cons):
     out = []
     for a in muls:
         p, q = a[1:]
-        x, (l, h), (m, n) = atom(*a), between(p), between(q)
+        (l, h), (m, n) = between(p), between(q)
         if a[0] == "quot":
             if l is not None and l >= 0 and m is not None and m >= 1:
-                out += [-x, x - p]
+                out.append(("quotient-within", a, None, None))
                 low[a] = 0
                 if h is not None:
-                    high[a] = h // m
-                    out.append(x - h // m)
+                    high[a] = h
             continue
-        here = []
-        if l is not None and m is not None:
-            here.append(p * m + q * l - x - l * m)
-        if h is not None and n is not None:
-            here.append(p * n + q * h - x - h * n)
-        if l is not None and n is not None:
-            here.append(x - p * n - q * l + l * n)
-        if h is not None and m is not None:
-            here.append(x - p * m - q * h + h * m)
-        out += here
-        ends = [u * v for u in (l, h) for v in (m, n)] if None not in (l, h, m, n) else []
-        if ends:                                               # so that a product of a product has its ends too
+        out += [(rule, a, u, v) for rule, u, v in (("corner-ll", l, m), ("corner-hh", h, n), ("corner-lh", l, n), ("corner-hl", h, m)) if u is not None and v is not None]
+        if None not in (l, h, m, n):                           # so that a product of a product has its ends too
+            ends = [u * v for u in (l, h) for v in (m, n)]
             low[a], high[a] = max(low.get(a, min(ends)), min(ends)), min(high.get(a, max(ends)), max(ends))
-            out += [x - max(ends), -x + min(ends)]
+    return out
+
+
+def products(found, cons):
+    """What the rules of corners() say, as constraints."""
+    out = []
+    for rule, a, u, v in corners(found, cons):
+        p, q, x = a[1], a[2], atom(*a)
+        if rule == "quotient-within":
+            out += [-x, x - p]
+        elif rule in ("corner-ll", "corner-hh"):
+            out.append(p * v + q * u - x - u * v)
+        else:
+            out.append(x - p * v - q * u + u * v)
     return out
 
 

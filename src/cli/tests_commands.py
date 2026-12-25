@@ -137,6 +137,24 @@ def main():
         r.write("rattle.types", kept)
         os.remove(Path(r.at, "more.py"))
 
+        # types written in the files themselves, with no rattle.types at all
+        (d / "bare").mkdir()
+        lone = Repo(d / "bare", {"RATTLE_TYPES_CACHE": str(d / "cache")})
+        for name, c in (("a.py", "#"), ("a.js", "//"), ("a.go", "//")):
+            body = {"a.py": "def f(total, seats):\n    return total // seats\n", "a.js": "function f(total, seats) {\n  return Math.trunc(total / seats);\n}\n",
+                    "a.go": "package a\n\nfunc f(total, seats int) int {\n\treturn total / seats\n}\n"}[name]
+            top, rest = ("package a\n\n", body.split("\n\n", 1)[1]) if name == "a.go" else ("", body)
+            ints = "0 <= self <= 1000" if name == "a.js" else "int"
+            said = {"in the line": f"{c} rattle: (total: {ints}, seats: 1 <= self <= 500) -> int\n", "in the file": f"{c} rattle:type Seats = 1 <= self <= 500\n\n{c} rattle: (total: {ints}, seats: Seats) -> int\n"}
+            for how, line in said.items():
+                lone.write(name, top + line + rest)
+                code, out = lone.tool()
+                ok(f"{name}: a type written {how}", code == 0, out)
+            lone.write(name, top + f"{c} rattle: (total: {ints}, seats: 0 <= self <= 500) -> int\n" + rest)
+            code, out = lone.tool()
+            ok(f"{name}: and one that lets 0 through is stopped", code == 1 and "divisor" in out, out)
+            os.remove(Path(lone.at, name))
+
         # merges
         r.git("config", "merge.rattle.driver", f"{shlex.quote(Path(sys.executable).as_posix())} -m rattle_types merge-file %O %A %B %P")
         r.branch("one", SHOP + new("third"))

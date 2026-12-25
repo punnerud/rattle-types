@@ -33,5 +33,7 @@ packages = ["src/rattle_types"]
 "src/cport" = "rattle_types/_code/cport"
 "src/index" = "rattle_types/_code/index"
 "src/antt/src" = "rattle_types/_code/antt/src"
+"src/tools/get_rattle.py" = "rattle_types/_code/tools/get_rattle.py"
+"src/tools/rattle.json" = "rattle_types/_code/tools/rattle.json"
 "src/cli/app" = "rattle_types/_code/cli/app"
 "src/cli/sample" = "rattle_types/_code/cli/sample"

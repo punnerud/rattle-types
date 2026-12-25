@@ -21,13 +21,13 @@ import time
 from dataclasses import dataclass, field
 from . import project as boundary
 from .check import WEIGHT, check, weight
-from .linear import Lin, atoms, clash, core, follows, lin, negate
+from .linear import Lin, atoms, clash, core, corners, facts, follows, inside, lin, negate
 
 HEADER = """-- Written by shared/prove.py. Every theorem is one obligation on one path, or a fact that one rests on.
 from Prim.Native.Nat use ℕ
 from RattleIntegers.Integer use negsuc, pos, ℤ, ◌*ℤ◌, ◌+ℤ◌, ◌<ℤ◌, ◌≤ℤ◌
 from pyport.Eval use int_and, quotient, remainder
-from pyport.Floor use and-mask, floors, remainder-positive
+from pyport.Floor use and-mask, corner-hh, corner-hl, corner-lh, corner-ll, floors, quotient-within, remainder-positive
 from std.Path use ◌≡◌
 """
 
@@ -37,7 +37,7 @@ class Text:
     """Names for the unknowns in the order in which they turn up, so that equal goals have equal text."""
 
     def __init__(self):
-        self.names, self.props, self.lemmas = {}, {}, {}
+        self.names, self.props, self.lemmas, self.products = {}, {}, {}, {}
 
     def number(self, n):
         return f"pos {n}" if n >= 0 else f"negsuc {-n - 1}"
@@ -51,6 +51,8 @@ class Text:
             self.lemmas[f"remainder-positive ({p}) ({q}) (omega floors)"] = a
         if a[0] == "and":
             self.lemmas[f"and-mask ({p}) {a[2].const}"] = a
+        if a[0] == "mul" or a[0] == "quot" and a[2].parts:
+            self.products[a] = p, q                            # the inner ones come first: their terms were written first
         return f"({p}) *ℤ ({q})" if a[0] == "mul" else f"{ {'quot': 'quotient', 'rem': 'remainder', 'and': 'int_and'}[a[0]]} ({p}) ({q})"
 
     def term(self, t):
@@ -73,11 +75,26 @@ class Text:
     def binders(self):
         return " ".join([f"({n} : {'ℕ' if a[0] == 'n' else 'ℤ'})" for a, n in self.names.items()] + [f"({p} : Type 0)" for p in self.props.values()])
 
+    def rules(self, hyps, goals, masks):
+        """The lemmas about products and quotients, as far as the hypotheses bound what stands in them."""
+        cons = [f[1] for f in hyps if f[0] in ("le", "eq")] + [-f[1] for f in hyps if f[0] == "eq"]
+        cons += facts(sorted(set().union(*(atoms(f) for f in (*hyps, *goals))), key=repr))
+        out, of = [], {}                                       # of: atom -> its rules
+        for rule, a, u, v in corners(list(self.products), cons):
+            p, q = self.products[a]
+            inner = [x for b in inside(set().union(a[1].atoms(), a[2].atoms())) for x in of.get(b, ())]      # a product in a product
+            known = f"(omega ({', '.join(['floors', *masks, *inner])}))" if inner or masks else "(omega floors)"
+            bounds = "" if u is None else f" ({self.number(u)}) ({self.number(v)})"
+            out.append(f"{rule} ({p}) ({q}){bounds} {known} {known}")
+            of.setdefault(a, []).append(out[-1])
+        return out
+
     def proof(self, hyps, goals):
         """The lemmas of a remainder by an unknown need its divisor to be positive: only where that follows."""
         good = [text for text, a in self.lemmas.items()
                 if a[0] == "and" or clash([*hyps, *negate(("le", -a[2] + 1))])]
         masks = [text for text, a in self.lemmas.items() if a[0] == "and"]
+        good += self.rules(hyps, goals, masks)
         if masks:                                    # that the divisor is positive may itself rest on a mask's bounds
             good = [text.replace("(omega floors)", f"(omega ({', '.join(['floors', *masks])}))") for text in good]
         return f"omega ({', '.join(['floors', *good])})" if good else "omega floors"

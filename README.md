@@ -4,16 +4,18 @@
 outside a list or overflows, before the program runs.
 
 ```python
-# rattle: (total: Money, seats: Seats) -> int
+# rattle: (total: 0 <= self <= 1000000, seats: 1 <= self <= 500) -> int
 def each(total, seats):
     return total // seats
 ```
 
-The same line works in Go, Java, C++, TypeScript, SQL and the rest. The types are yours, in one small file for the whole project:
+That is all: one comment in the file you already have. The same line works in Go, Java, C++, TypeScript, SQL and the rest. A name helps when a
+type is used more than once, in the file or, for the whole project, in `rattle.types`:
 
 ```
-type Money = 0 <= self <= 1000000
-type Seats = 1 <= self <= 500
+# rattle:type Seats = 1 <= self <= 500        in a file, for that file
+
+type Money = 0 <= self <= 1000000             in rattle.types, for all
 strict src/money/**
 ```
 
@@ -38,6 +40,19 @@ rattle-types            # checks
 - **Strict files.** There every function needs a line, and nobody may call it with something unchecked.
 - **Fast again and again.** Answers are kept by a fingerprint of the function. Only what changed is checked, also in GitHub Actions.
 - **It works alone.** No account and no server. Nothing is sent.
+
+## The full check, as we recommend it
+
+Every answer above comes from a small prover of its own. With `--full`, [Rattle](https://github.com/punnerud/rattle-mpe)'s proof checker AnTT has to
+accept each proof too.
+
+| Where | Command | When |
+|---|---|---|
+| your machine | `rattle-types` | all the time: seconds |
+| Mac with Apple silicon, or x86 Linux | `rattle-types --full` | to see the proofs accepted here |
+| GitHub Actions on Linux | `full: true`, written by `rattle-types init` | a required check on every pull request |
+
+The first `--full` fetches AnTT (48 MB, pinned by its SHA-256) and its libraries. Both caches stay: an unchanged function is not checked again.
 
 ## Many people or agents at once
 
@@ -104,7 +119,7 @@ caught errors, functions as values, and a place in the language's own build.
 | [`src/`](src/README.md) | the code, its tests, and what has been measured |
 
 A line in full: `rattle: (total: int, xs: [Money], off: Percent?) -> Money`. `[ ]` is a list, `?` may be missing, `[Money; n]` has at least `n`
-items. A type for one file only: `rattle:type Half = 0 <= self <= 50`. A cache that several machines share: `RATTLE_TYPES_CACHE_URL` (off until you set it).
+items. A cache that several machines share: `RATTLE_TYPES_CACHE_URL` (off until you set it).
 
 ## Licence
 
