@@ -891,3 +891,10 @@ ALL = [
 for _p in ALL:                                                  # by the language's rules, or by what an x86 processor does with it
     _p.edge = {"csharp": "/%", "julia": "/", **dict.fromkeys(("c", "cpp", "objc", "swift", "rust", "fortran", "pascal", "zig"), "%")}.get(_p.name, "")
 BY = {p.name: p for p in ALL}
+# The other SQLs: dialects of one language, not two more in the table of languages. Read by sqlw.py and not by tree-sitter
+_SQL = dict(comment="--", over="trap", level=FLAT, assigns={}, ignores_case=True, text_equal=False, edge="/")
+BY["mysql"] = P("mysql", "MySQL", (".sql",), "sql", int=I64, promote=64, known={"abs": "abs", "min": "min", "max": "max", "div": "divtrunc", "mod": "truncmod"},
+                division={"/": "float", "%": "truncmod"}, **_SQL)
+BY["sqlite"] = P("sqlite", "SQLite", (".sql",), "sql", int=I64, promote=64, known={"abs": "abs", "min": "min", "max": "max", "div": "divtrunc", "mod": "truncmod"},
+                 division={"/": "trunc", "%": "truncmod"}, **_SQL)
+DIALECTS = ("mysql", "sqlite")

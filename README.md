@@ -115,6 +115,8 @@ The number is how much of the plan is done. 60% means: own types, division, list
 work, and every example gives the same answers as the language's own compiler. What remains is text, decimals, records, maps, objects,
 caught errors, functions as values, and a place in the language's own build.
 
+SQL is PostgreSQL, [MySQL, MariaDB and SQLite](lang/sql/README.md#mysql-mariadb-and-sqlite).
+
 <!-- languages: written by src/anyport/progress.py -->
 1. [JavaScript](lang/javascript/README.md) 60%
 2. [Python](lang/python/README.md) 85%

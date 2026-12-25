@@ -28,6 +28,8 @@ jobs:
       - name: The command that people install
         run: rattle-types --version && rattle-types languages
       - run: python src/cli/tests_languages.py
+      - name: MySQL and SQLite against the real databases (MySQL where it is set up)
+        run: python src/cli/tests_sql.py
       - name: The command, from init to pull requests
         run: python src/cli/tests_commands.py
       - name: The front page tells the truth
@@ -66,6 +68,9 @@ jobs:
       - name: Every language by its own compiler
         env: {LANG_PG: "postgresql:///t"}
         run: python src/anyport/real.py --all
+      - name: MySQL, with random functions
+        env: {LANG_MYSQL: "mysql -uroot -proot"}
+        run: sudo systemctl start mysql && SEED=7 python src/cli/tests_sql.py
   action:                                      # the action as others use it: on code that is right, and on code that is not
     strategy:
       fail-fast: false

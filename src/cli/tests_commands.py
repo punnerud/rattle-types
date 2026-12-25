@@ -203,6 +203,24 @@ def main():
             ok(f"{name}: the everyday form passes, and is stopped where 0 gets in", seen[0][0] == 0 and seen[1][0] == 1 and "divisor" in seen[1][1], seen)
             os.remove(Path(every.at, name))
 
+        # MySQL and SQLite files merge by function, like any other
+        for kind, one in (("mysql", "-- rattle: (a: int, b: 1 <= self <= 9) -> int\ncreate function {n}(a int, b int) returns int deterministic return a div b + {k};\n"),
+                          ("sqlite", "-- rattle: (a: 0 <= self <= 9, b: 1 <= self <= 9) -> int\n-- name: {n}\nselect :a / :b + {k};\n")):
+            (d / kind).mkdir()
+            q = Repo(d / kind, {"RATTLE_TYPES_CACHE": str(d / "cache")})
+            base = [one.format(n="f", k=1), one.format(n="g", k=2)]
+            q.git("init", "-q", "-b", "main")
+            q.write("q.sql", "\n".join(base))
+            q.git("add", "-A"), q.git("commit", "-qm", "base")
+            for branch, at, k in (("one", 0, 3), ("two", 1, 4), ("three", 0, 5)):
+                q.git("checkout", "-qb", branch, "main")
+                changed = list(base)
+                changed[at] = one.format(n="fg"[at], k=k)
+                q.write("q.sql", "\n".join(changed))
+                q.git("commit", "-qam", branch)
+            a_, b_ = q.tool("merge-check", "one", "two"), q.tool("merge-check", "one", "three")
+            ok(f"{kind}: two functions merge, and one changed twice is stopped", a_[0] == 0 and b_[0] == 1, (a_, b_))
+
         # merges
         r.git("config", "merge.rattle.driver", f"{shlex.quote(Path(sys.executable).as_posix())} -m rattle_types merge-file %O %A %B %P")
         r.branch("one", SHOP + new("third"))

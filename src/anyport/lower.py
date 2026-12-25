@@ -559,7 +559,7 @@ class Lower:
             if whole(s) and whole(t):
                 if s != LIT and t != LIT:
                     self.widen(s, t, n)
-                elif (x := s if t == LIT else t)[-2] is not None and x != LIT and not x[-1] and self.constant(r if t == LIT else l, 0) < 0:
+                elif (x := s if t == LIT else t) != LIT and x[-2] is not None and not x[-1] and self.constant(r if t == LIT else l, 0) < 0:
                     raise Refused(n, f"{short(n)}: a negative number and an unsigned one")
             elif not (s == t == BOOL or s == t == TEXT and self.p.text_equal) or op not in ("==", "!="):
                 raise Refused(n, f"{short(n)}: {say(s)} and {say(t)}" + (" may be missing: test it first" if "opt" in (s[0], t[0]) else ""))
@@ -732,7 +732,10 @@ class Lower:
             raise Refused(n, f"{short(n)} may be missing, and {what} is {say(want)}: test it first")
         if whole(want) and whole(t):
             if t != LIT and not self.wide(t, want):
-                raise Refused(n, f"{short(n)} is wider than {what}: convert it")
+                if self.p.name != "mysql":
+                    raise Refused(n, f"{short(n)} is wider than {what}: convert it")
+                tree = T.Fits(want[-2], want[-1], tree, "overflow", at=self.at(n))      # MySQL converts by itself, and fails if it does not fit
+                t = (*t[:-2], *want[-2:])
             if t == LIT and want[-2] is not None and e[0] == "int" and not limits(want)[0] <= e[1] <= limits(want)[1]:
                 raise Refused(n, f"{e[1]} does not fit in {what}")
             if want[0] == "must" and t[:3] != want[:3]:

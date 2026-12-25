@@ -30,6 +30,8 @@ class Units:
         lines = data.splitlines(keepends=True)
         self.file = f = check.File(p, path, data, {})
         self.broken = f.tree.has_error
+        if p.name in ("mysql", "sqlite"):
+            self.broken = any(getattr(g, "unit", None) and g.unit.why for g in f.functions)
         if p.name == "sql":                                    # its grammar trips over words that every database adds
             self.broken = len(re.findall(rb"(?im)^\s*create\s+(?:or\s+replace\s+)?(?:function|procedure)\b", data)) != len(f.functions)
         found, end = [], 0

@@ -27,6 +27,25 @@ No SQL tools are needed for the check. In GitHub Actions: `uses: punnerud/rattle
 Examples, each with mistakes put there on purpose (`want`): [`fares.sql`](examples/fares.sql), [`stock.sql`](examples/stock.sql). How to install, and what a rattle
 line can say: [the front page](../../README.md).
 
+## MySQL, MariaDB and SQLite
+
+The tool sees from the text of a file which SQL it is. To say it yourself: `-- rattle:dialect mysql` (or `sqlite`, `postgresql`).
+
+| | What is read | Division by 0 | Too large a number |
+|---|---|---|---|
+| PostgreSQL | `create function ... language sql return ...` | an error | an error |
+| [MySQL, MariaDB](examples/mysql.sql) | `create function` with `return`, or `begin ... end` with `declare`, `set`, `if`, `while` | `NULL`, without a word | an error, or cut to fit |
+| [SQLite](examples/sqlite.sql) | `-- name: f` above a `select` with `:name` parameters | `NULL`, without a word | becomes a fraction, without a word |
+
+All of these are problems to the tool. In MySQL write `DIV`: `/` gives a rounded decimal and is refused. In SQLite the types of the
+parameters are trusted: binding a text or a fraction to one is not seen. Tables and their columns are not read.
+
+```sql
+-- rattle: (total: Money, seats: Seats) -> int
+-- name: each_seat
+select :total / :seats;
+```
+
 ## In SQL
 
 - PostgreSQL's `create function ... language sql immutable return ...`. `int` has 32 bits. A result that may not fit is a problem: the query would fail.

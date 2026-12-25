@@ -16,7 +16,8 @@ from shared.check import CAP, KEEP
 from shared.tree import Language, Sig
 
 from . import cobol, lower
-from .profiles import ALL, BY, FUNCTIONS
+from . import sqlw
+from .profiles import ALL, BY, DIALECTS, FUNCTIONS
 from .syntax import Refused, Syntax, place, short, text, walk
 
 PACK = "tree-sitter-language-pack==0.13.0"
@@ -44,6 +45,9 @@ def language_of(path, data=b""):
     got = [p for p in ALL if ext in p.ext]
     if len(got) > 1:
         return BY["objc"] if re.search(rb"^\s*(#import|#include|@interface|@implementation|//|/\*)", data, re.M) else BY["matlab"]
+    if got and got[0].name == "sql":
+        d = sqlw.dialect(data)
+        return got[0] if d == "sql" else BY[d]
     return got[0] if got else None
 
 
@@ -132,9 +136,16 @@ class File:
     def __init__(self, p, path, data, types):
         self.p, self.path, self.types, self.bad, self.data = p, path, dict(types), [], data
         self.syntax = Syntax(p)
-        self.tree = parser(p.grammar).parse(data).root_node
         self.functions = []
-        self.find(self.tree)
+        if p.name in DIALECTS:                                 # its words are read by sqlw.py
+            self.tree = sqlw.root(data)
+            for u in sqlw.find(p.name, data):
+                f = Function(u.node, u.name, u.line)
+                f.unit = u
+                self.functions.append(f)
+        else:
+            self.tree = parser(p.grammar).parse(data).root_node
+            self.find(self.tree)
         self.comments()
 
     def find(self, n):
@@ -203,6 +214,8 @@ class File:
             first.setdefault(f.line, f)
         for at, (words, col) in sorted(above.items()):
             place_ = self.path, at, col
+            if words.startswith("dialect "):                   # says which SQL the file is, and not what a function may
+                continue
             if m := re.fullmatch(r"type\s+([A-Za-z_]\w*)\s*=\s*(.+)", words):
                 self.bad += one_type(m[1], m[2], place_, self.types)
                 continue
@@ -252,6 +265,9 @@ class File:
         n, s, p = f.node, self.syntax, self.p
         if p.name == "cobol":
             return cobol.header(f)
+        if p.name in DIALECTS:
+            f.body, f.result = f.node, None
+            return sqlw.header(p.name, f, f.sig, lower.whole)
         node = n
         if n.type == "function_signature":                     # Dart: the body stands beside it
             f.body = n.next_named_sibling
@@ -478,7 +494,7 @@ class Checked:
             u.why = (f"line {errors[0].start_point[0] + 1}: the parser does not understand it",)
             return u
         try:
-            body = cobol.body(g, self.resolver(f, g)) if self.p.name == "cobol" else [] if g.body is None else f.syntax.body(f.syntax.named(g.body)) if g.body is g.node else f.syntax.block(g.body)
+            body = cobol.body(g, self.resolver(f, g)) if self.p.name == "cobol" else sqlw.body(self.p.name, g) if self.p.name in DIALECTS else [] if g.body is None else f.syntax.body(f.syntax.named(g.body)) if g.body is g.node else f.syntax.block(g.body)
         except Refused as e:
             u.why = (f"line {e.at[0]}: {e.why}",)
             return u
@@ -531,6 +547,13 @@ class Checked:
     def outside(self, f, quiet=False):
         """Calls of functions with a rattle line from code that has none: nobody shows that the arguments fit."""
         inside = [(g.node.start_byte, (g.body or g.node).end_byte) for g in f.functions if g.sig and not g.why and not g.trust]
+        if self.p.name in DIALECTS:
+            for name, line, col, byte in sqlw.calls(f.data):
+                got = self.by.get(name, [])
+                if len(got) == 1 and got[0][1].sig and not any(a <= byte < b for a, b in [*inside, *((g.node.start_byte, g.node.start_byte + len(g.node.text.split(b" ... ")[0])) for g in f.functions)]) \
+                        and any(t[0] == "must" for _, t in got[0][1].sig.params) and not any(g.node.start_byte <= byte and g.name == name and g.line == line for g in f.functions):
+                    (self.out if self.strict.get(f.path) else self.warnings).append((f.path, line, col + 1, f"{name} is called by code without a rattle line, so nobody shows that its arguments fit"))
+            return
         for c in walk(f.tree):
             if f.syntax.what(c) != "call" or any(a <= c.start_byte < b for a, b in inside):
                 continue
