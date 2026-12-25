@@ -578,8 +578,8 @@ func (d *dumper) makes(n ast.Node) []any {
 }
 
 // toolexec stands between `go build` and its tools. It runs the tool as it is. After the compiler has accepted a
-// package that has types with a condition, or that uses one, it hands the package to the checker, and a value that is
-// not shown to meet its type's condition is an error of the build like any other.
+// package that has types with a condition, that uses one, or that has a function marked //rattle:safe, it hands
+// the package to the checker, and a value that is not shown to meet its type's condition is an error of the build like any other.
 func toolexec(args []string) int {
 	self, err := os.Executable()
 	if err != nil || len(args) == 0 {
@@ -648,7 +648,7 @@ func gate(self string, args []string) int {
 		case "-importcfg":
 			cfg = v
 		}
-		if strings.HasSuffix(a, ".go") && !strings.HasPrefix(a, "-") {
+		if strings.HasSuffix(a, ".go") && !strings.HasPrefix(a, "-") && (i == 0 || args[i-1] != "-p") { // a package path may end in .go too
 			files = append(files, a)
 		}
 	}
@@ -709,6 +709,10 @@ func pack(path, cfg string, files []string) (M, error) {
 	for _, t := range out["types"].([]any) {
 		m, _ := t.(M)
 		has = has || m["mustnot"] != nil
+	}
+	for _, x := range out["funcs"].([]any) {
+		f, _ := x.(M)
+		has = has || f["cover"] != nil && f["cover"] != "" // //rattle:safe asks for it in a package without such a type too
 	}
 	if !has && len(out["blind"].([]string)) == 0 {
 		return nil, nil

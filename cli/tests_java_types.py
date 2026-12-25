@@ -78,7 +78,7 @@ record NonZero(int v) {}
 # name: (the files beside SMALL, the exit status, a text that has to be there)
 CASES = {
     "none": ({"A.java": "package p; class A { int f(int x) { return 1 / x; } }"}, 0, "ok"),
-    "used": ({"A.java": "package p; class A { static int f(int x, NonZero n) { return x / n.v(); } }"}, 0, "1 of 1 functions covered"),
+    "used": ({"A.java": "package p; class A { static int f(int x, NonZero n) { return x / n.v(); } }"}, 0, "1 of 1 functions have to be covered"),
     "typo": ({"A.java": "package p; class A {\n//rattle:sfae\nstatic void f() {} }"}, 1, "is not understood"),
     "reason": ({"A.java": "package p; class A {\n//rattle:trust\nstatic void f() {} }"}, 1, "needs a reason"),
     "nowhere": ({"A.java": "package p; class A {\nstatic void f() {\n//rattle:safe\n} }"}, 1, "stands above nothing"),

@@ -190,3 +190,14 @@ for i in range(3):
     typed(i)  # want
 COUNT = 30
 typed(COUNT)  # want
+if COUNT:
+    typed(COUNT)  # want
+elif typed(LIMIT):  # want
+    pass
+else:
+    from other import typed as again
+    again(0)  # want
+with open(WHERE) as f:
+    typed(int(f.read()))  # want
+if __name__ == "__main__":
+    typed(0)  # want

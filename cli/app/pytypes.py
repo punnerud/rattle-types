@@ -79,13 +79,15 @@ class File:
         self.comments()
 
     def top(self, body):
-        """Statements of the module's top level; inside `if` and `try` too, where a name may be bound twice (then `once` says no)."""
+        """Statements of the module's top level; inside `if`, `try`, `with`, loops and `match` too, where a name may be bound twice (then
+        `once` says no)."""
         for n in body:
             yield n
-            for part in ("body", "orelse", "finalbody") if isinstance(n, (ast.If, ast.Try)) else ():
-                yield from self.top(getattr(n, part))
-            for h in getattr(n, "handlers", ()) if isinstance(n, ast.Try) else ():
-                yield from self.top(h.body)
+            if not isinstance(n, (*FUNCS, ast.ClassDef)):
+                for part in ("body", "orelse", "finalbody"):
+                    yield from self.top(getattr(n, part, ()))
+                for h in (*getattr(n, "handlers", ()), *getattr(n, "cases", ())):
+                    yield from self.top(h.body)
 
     def scope_of(self, n):
         """The function, lambda, class or module that n stands in."""

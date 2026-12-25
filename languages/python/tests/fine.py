@@ -139,3 +139,11 @@ class Shop:
 
 
 print(share(100, 3) + typed(LIMIT // 2))
+
+try:
+    import tomllib
+except ImportError:
+    tomllib = None
+
+if __name__ == "__main__":
+    print(share(1, 1))

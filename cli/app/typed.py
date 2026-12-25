@@ -48,7 +48,7 @@ def human(doc):
     out = [f"{p['file']}:{p['line']}:{p['column']}: {p['what']}" for p in doc["problems"]]
     for name, x in doc["languages"].items():
         out += [f"trusted, not checked: {f}:{l}: {n} ({why})" for f, l, n, why in x["trusted"]]
-        out.append(f"{name}: {x['covered']} of {x['functions']} functions covered" + (f", {len(x['trusted'])} trusted" if x["trusted"] else "")
+        out.append(f"{name}: {x['covered']} of {x['functions']} functions have to be covered" + (f", {len(x['trusted'])} trusted" if x["trusted"] else "")
                    + (f"; judged by {doc['judged_by']}" if doc["judged_by"] else ""))
     n = len(doc["problems"])
     return out + [f"{n} problem(s)" if n else "ok"]

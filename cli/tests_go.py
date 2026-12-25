@@ -74,13 +74,23 @@ def build(tmp):
     code, out = run([GO, "build", "-tags", "rattle_holes", "./..."], go)
     ok(code == 0, f"plain Go builds the same code {out[:300]}")
     for name, text, word in (("typo", "//rattle:typ self > 0\ntype T int\n", "not understood"), ("words", "//rattle:type self is big\ntype T int\n\nvar X T = 1\n", "not understood"),
-                             ("text", "//rattle:type self > 0\ntype T string\n\nvar X T\n", "no integer type")):
+                             ("text", "//rattle:type self > 0\ntype T string\n\nvar X T\n", "no integer type"),
+                             ("lone", "//rattle:safe\nfunc F(a, b int) int { return a / b }\n", "is marked //rattle:safe")):      # no type anywhere in the package
         d = tmp / name
         d.mkdir()
         (d / "go.mod").write_text("module example.com/x\n\ngo 1.24\n")
         (d / "x.go").write_text("package x\n\n" + text)
         code, out = tool(d, "go", "build", "./...")
-        ok(code != 0 and word in out, f"{name}: a comment that cannot be meant stops the build {'' if word in out else out[:300]}")
+        ok(code != 0 and word in out, f"{name}: {'a function marked safe is covered with no type near it' if name == 'lone' else 'a comment that cannot be meant stops the build'} {'' if word in out else out[:300]}")
+
+
+    d = tmp / "path"                                           # a package whose path ends in .go, as github.com/nats-io/nats.go
+    (d / "nats.go").mkdir(parents=True)
+    (d / "go.mod").write_text("module example.com/x\n\ngo 1.24\n")
+    (d / "nats.go" / "n.go").write_text("package nats\n\n//rattle:safe\nfunc F(a int) int { return a + 1 }\n")
+    (d / "x.go").write_text('package x\n\nimport nats "example.com/x/nats.go"\n\nvar X = nats.F(1)\n')
+    code, out = tool(d, "go", "build", "./...")
+    ok(code == 0, f"a package path that ends in .go is no file {out[:300]}")
 
 
 # ---------------------------------------------------------------- random programs
