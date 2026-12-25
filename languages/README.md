@@ -7,8 +7,8 @@ turn it on, and what is not covered.
 |---|---|---|---|---|
 | [Go](go/README.md) | **yes** | **yes, plain `go build`** | index, slice, division, shift, nil, `panic`, and everything a typed function calls | **yes** |
 | [Python](python/README.md) | **yes** | in CI or a hook: `rtcheck types` | **everything a typed function does and calls**; elsewhere index, division, shift | yes, not yet for conditions |
-| [Java](java/README.md) | not yet | no | index, division | no |
-| [Kotlin](kotlin/README.md) | not yet | no | index, division | no |
+| [Java](java/README.md) | **yes** | in CI or a build task: `rtcheck types` | **everything a typed method does and calls**; elsewhere index, division | no |
+| [Kotlin](kotlin/README.md) | **yes** | in CI or a build task: `rtcheck types` | **everything a typed function does and calls**; elsewhere index, division | no |
 | [C](c/README.md) | not yet | no | index, division, shift, overflow, null | no |
 | [SQL](sql/README.md) | no | no | the rewrite rules of query plans, not the queries | no |
 | Rust, C++, C# | no adapter yet | | | |

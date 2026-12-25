@@ -1584,4 +1584,9 @@ reader found every read, and the check of the rest, are tested and not proved.
 second, strict reader that knows the type of every expression from the annotations and refuses what is not on its list. An
 independent walk by Python's scopes lists every use of a typed function: a use that cannot be followed is an error.
 
+**Java** (`javaport/jcover.py`, `cli/app/jtypes.py`) gets every name and type from javac, which compiles all given files together.
+**Kotlin** (`javaport/kmust.py`, `kmodel.py`, `cli/app/ktypes.py`) has the parser only: names are looked up in the given files, and one
+that could mean two things is refused. Both take values from outside the files as they come: reflection and other JVM code can
+make a forbidden one.
+
 For the next language, the adapter must give the same three nodes and an independent list of the places that make a value.

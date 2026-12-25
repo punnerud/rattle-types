@@ -668,7 +668,7 @@ def parser():
     cs.set_defaults(run=multi.cmd_claims)
     g = sub.add_parser("guard", parents=[common, nc, who], help="for a pre-commit hook or CI: the staged change against the claims of others and against its own old results; exit 1 if blocked", **more)
     g.set_defaults(run=multi.cmd_guard)
-    ty = sub.add_parser("types", parents=[common, kern], help="Rattle types in Python and Kotlin: every value of a type with a condition must meet it, and a function that has one is covered whole")
+    ty = sub.add_parser("types", parents=[common, kern], help="Rattle types in Python, Java and Kotlin: every value of a type with a condition must meet it, and a function that has one is covered whole")
     ty.add_argument("paths", nargs="*", metavar="PATH")
     ty.set_defaults(run=typed.cmd_types)
     go = sub.add_parser("go", parents=[kern], help="go build (test, run, install) where a value that is not shown to meet its Rattle type stops the build; `go setup`: for plain `go build`")
