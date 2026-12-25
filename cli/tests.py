@@ -662,7 +662,7 @@ def check_alone(t, fx):
              "sys.argv = sys.argv[1:]\nrunpy.run_path(sys.argv[0], run_name='__main__')\n")
     out, env = [], {k: v for k, v in os.environ.items() if k != "RTCHECK_INDEX"}
     run = lambda *argv: subprocess.run([sys.executable, "-I", "-c", guard, t.pyz, *argv], cwd=fx["plain"], env=env, capture_output=True, text=True)
-    for argv in (["self-test"], ["check", "sample.py", "--json"], ["check", "sample.py", "--project", "--json"], ["similar", "sample.py::half", "--json"], ["version"]):
+    for argv in (["self-test"], ["check", "sample.py", "--json"], ["check", "sample.py", "--project", ".", "--json"], ["types", "sample.py"], ["similar", "sample.py::half", "--json"], ["version"]):
         p = run(*argv)
         if p.returncode or "NETWORK USED" in p.stdout + p.stderr:
             out.append(f"{' '.join(argv)} without a network: exit {p.returncode} {(p.stdout + p.stderr)[-200:]}")

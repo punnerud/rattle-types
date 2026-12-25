@@ -53,6 +53,7 @@ rtcheck release ID... | --all [--agent LABEL] [--delete] [--json]
 rtcheck claims [--all] [--no-refs] [--json]
 rtcheck merge-check BASE A B | --into TARGET [BRANCH]  [--fail-on conflict|cannot-tell]... [--json]
 rtcheck guard [--agent LABEL] [--no-refs] [--json]
+rtcheck types PATH... [--antt PATH --rattle DIR] [--json]           # Rattle types in Python: languages/python
 rtcheck go [--antt PATH --rattle DIR] setup | build ... | test ... | run ...       # Rattle types in Go: languages/go
 rtcheck hook install|show|uninstall [--agent LABEL] [--tool PATH] [--python NAME] [--force]
 ```
@@ -674,6 +675,7 @@ and removes it afterwards. `proved (local)` is about the function alone in its m
 python3 -I cli/tests.py                   # 25 checks and 25 planted faults; needs git; 35 minutes on the efficiency cores of a busy machine
 python3 -I cli/tests.py --only agents     # the build and the six checks of the multi-agent commands, with their 13 faults
 python3 -I cli/tests_go.py                # Rattle types in Go, go build and merge-check for Go; needs Go; half a minute
+python3 -I cli/tests_python_types.py      # Rattle types in Python; half a minute
 python3 -I cli/tests.py --update-golden   # after a change of the output that is meant: review cli/golden
 ```
 

@@ -21,7 +21,7 @@ EXIT_OK, EXIT_FAIL_ON, EXIT_USAGE, EXIT_INTERNAL = 0, 1, 2, 3
 MANIFEST = {
     "shared": ("__init__", "assume", "borrow", "check", "demand", "formulas", "hashing", "linear", "project", "prove",
                "cover", "refine", "templates", "tree", "types"),
-    "pyport": ("__init__", "check", "core", "declared", "evaluate", "front", "lang", "layout", "loose", "mapkeys", "project", "refute"),
+    "pyport": ("__init__", "check", "core", "declared", "evaluate", "front", "lang", "layout", "loose", "mapkeys", "project", "refute", "strict"),
     "index": ("__init__", "coretree", "features", "files", "query", "store", "validate"),
     "goport": ("__init__", "godump", "golower", "planted", "proposed", "rules"),
     "javaport": ("__init__", "jlower", "jvm_run", "klower", "ktdump", "planted", "proposed", "resolve", "rules"),

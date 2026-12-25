@@ -6,7 +6,7 @@ turn it on, and what is not covered.
 | Language | Ready types and types of your own | Stops the ordinary build | What is checked | `merge-check` |
 |---|---|---|---|---|
 | [Go](go/README.md) | **yes** | **yes, plain `go build`** | index, slice, division, shift, nil, `panic`, and everything a typed function calls | **yes** |
-| [Python](python/README.md) | reads your annotations | no | index, division, shift | yes |
+| [Python](python/README.md) | **yes** | in CI or a hook: `rtcheck types` | **everything a typed function does and calls**; elsewhere index, division, shift | yes, not yet for conditions |
 | [Java](java/README.md) | not yet | no | index, division | no |
 | [Kotlin](kotlin/README.md) | not yet | no | index, division | no |
 | [C](c/README.md) | not yet | no | index, division, shift, overflow, null | no |
@@ -17,4 +17,6 @@ turn it on, and what is not covered.
 What cannot be covered is an error and never a silent gap; the only way past it is a comment with a reason that anyone can search for.
 
 A new language needs its own parser's syntax tree, an adapter to `shared/tree.py`, and tests against the real language.
+The rule itself is `shared/cover.py`, and conditions are read by `shared/refine.py`: an
+adapter only says what a function does and where values of such a type are made.
 `goport/` and `cport/` are the newest examples, and DESIGN.md 14 has the whole path to Rattle's MIR.

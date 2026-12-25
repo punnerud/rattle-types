@@ -110,7 +110,7 @@ def due(tree, is_covered):
         if isinstance(x, refine.Meets):
             yield "type", *x.at[:2], x
         elif is_covered:
-            kind = "division" if isinstance(x, T.Op) and x.op in T.DIVISIONS else "shift" if isinstance(x, T.Op) and x.op in T.SHIFTS else "nil" if isinstance(x, T.NonNil) else None
+            kind = "division" if isinstance(x, (T.Op, T.Aug)) and x.op in T.DIVISIONS else "shift" if isinstance(x, (T.Op, T.Aug)) and x.op in T.SHIFTS else "nil" if isinstance(x, T.NonNil) else None
             if kind:
                 yield kind, *x.at[:2], x
 

@@ -1,19 +1,96 @@
 # Python
 
-```sh
-rtcheck check pkg/                    # each function alone
-rtcheck check pkg/ --project          # with the project around it: annotations, calls and what callers must give
-rtcheck merge-check main one-branch other-branch
+Write the condition where Python has a place for it, in `Annotated`:
+
+```python
+from typing import Annotated
+
+NonZero = Annotated[int, "self != 0"]
+
+def share(total: int, n: NonZero) -> int:
+    return total // n          # cannot divide by zero
 ```
 
-Every division, item access and shift gets an answer: a proof plan (or, with `--antt`, a proof that Rattle's proof checker
-accepted), the reason why there is none, or the condition that callers must meet. Nothing is imported or run.
+`rtcheck types src/` then fails where a value might break it, in any function of the files:
 
-**Types.** With `--project` your ordinary annotations are read. Python does not enforce them, so a result that rests on one says so
-(`declared`). There are no Rattle types with conditions for Python yet, and a function is not covered as a whole as in
-[Go](../go/README.md).
+```
+shop/a.py:12:23: not shown to be a NonZero: NonZero needs self != 0. It is one only if x != 0. Test the value first
+```
 
-**Not covered:** exceptions other than those of `//`, `%`, `/`, indexing and shifts; anything that depends on code that the
-adapter does not know, which is reported as a guess and never as a proof.
+To Python, mypy and Pyright `NonZero` is `int`. Nothing is imported or run, and nothing changes at run time.
 
-The adapter is `pyport/`, and [cli/README.md](../../cli/README.md) has every command.
+**This is an addition to mypy or Pyright and does not replace them.** They check that a value is an `int`; this checks what the
+number may be, and that a function cannot raise. It takes plain annotations as true, so run both.
+
+## Turn it on
+
+Needs Python 3.12 or later for the tool.
+
+```sh
+rtcheck types src/             # exit status 1 if anything is wrong: for CI, or before a commit
+```
+
+Python has no build that could stop, so the check is only as good as the place where you run it. Give it all files that call typed
+functions: a caller that it does not see is not checked. `--antt PATH --rattle DIR` has Rattle's proof checker judge every proof;
+without it the answers are those of rattle-types' own prover.
+
+## What is guaranteed
+
+**A function that has a Rattle type is covered as a whole, and so is everything it calls.** It "has" one if such a type is in its
+signature or is named in its body. In it, and in whatever it calls, no exception can be raised: no index out of range, no missing
+key, no division by zero, no `None` where a number is needed, no name that is not set yet, no `raise` or failing `assert` that can
+be reached. What the checker does not read is an error, and so is a call to anything that is not covered.
+
+In **every** function of the files, a value that is given to a parameter with a condition must be shown to meet it. A typed function
+that is passed on as a value (`map(share, xs)`, `f = share`, a decorator) is an error, since its calls cannot be followed.
+
+A covered function needs annotations on its parameters and its result. It may use `int`, `bool`, `float`, `str`, `bytes`, `None`,
+`Optional`, `list`, `dict`, `set` and `tuple`; `if`, `while`, `for`, `assert`, comprehensions, f-strings without a format; and
+those built-in functions and methods that cannot raise.
+
+**Not covered:** running out of memory or stack; loops without end; numbers too large for Python to turn into a `float` or a text;
+whether the result is the one you meant; plain types that are wrong (mypy's work); a subclass of `int` with rules of its own;
+`getattr`, `globals()`, `exec`, and code outside the files that changes a module. A type from an installed package is not seen:
+copy it into your project.
+
+## The way out
+
+```python
+# rattle:trust printing does not raise here
+def show(n: NonZero) -> None:
+    print(n)
+```
+
+Nothing in this function is checked. The reason is required, every run lists the trusted functions, and `grep -rn rattle:trust`
+finds them. **Not read yet** in a covered function: classes and methods, `try`, `with`, lambdas and nested functions, generators,
+decorators, `match`, library calls, `pop`, and a condition inside `list[...]`. A function without Rattle types may use all of them.
+
+## Ready types
+
+[`rattle_num.py`](rattle_num.py) has `NonZero`, `Positive`, `Natural`, `Percent`, `Port`, `Month`, `Hour`, `Minute` and `Second`, and
+a function for each that tests a number from outside: `to_non_zero(x)` gives `None` if it does not fit.
+
+## Types of your own
+
+The ready types use nothing that you cannot use yourself. A condition compares `self` with whole numbers or with names that the
+module sets once, joined by `and`:
+
+```python
+SEATS = 40
+Seat = Annotated[int, "1 <= self <= SEATS"]
+```
+
+A condition that is not understood is an error. Mark a function that has no such type and is to be covered anyway with
+`# rattle:safe` on the line above it.
+
+## The other commands
+
+`rtcheck check pkg/` lists every division, item access and shift in ordinary code, with a proof plan, the reason why there is none,
+or the condition that callers must meet; `--project` adds annotations and calls. `rtcheck merge-check` says whether two branches
+collide, but does not look at conditions in `Annotated` yet: run `rtcheck types` on the merged code.
+
+## How it is tested
+
+`python3 -I cli/tests_python_types.py`: 102 ways to break the promise, each of which must be an error, and no other line; ordinary
+code that must pass; and random functions that Python then runs on many arguments, where no accepted one may raise or give a
+forbidden value.

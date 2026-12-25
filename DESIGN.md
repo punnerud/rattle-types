@@ -1564,7 +1564,7 @@ Built for Go first; `shared/refine.py` holds the parts that belong to no languag
 - **`Never`**: no run may reach this place. An obligation of kind `panic`; the proof is that the facts on the path contradict
   each other.
 
-**The rule of cover.** A function that has a Rattle type, and every function of its package that it calls, is covered as a whole:
+**The rule of cover** (`shared/cover.py`, one for all languages). A function that has a Rattle type, and every function of its package that it calls, is covered as a whole:
 each obligation must be shown with nothing moved to the caller, code that the adapter cannot read is an error, and so is a call
 that leaves what is covered. Go's packages are built one at a time, so a call into another package rests on what that package
 says at the declaration (a Rattle type in the signature, or `//rattle:safe`), and its own build checks that. The list of standard
@@ -1576,5 +1576,9 @@ can make a value of such a type. What the lowering has no obligation for is repo
 **Merging.** What was checked of a declaration on one side holds in the merge if its text, whether it is covered, and the
 interface of everything it reads are the same there. The rest is checked again in the merged code. A side is taken to be free of
 errors of its own.
+
+**Python** (`pyport/strict.py`, `cli/app/pytypes.py`). Python can raise at almost any expression, so a covered function is read by a
+second, strict reader that knows the type of every expression from the annotations and refuses what is not on its list. An
+independent walk by Python's scopes lists every use of a typed function: a use that cannot be followed is an error.
 
 For the next language, the adapter must give the same three nodes and an independent list of the places that make a value.

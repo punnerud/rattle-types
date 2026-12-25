@@ -31,7 +31,8 @@ automatically where possible, and recheck only what changed. Porting single func
 `source -> the language's own AST -> core tree -> Rattle -> MIR -> verdict`
 
 Each language has its own page with what is checked, how to turn it on and what is missing: **[languages/](languages/README.md)**.
-Go is the furthest: types with conditions, ready ones and your own, that stop an ordinary `go build`.
+Go and Python have types with conditions, ready ones and your own. In Go they stop an ordinary `go build`; in Python
+`rtcheck types` checks them beside mypy or Pyright.
 
 | Language | AST to core tree | Obligations checked with AnTT | Core tree to MIR (`compile/`) |
 |---|---|---|---|

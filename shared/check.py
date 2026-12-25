@@ -1119,6 +1119,8 @@ class Run:
     # ---- unknown code that only an operand of unknown type can bring in
     def operator(self, s, *vs):
         """An operator, test, attribute or iteration meets these values. One of unknown type may run any code."""
+        if getattr(self.claims, "plain", False):   # the adapter knows every type, and all are the language's own (pyport/strict.py)
+            return
         if any(v.kind not in SCALAR and v.kind not in ("range", "ref") for v in vs):
             s.forget(under=frozenset({OPERATORS}))
 
@@ -1852,6 +1854,8 @@ class Run:
             site.stuck.append("the value is no number")
             return v
         site.goals.append(Goal(tuple(refine.formula(op, n, Lin(c)) for op, c in e.conds), s.hyps, frozenset(v.tags), s.typed))
+        if not n.parts:                            # a constant: the type adds nothing, and one that breaks it would hide what comes after
+            return v
         return self.as_declared(s, e, v)
 
     def never(self, s, e):
