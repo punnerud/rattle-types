@@ -28,6 +28,8 @@ jobs:
       - name: The command that people install
         run: rattle-types --version && rattle-types languages
       - run: python src/cli/tests_languages.py
+      - name: The command, from init to pull requests
+        run: python src/cli/tests_commands.py
       - name: The front page tells the truth
         run: python src/anyport/progress.py --check
   compilers:

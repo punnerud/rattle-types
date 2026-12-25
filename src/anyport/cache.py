@@ -5,8 +5,9 @@ tree holds all that the answer depends on: the types of its parameters, and of t
 keeps its answer, and a new version of the tool starts afresh.
 
   local    RATTLE_TYPES_CACHE, or a folder of the user's own cache
-  remote   RATTLE_TYPES_CACHE_URL (off unless it is set): GET URL/KEY, and PUT with RATTLE_TYPES_CACHE_TOKEN if that is set too. Nothing of
-           the code is sent, only the hash and the answer. But whoever can write there can say "checked": use a server that you trust.
+  remote   RATTLE_TYPES_CACHE_URL (off unless it is set): GET URL/KEY, and PUT with RATTLE_TYPES_CACHE_TOKEN if that is set too. Only
+           "all is well" is sent, with the hash: which kinds of operation stand on which lines of the function. No name, no text and no
+           number of the code, and nothing at all about a function with a problem. But whoever can write there can say "checked": use a server that you trust.
 """
 import hashlib
 import json
@@ -121,7 +122,8 @@ class Cache:
 
     def put(self, key, doc):
         self.keep(key, doc)
-        if self.url and self.token and self.down is None:
+        doc = bare(doc)
+        if doc and self.url and self.token and self.down is None:
             q = urllib.request.Request(f"{self.url}/{key}", json.dumps(doc).encode(), {"Content-Type": "application/json", "Authorization": f"Bearer {self.token}"}, method="PUT")
             try:
                 urllib.request.urlopen(q, timeout=5).close()
@@ -139,6 +141,13 @@ class Cache:
                 self.put(key, got)
             return {"too_large": got["too_large"], "sites": [{**s, "line": s["line"] + line} for s in got["sites"]]}
         return ask
+
+
+def bare(doc):
+    """What may leave the machine: an answer without a word of the code, or None where something is wrong in it, as that needs words."""
+    if doc["too_large"] or any(s["status"] not in ("planned", "proved (local)", "no obligation") or s["moved_to_caller"] for s in doc["sites"]):
+        return None
+    return {"key": doc["key"], "too_large": False, "sites": [{**{k: s[k] for k in ("kind", "line", "col", "status", "moved_to_caller")}, "local": {}} for s in doc["sites"]]}
 
 
 class Off:

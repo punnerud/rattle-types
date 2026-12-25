@@ -391,18 +391,26 @@ class Checked:
 
     def __init__(self, p, files, project, findings):
         self.p, self.out, self.warnings, self.files, self.findings = p, [], [], [], findings
-        self.strict = {}
+        self.strict, quiet = {}, []                            # quiet: files that say nothing of types, but may call a function that does
         for path, data in files:
             types, strict, _ = project.of(path)
+            if b"rattle" not in data and not strict:           # parsed only if it may call a function that has a line
+                quiet.append((path, data, types))
+                continue
             f = File(p, path, data, types)
             if self.speaks(f) or strict:
                 self.files.append(f)
                 self.strict[path] = strict
                 self.out += f.bad
+            else:
+                quiet.append((path, data, types))
         self.by = {}
         for f in self.files:
             for g in f.functions:
                 self.by.setdefault(g.name, []).append((f, g))
+        typed = [g.name.encode() for f in self.files for g in f.functions if g.sig and not g.why]
+        fold = lambda data: data.lower().replace(b"-", b"_") if p.name == "cobol" else data.lower() if p.ignores_case else data
+        self.quiet = [File(p, path, data, types) for path, data, types in quiet if any(n in fold(data) for n in typed)]
 
     def speaks(self, f):
         return any(g.said or g.trust for g in f.functions) or f.bad
@@ -435,6 +443,8 @@ class Checked:
                 covered += not g.trust
                 units.append(self.one(f, g))
             self.outside(f)
+        for f in self.quiet:
+            self.outside(f, True)
         self.units = units
         words = WORDS(self.p)
         KEEP[0], before = 4 * CAP, KEEP[0]                     # its functions are small, and every number that may go round makes three paths
@@ -442,7 +452,7 @@ class Checked:
             self.out += cover.problems(units, self.findings, words)
         finally:
             KEEP[0] = before
-        return sorted(set(self.out)), {"covered": covered, "functions": sum(len(f.functions) for f in self.files), "warnings": sorted(set(self.warnings)),
+        return sorted(set(self.out)), {"files": len(self.files), "covered": covered, "functions": sum(len(f.functions) for f in self.files), "warnings": sorted(set(self.warnings)),
                                        "trusted": [(f.path, g.line, g.name, g.trust) for f in self.files for g in f.functions if g.trust and g.sig]}
 
     def one(self, f, g):
@@ -486,18 +496,37 @@ class Checked:
                 out.append((line, c.start_point[1] + 1, "an item that the checker did not come to: is this code ever reached?"))
         return tuple(out)
 
-    def outside(self, f):
+    def means(self, f, got, recv, name):
+        """Is it that function that is called? Not where the file has one of its own by the name, and `x.split()` is no call of our
+        `split` unless x is the module, class or folder that it stands in."""
+        h, g = got
+        if h is not f and any(x.name == g.name for x in f.functions):
+            return False
+        if recv is None:
+            return True
+        where = os.path.abspath(h.path)
+        homes = {os.path.splitext(os.path.basename(where))[0], os.path.basename(os.path.dirname(where)), *(text(c) for c in self.classes(g.node))}
+        return re.split(r"\.|::|->", text(recv))[-1].lstrip("$").lower() in {x.lower() for x in homes}
+
+    def classes(self, n):
+        while (n := n.parent) is not None:
+            if "class" in n.type or "module" in n.type or "object" in n.type:
+                c = n.child_by_field_name("name")
+                if c is not None:
+                    yield c
+
+    def outside(self, f, quiet=False):
         """Calls of functions with a rattle line from code that has none: nobody shows that the arguments fit."""
         inside = [(g.node.start_byte, (g.body or g.node).end_byte) for g in f.functions if g.sig and not g.why and not g.trust]
         for c in walk(f.tree):
             if f.syntax.what(c) != "call" or any(a <= c.start_byte < b for a, b in inside):
                 continue
             try:
-                _, name, args = f.syntax.callee(c)
+                recv, name, args = f.syntax.callee(c)
             except (Refused, IndexError, AttributeError):
                 continue
             got = [(h, g) for h, g in self.by.get(self.p.fold(name), []) if g.sig and not g.why]
-            if len(got) != 1 or not any(t[0] == "must" or t[0] == "opt" and t[1][0] == "must" for _, t in got[0][1].sig.params):
+            if len(got) != 1 or len(args) != len(got[0][1].sig.params) or not self.means(f, got[0], recv, name) or not any(t[0] == "must" or t[0] == "opt" and t[1][0] == "must" for _, t in got[0][1].sig.params):
                 continue
             sig, at = got[0][1].sig, place(c)
             unknown = False
@@ -510,9 +539,11 @@ class Checked:
                 except (Refused, IndexError, AttributeError):
                     v = ("?",)
                 if v[0] == "int":
-                    if not refine.holds(t[2], v[1]):
+                    if quiet and not refine.holds(t[2], v[1]):
+                        unknown = True                         # the name may be another one there: nothing says that the file knows the types
+                    elif not refine.holds(t[2], v[1]):
                         self.out.append((f.path, at[0], at[1] + 1, f"{v[1]} is no {t[1]}: {t[1]} needs {refine.shown(t[2])}"))
                 else:
                     unknown = True
             if unknown:
-                (self.out if self.strict[f.path] else self.warnings).append((f.path, at[0], at[1] + 1, f"{name} is called by code without a rattle line, so nobody shows that its arguments fit"))
+                (self.out if self.strict.get(f.path) else self.warnings).append((f.path, at[0], at[1] + 1, f"{name} is called by code without a rattle line, so nobody shows that its arguments fit"))

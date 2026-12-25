@@ -77,10 +77,9 @@ def run(files, kept, judge=None, project=None):
     by, doc = {}, {"problems": [], "warnings": [], "trusted": [], "languages": {}}
     findings = asked(judge)
     for path, data in files:
-        if b"rattle" in data or project.of(path)[1]:
-            p = check.language_of(path, data)
-            if p is not None:
-                by.setdefault(p.name, []).append((path, data))
+        p = check.language_of(path, data)
+        if p is not None:
+            by.setdefault(p.name, []).append((path, data))
     for name, some in sorted(by.items()):
         p = BY[name]
         out, facts = check.Checked(p, some, project, kept.around(name, findings(p))).run()
@@ -88,7 +87,7 @@ def run(files, kept, judge=None, project=None):
         doc["warnings"] += facts["warnings"]
         doc["trusted"] += facts["trusted"]
         if facts["covered"] or facts["trusted"] or out:
-            doc["languages"][p.title] = {"files": len(some), "covered": facts["covered"], "functions": facts["functions"]}
+            doc["languages"][p.title] = {"files": facts["files"], "covered": facts["covered"], "functions": facts["functions"]}
     doc["problems"] += project.problems
     for k in ("problems", "warnings"):
         doc[k] = sorted(set(doc[k]))
