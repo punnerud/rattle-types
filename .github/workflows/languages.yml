@@ -1,4 +1,4 @@
-# The 25 languages: the tests on three systems, and every example run by its own compiler on Linux. Everything downloaded is cached.
+# The languages: the tests on three systems, and every example run by its own compiler on Linux. Everything downloaded is cached.
 name: languages
 on:
   push:
@@ -41,20 +41,22 @@ jobs:
         with: {python-version: "3.13", cache: pip, cache-dependency-path: pyproject.toml}
       - uses: actions/cache@v4
         id: tools
-        with: {path: .tools, key: tools-1-dart-scala3.10.1-bun}
-      - name: Dart, Scala and Bun
+        with: {path: .tools, key: tools-2-dart-scala3.10.1-bun-julia1.13.5-zig0.17.1}
+      - name: Dart, Scala, Bun, Julia and Zig
         if: steps.tools.outputs.cache-hit != 'true'
         run: |
           mkdir -p .tools && cd .tools
           curl -sfLo dart.zip https://storage.googleapis.com/dart-archive/channels/stable/release/latest/sdk/dartsdk-linux-x64-release.zip && unzip -q dart.zip && rm dart.zip
           curl -sfL https://github.com/scala/scala3/releases/download/3.10.1/scala3-3.10.1.tar.gz | tar xz
           curl -sfLo bun.zip https://github.com/oven-sh/bun/releases/latest/download/bun-linux-x64.zip && unzip -q bun.zip && rm bun.zip
+          curl -sfL https://julialang-s3.julialang.org/bin/linux/x64/1.13/julia-1.13.5-linux-x86_64.tar.gz | tar xz
+          curl -sfL https://ziglang.org/download/0.17.1/zig-x86_64-linux-0.17.1.tar.xz | tar xJ
       - uses: actions/cache@v4
         with: {path: ~/debs, key: "debs-1-${{ runner.os }}-${{ github.run_id }}", restore-keys: "debs-1-${{ runner.os }}-"}
-      - name: R, Octave, Lua, Pascal and Fortran
+      - name: R, Octave, Lua, Pascal, Fortran, Ada and COBOL
         run: |
           mkdir -p ~/debs/partial && sudo apt-get update -q
-          sudo apt-get install -qy --no-install-recommends -o Dir::Cache::archives="$HOME/debs" r-base-core octave lua5.4 fp-compiler fp-units-math gfortran
+          sudo apt-get install -qy --no-install-recommends -o Dir::Cache::archives="$HOME/debs" r-base-core octave lua5.4 fp-compiler fp-units-math gfortran gnat gnucobol
           sudo chown -R "$USER" ~/debs && rm -rf ~/debs/partial ~/debs/lock
       - run: pip install -q --disable-pip-version-check .
       - name: PostgreSQL
@@ -62,3 +64,26 @@ jobs:
       - name: Every language by its own compiler
         env: {LANG_PG: "postgresql:///t"}
         run: python src/anyport/real.py --all
+  action:                                      # the action as others use it: on code that is right, and on code that is not
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    defaults: {run: {shell: bash}}
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          mkdir -p demo/right demo/wrong
+          echo 'type Seats = 1 <= self <= 500' > demo/rattle.types
+          printf '# rattle: (total: int, seats: Seats) -> int\ndef each(total, seats):\n    return total // seats\n' > demo/right/a.py
+          printf '# rattle: (total: int, seats: int) -> int\ndef each(total, seats):\n    return total // seats\n' > demo/wrong/a.py
+      - uses: ./
+        with: {path: demo/right, overlap: "false"}
+      - uses: ./
+        id: wrong
+        continue-on-error: true
+        with: {path: demo/wrong, overlap: "false"}
+      - name: The wrong one was stopped
+        run: test "${{ steps.wrong.outcome }}" = failure

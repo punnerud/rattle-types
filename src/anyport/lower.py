@@ -103,7 +103,7 @@ class Signature:
 
     def face(self):
         """What a caller depends on."""
-        return repr((self.params, self.result, sorted(self.sizes.items())))
+        return repr((self.params, self.result, sorted(self.sizes.items()), getattr(self, "shape", None)))
 
 
 class Claims:
@@ -465,6 +465,19 @@ class Lower:
 
     e_or = e_and
 
+    def e_store(self, e, env):
+        """COBOL: a number on its way into a PICTURE. Decimals are cut off, and nothing else may be lost."""
+        _, shown, low, high, bits, x, n = e
+        tree, t = self.ex(x, env)
+        if t == FLOAT and tree[0] == "quotient":
+            tree, t = self.divide("trunc", *tree[1:])
+        if not whole(t):
+            raise Refused(n, f"{short(n)} is {say(t)}, and a whole number is needed")
+        lo, hi = between(tree)
+        if None not in (lo, hi) and low <= lo and hi <= high:
+            return tree, ("int", bits, True)
+        return refine.Meets(tree, shown, (("ge", low), ("le", high)), at=self.at(n)), ("int", bits, True)
+
     def e_un(self, e, env):
         if e[1] == "!":
             return self.cond(e, env)[0], BOOL
@@ -573,7 +586,15 @@ class Lower:
                 tree = T.Op("floordiv" if how == "trunc" else "floormod", a, b, at=at)
             elif not twice:                                    # the two ways of rounding agree here, and more is known of the first
                 tree = T.Choose(T.Logic("and_value", (zero("ge", a, 0), zero("gt", b, 0)), at=at), T.Op("floordiv" if how == "trunc" else "floormod", a, b, at=at), tree, at=at)
-        if how in ("floormod", "truncmod") or self.p.int[1] is None or isinstance(b, T.Const) and b.v != -1:
+        w = t if t != LIT and t[1] is not None else self.p.int
+        rest = how in ("floormod", "truncmod")
+        if ("%" if rest else "/") in self.p.edge and w[1] is not None and w[2] and not (isinstance(b, T.Const) and b.v != -1) \
+                and not (between(b)[0] or -1) >= 0 and between(b)[0] != 0 and not (between(a)[0] is not None and between(a)[0] > limits(w)[0]):
+            if twice:
+                raise Refused(n, f"{short(n)}: a call inside a division: give its result a name first")
+            minus = T.Fits(w[1], w[2], T.Un("neg", a, at=at), at=at)      # the least number by -1 stops the program, also for the rest
+            return T.Choose(zero("eq", b, -1), T.Op("floormod", minus, T.Const(1, at=at), at=at) if rest else minus, tree, at=at), t if t != LIT else self.p.int
+        if rest or self.p.int[1] is None or isinstance(b, T.Const) and b.v != -1:
             return tree, t if t != LIT else self.p.int
         if (self.p.over if t[-1] or t == LIT else "wrap") == "wrap":
             return self.fit(tree, t, n)

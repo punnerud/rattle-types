@@ -3,7 +3,7 @@
 <!-- shared -->
 There are two ways, and they can stand in the same project.
 
-**The comment that is the same in all 25 languages** (`rattle-types`, see [the front page](../../README.md)):
+**The comment that is the same in all languages** (`rattle-types`, see [the front page](../../README.md)):
 
 ```java
 // rattle: (total: Money, seats: Seats) -> int

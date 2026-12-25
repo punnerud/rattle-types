@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "rattle-types"
 version = "0.3.0"
-description = "One type system for 25 languages: write in a comment what a number may be, and have it checked"
+description = "One type system for 29 languages: write in a comment what a number may be, and have it checked"
 readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE"]

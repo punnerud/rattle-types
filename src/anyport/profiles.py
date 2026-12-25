@@ -11,6 +11,7 @@ languages/tests/ runs every rule against the real language.
 import re
 from dataclasses import dataclass, field
 
+from . import cobol, words
 from .syntax import LEVEL, Refused, place, short, text, walk
 
 I16, I32, I64, U8, U32, U64, DOUBLE, BIG = *(("int", b, True) for b in (16, 32, 64)), *(("int", b, False) for b in (8, 32, 64)), ("int", 54, True), ("int", None, True)
@@ -19,7 +20,7 @@ TRUNC = {"/": "trunc", "%": "truncmod"}
 C_WIDTHS = {"int": I32, "long": I64, "short": I16, "int64_t": I64, "int32_t": I32, "uint32_t": U32, "uint64_t": U64, "uint8_t": U8, "size_t": U64, "unsigned": U32,
             "NSInteger": I64, "NSUInteger": U64, "ptrdiff_t": I64}
 FUNCTIONS = ("function_declaration function_definition method_declaration function_item method singleton_method subroutine_declaration_statement function_statement defProc function "
-             "subroutine function_signature create_function constructor_declaration local_function_statement method_definition arrow_function function_expression").split()
+             "subroutine function_signature create_function subprogram_body program_definition constructor_declaration local_function_statement method_definition arrow_function function_expression").split()
 
 
 @dataclass(eq=False)
@@ -58,6 +59,7 @@ class Profile:
     least: int = None                # the lowest number, where it is not the one that the bits give
     level: dict = field(default_factory=lambda: dict(LEVEL))      # how tightly operators bind
     regroup: bool = False            # the parser groups operators wrongly, so only `level` counts
+    edge: str = ""                   # "/" or "%": the least number by -1 is an error there, whatever `over` says
     hooks: dict = field(default_factory=dict)       # name -> function(syntax, node): what no table can say
 
     def __post_init__(self):
@@ -311,6 +313,152 @@ def r_range(s, n):
         return ("int", 1, n), ("call", "length", (e,), n) if text(n).startswith("seq_along") else e, True
     if ":" in [c.type for c in n.children]:
         raise Refused(n, f"{short(n)}: in R, 1:0 counts down. Use seq_len(n) or seq_along(xs)")
+
+
+def julia_expression(s, n):
+    if n.type == "index_expression":
+        k = s.named(n)
+        i = s.named(k[1])
+        if len(k) != 2 or k[1].type != "vector_expression" or len(i) != 1:
+            raise Refused(n, short(n))
+        return "index", s.expr(k[0]), s.expr(i[0]), n
+    if n.type in ("broadcast_call_expression", "do_clause", "tuple_expression", "open_tuple", "juxtaposition_expression"):
+        raise Refused(n, short(n))
+
+
+def julia_statement(s, n):
+    if n.type == "for_statement":
+        k = s.named(n)
+        if k[0].type != "for_binding" or len(k) > 2:
+            raise Refused(n, "a loop over more than one thing")
+        b = s.named(k[0])
+        return [s.over(s.name(b[0]), b[-1], s.block(k[1]) if len(k) > 1 else [], n)]
+    if n.type == "compound_assignment_expression":
+        a, op, b = s.kids(n)
+        if text(op) not in ("+=", "-=", "*=", "%="):
+            raise Refused(n, short(n))
+        x = s.expr(a)
+        return [("aug", x, text(op)[:-1], s.expr(b), n)]
+    if n.type in ("signature", "const_statement", "global_statement", "local_statement"):
+        if n.type == "local_statement":
+            return s.stmt(s.named(n)[0])
+        raise Refused(n, short(n))
+
+
+def julia_range(s, n):
+    if n.type == "range_expression":
+        k = s.named(n)
+        if len(k) != 2:
+            raise Refused(n, "a range with a step")
+        return s.expr(k[0]), s.expr(k[1]), True
+    if n.type == "call_expression" and (m := re.fullmatch(r"eachindex\((\w+)\)", text(n))):
+        return ("int", 1, n), ("call", "length", (("var", m[1], n),), n), True
+
+
+ZIG = {w: ("int", int(w[1:]), w[0] == "i") for w in ("i16", "i32", "i64", "u8", "u32", "u64")} | {"usize": U64, "isize": I64}
+ZIG_CALLS = {"divTrunc": "divtrunc", "divFloor": "divfloor", "rem": "truncmod", "mod": "floormod", "min": "min", "max": "max"}
+
+
+def zig_expression(s, n):
+    if n.type == "IfExpr":
+        k = [c for c in n.children if c.is_named]
+        if len(k) != 3 or k[0].type != "IfPrefix":
+            raise Refused(n, short(n))
+        return "if", s.expr(s.named(k[0])[0]), s.expr(k[1]), s.expr(k[2]), n
+    if n.type != "SuffixExpr":
+        return None
+    k = s.named(n)
+    if not k:
+        return {"true": ("bool", True, n), "false": ("bool", False, n), "null": ("none", n)}.get(text(n))
+    if k[0].type == "BUILTINIDENTIFIER":
+        name, args = text(k[0]).lstrip("@"), s.named(k[1]) if len(k) == 2 else ()
+        if name == "as" and len(args) == 2:
+            to, e = text(args[0]), args[1]
+            m = re.match(r"@intCast\s*\(", text(e))
+            inner = next((c for c in walk(e) if c.type == "FnCallArguments"), None) if m else None
+            if to not in ZIG:
+                raise Refused(n, short(n))
+            return "call", to, (s.expr(s.named(inner)[0] if inner is not None else e),), n
+        if name in ZIG_CALLS and len(args) == 2:
+            return "call", ZIG_CALLS[name], tuple(s.expr(a) for a in args), n
+        raise Refused(n, f"@{name}" + (": write @as(type, @intCast(...))" if name == "intCast" else ""))
+    e = s.expr(k[0])
+    for c in k[1:]:
+        if c.type == "FnCallArguments" and e[0] == "var":
+            e = "call", e[1], tuple(s.expr(a) for a in s.named(c)), n
+        elif c.type == "SuffixOp" and text(c).startswith("[") and len(s.named(c)) == 1 and ".." not in text(c):
+            e = "index", e, s.expr(s.named(c)[0]), n
+        elif c.type == "FieldOrFnCall" and re.sub(r"\s", "", text(c)) == ".len":
+            e = "call", "len", (e,), n
+        else:
+            raise Refused(n, short(n))
+    return e
+
+
+def zig_block(s, n):
+    """What stands behind an if or a loop: a block, or one statement."""
+    while n.type in ("BlockExpr", "Statement", "BlockExprStatement") and len(s.named(n)) == 1:
+        n = s.named(n)[0]
+    return [x for c in s.named(n) for x in zig_statement(s, c)] if n.type == "Block" else zig_statement(s, n)
+
+
+def zig_statement(s, n):
+    k = s.named(n)
+    if n.type in ("Statement", "LabeledStatement", "LoopStatement", "BlockExpr", "ErrorUnionExpr", "BlockExprStatement"):
+        if len(k) != 1 or any(text(c) in ("defer", "errdefer", "comptime", "nosuspend", "suspend", "inline") for c in n.children):
+            raise Refused(n, short(n))
+        return zig_statement(s, k[0])
+    if n.type == "Block":
+        return zig_block(s, n)
+    if n.type == "IfStatement":
+        if len(k) not in (2, 3) or len(s.named(k[0])) != 1:
+            raise Refused(n, short(n))
+        return [("if", s.expr(s.named(k[0])[0]), zig_block(s, k[1]), zig_block(s, k[2]) if len(k) == 3 else [], n)]
+    if n.type == "WhileStatement":
+        h = s.named(k[0])
+        if len(k) != 2 or len(h) > 2 or len(h) == 2 and h[1].type != "WhileContinueExpr":
+            raise Refused(n, short(n))
+        return [("while", s.expr(h[0]), zig_block(s, k[1]), zig_statement(s, s.named(h[1])[0]) if len(h) == 2 else [], n)]
+    if n.type == "ForStatement":
+        h = s.named(k[0])
+        over, who = s.named(h[0]), [c for c in s.named(h[-1])]
+        if len(k) != 2 or len(over) != 1 or len(who) != 1 or "*" in text(h[-1]):
+            raise Refused(n, "a loop over more than one thing")
+        r = s.named(over[0])
+        if len(r) == 2 and ".." in text(over[0]):
+            return [("range", text(who[0]), ("call", "usize", (s.expr(r[0]),), n), ("call", "usize", (s.expr(r[1]),), n), False, zig_block(s, k[1]), n)]
+        if len(r) != 1 or ".." in text(over[0]):
+            raise Refused(n, short(n))
+        return [("each", text(who[0]), s.expr(r[0]), zig_block(s, k[1]), n)]
+    if n.type == "VarDecl":
+        if len(k) < 2 or "=" not in [c.type for c in n.children]:
+            raise Refused(n, short(n))
+        i = next(c for c in n.children if c.type == "=")
+        kind = ZIG.get(text(k[1])) if len(k) == 3 else None
+        if len(k) > 3 or len(k) == 3 and kind is None and text(k[1]) != "bool" or n.children[0].type == "var" and len(k) != 3:
+            raise Refused(n, short(n))
+        return [("set", ("var", text(k[0]), k[0]), s.expr(k[-1]), kind, n)]
+    if n.type == "AssignExpr":
+        w = n.children[0].type
+        if w == "return":
+            return [("return", s.expr(k[0]) if k else None, n)]
+        if w in ("break", "continue") and not k:
+            return [(w, n)]
+        if len(k) == 3 and k[1].type == "AssignOp" and text(k[1]) in ("=", "+=", "-=", "*="):
+            a, e = s.expr(k[0]), s.expr(k[2])
+            if a[0] not in ("var", "index"):
+                raise Refused(n, short(n))
+            return [("set", a, e, None, n) if text(k[1]) == "=" else ("aug", a, text(k[1])[0], e, n)]
+        if len(k) == 1 and w not in ("break", "continue"):
+            return zig_statement(s, k[0])
+        raise Refused(n, short(n))
+    if n.type == "SuffixExpr":
+        if text(n).startswith("@panic"):
+            return [("stop", n)]
+        if text(n) == "unreachable":
+            return [("stop", n)]
+        return [("do", s.expr(n), n)]
+    raise Refused(n, f"{n.type}: {short(n)}")
 
 
 def matlab_statement(s, n):
@@ -728,5 +876,18 @@ ALL = [
       assigns={":=": "="}, native={"integer": I32, "longint": I32, "int64": I64, "cardinal": U32}, known={"length": "len", "high": "last", "min": "min", "max": "max", "abs": "abs"},
       hooks={"statement": pascal_statement}),
     P("lua", "Lua", (".lua",), "lua", "--", I64, division={"/": "float", "//": "floor", "%": "floormod"}, base=1, ops={"//": "//", "~=": "!="}, level=BITS, known={"#": "len", "math.min": "min", "math.max": "max", "math.abs": "abs"}, stops=("error",), assigns={"=": "="}, hooks={"statement": lua_statement, "expression": lua_expression}),
+    P("cobol", "COBOL", (".cbl", ".cob"), "cobol", "      *", ("int", 61, True), "trap", division={"/": "float"}, base=1, promote=61, ignores_case=True, known=cobol.KNOWN,
+      roles={"call_statement": "call"}, hooks={"callee": cobol.callee}),
+    P("julia", "Julia", (".jl",), "julia", "#", I64, division={"/": "float", "//": "trunc", "%": "truncmod"}, base=1, ops={"\u00f7": "//", "//": None, "&": None, "|": None, "<<": None, ">>": None},
+      level={"or": 1, "and": 2, **dict.fromkeys(("==", "!=", "<", "<=", ">", ">="), 3), "+": 8, "-": 8, "*": 9, "/": 9, "//": 9, "%": 9}, native={"Int": I64, "Int64": I64}, last_value=True,
+      known={"div": "divtrunc", "fld": "divfloor", "rem": "truncmod", "mod": "floormod", "min": "min", "max": "max", "abs": "abs", "length": "len", "lastindex": "len"},
+      stops=("error", "throw"), assigns={"=": "="}, hooks={"statement": julia_statement, "expression": julia_expression, "range": julia_range}),
+    P("zig", "Zig", (".zig",), "zig", "//", I32, "trap", infers=True, len=U64, level=BITS, native=ZIG,
+      known={**{w: f"{'i' if t[2] else 'u'}{t[1]}" for w, t in ZIG.items()}, "len": "len", **{x: x for x in ZIG_CALLS.values()}}, roles={"INTEGER": "int", "IDENTIFIER": "name", "BuildinTypeExpr": "other"},
+      hooks={"statement": zig_statement, "expression": zig_expression}),
+    P("ada", "Ada", (".adb",), "ada", "--", I32, "trap", base=1, calls_index=True, ignores_case=True, ops={"mod": "%", "rem": "%"}, native={"integer": I32, "long_long_integer": I64},
+      known={"abs": "abs", "min": "min", "max": "max", "mod": "floormod", "rem": "truncmod", "'length": "len"}, hooks={"statement": words.ada_statement, "expression": words.ada_expression}),
 ]
+for _p in ALL:                                                  # by the language's rules, or by what an x86 processor does with it
+    _p.edge = {"csharp": "/%", "julia": "/", **dict.fromkeys(("c", "cpp", "objc", "swift", "rust", "fortran", "pascal", "zig"), "%")}.get(_p.name, "")
 BY = {p.name: p for p in ALL}

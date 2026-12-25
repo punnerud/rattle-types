@@ -1,0 +1,37 @@
+# COBOL
+
+Say in a comment above a function what its numbers may be:
+
+```cobol
+      * rattle: (total: Money, seats: Seats) -> int
+       IDENTIFICATION DIVISION.
+       PROGRAM-ID. EACH.
+       DATA DIVISION.
+       LINKAGE SECTION.
+       01 TOTAL PIC S9(9) COMP-5.
+       01 SEATS PIC S9(9) COMP-5.
+       01 PART PIC S9(9) COMP-5.
+       PROCEDURE DIVISION USING TOTAL SEATS PART.
+           DIVIDE TOTAL BY SEATS GIVING PART.
+           GOBACK.
+       END PROGRAM EACH.
+```
+
+`Seats` is `1 <= self <= 500`, from the file [`rattle.types`](../rattle.types) that all languages share. So this never divides by zero, and
+neither does anything it calls. A caller that may give `0` is told so before the program runs.
+
+```sh
+rattle-types            # checks everything below this folder
+```
+
+Examples, each with mistakes put there on purpose (`want`): [`fares.cbl`](examples/fares.cbl), [`stock.cbl`](examples/stock.cbl). How to install, and what a rattle
+line can say: [the front page](../../README.md).
+
+## In COBOL
+
+- Fixed format. A program is a function: the last name in `PROCEDURE DIVISION USING` is the result, and the rattle line names the others. `START-AT` is `start_at` there.
+- A result has to fit in its `PICTURE`. COBOL drops the first digits, or the sign, without a word.
+- `CALL` hands over an address. An argument with another `PICTURE` than the called program has is a problem, and so is a change of an argument.
+- `VALUE` does not count as setting an item, because `WORKING-STORAGE` keeps what the last call left there.
+- `/` keeps its decimals until the result is stored, so it is read last in a `COMPUTE`, in `DIVIDE`, and in `FUNCTION INTEGER` or `INTEGER-PART`.
+- Read: `COMPUTE`, `MOVE`, `ADD`, `SUBTRACT`, `MULTIPLY`, `DIVIDE`, `IF`, `PERFORM UNTIL` and `VARYING`, `CALL`, and tables with `OCCURS`. Not yet: paragraphs, `EVALUATE`, files, `COPY`, decimals and text.

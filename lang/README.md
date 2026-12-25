@@ -1,6 +1,6 @@
 # Languages
 
-One folder for each of the [25 languages](../README.md#languages): what is particular to it, and two example files. The examples are the same
+One folder for each of the [languages](../README.md#languages): what is particular to it, and two example files. The examples are the same
 in every language, so you can compare.
 
 | | |

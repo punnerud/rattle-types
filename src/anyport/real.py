@@ -105,6 +105,19 @@ def probes(p):
     elif n == "pascal":
         ex |= {"quot": "a div b", "rest": "a mod b", "mixed": "a + b * 2 - a mod 7"}
         del ex["left"], ex["right"], ex["least"], ex["size"]
+    elif n == "julia":
+        ex |= {"quot": "a \u00f7 b", "floor": "fld(a, b)", "modu": "mod(a, b)"}
+        del ex["left"], ex["right"]
+    elif n == "zig":
+        ex |= {"quot": "@divTrunc(a, b)", "floor": "@divFloor(a, b)", "rest": "@rem(a, b)", "modu": "@mod(a, b)", "least": "@min(a, b)", "mixed": "a + b * 2 - @rem(a, 7)", "neg": "-a + b * 0"}
+        del ex["left"], ex["right"], ex["size"]
+    elif n == "ada":
+        ex |= {"rest": "A rem B", "modu": "A mod B", "least": "Integer'Min (A, B)", "size": "abs A", "mixed": "A + B * 2 - A rem 7", "sign": "-A mod 7 + B"}
+        del ex["left"], ex["right"]
+    elif n == "cobol":
+        ex |= {"rest": "FUNCTION REM(A, B)", "modu": "FUNCTION MOD(A, B)", "floor": "FUNCTION INTEGER(A / B)", "cut": "FUNCTION INTEGER-PART(A / B)", "least": "FUNCTION MIN(A, B)", "size": "FUNCTION ABS(A)",
+               "mixed": "A + B * 2 - FUNCTION REM(A, 7)", "chain": "A - B - 1", "add": "A + B", "sub": "A - B", "mul": "A * B", "quot": "A / B", "neg": "- A", "sign": "- A * 2 + B"}
+        del ex["left"], ex["right"]
     ex = {k: v for k, v in ex.items() if v}
     var = lambda e: re.sub(r"\b([ab])\b(?!\()", r"$\1", e)
     one = {
@@ -118,11 +131,16 @@ def probes(p):
         "sql": "create function {f}_(a int, b int) returns int language sql immutable\nreturn {e};", "matlab": "function r = {f}_(a, b)\n  r = {e};\nend",
         "perl": "sub {f}_ {{\n    my ($a, $b) = @_;\n    return {e};\n}}", "lua": "function M.{f}(a, b)\n  return {e}\nend",
         "fortran": "integer function {f}_(a, b)\n  integer, intent(in) :: a, b\n  {f}_ = {e}\nend function", "pascal": "function {f}_(a, b: Integer): Integer;\nbegin\n  Result := {e};\nend;",
+        "julia": "function {f}_(a::Int, b::Int)\n    {e}\nend", "zig": "pub fn {f}(a: i64, b: i64) i64 {{\n    return {e};\n}}",
+        "ada": "function P_{f} (A, B : Integer) return Integer is\nbegin\n   return {e};\nend P_{f};",
+        "cobol": "       IDENTIFICATION DIVISION.\n       PROGRAM-ID. P-{f}.\n       DATA DIVISION.\n       LINKAGE SECTION.\n       01 A PIC S9(9) COMP-5.\n       01 B PIC S9(9) COMP-5.\n"
+                 "       01 R PIC S9(9) COMP-5.\n       PROCEDURE DIVISION USING A B R.\n           COMPUTE R = {e}.\n       END PROGRAM P-{f}.",
     }[n]
     text = "\n\n".join(say + one.format(f=k, e=var(v) if n in ("php", "perl", "powershell") else v) for k, v in ex.items())
     names = [f"{k}_" for k in ex]
     head, foot = {"php": ("<?php\n", ""), "java": ("final class Probe {\n", "\n}\n"), "csharp": ("using System;\npublic static class Probe {\n", "\n}\n"), "go": ("package examples\n\n", "\n"),
                   "scala": ("object Probe {\n", "\n}\n"), "lua": ("local M = {}\n\n", "\n\nreturn M\n"), "matlab": ("1;\n\n", "\n"), "fortran": ("module probe\n  implicit none\ncontains\n\n", "\nend module\n"),
+                  "ada": ("package body Probe is\n\n", "\n\nend Probe;\n"),
                   "objc": ("#import <Foundation/Foundation.h>\n\n", "\n"),
                   "pascal": ("unit probe;\n\n{$mode objfpc}\n\ninterface\n\n" + "\n".join(f"function {x}(a, b: Integer): Integer;" for x in names) + "\n\nimplementation\n\n", "\n\nend.\n")}.get(n, ("", "\n"))
     return head + text + foot
@@ -137,7 +155,7 @@ def number(p, v):
         return "(-2147483647 - 1)"
     if v == -2 ** 31 and p.name in ("c", "cpp", "objc", "fortran", "csharp"):
         return "(-2147483647 - 1)"
-    if v == -2 ** 63 and p.name in ("php", "lua", "go", "swift", "rust", "dart"):
+    if v == -2 ** 63 and p.name in ("php", "lua", "go", "swift", "rust", "dart", "julia"):
         return "(-9223372036854775807 - 1)"
     return str(v) if v >= 0 or p.name in ("shell", "powershell") else f"({v})"
 
@@ -147,7 +165,8 @@ def items(p, xs):
     return {"javascript": f"[{s}]", "typescript": f"[{s}]", "python": f"[{s}]", "java": f"new int[]{{{s}}}", "php": f"[{s}]", "csharp": f"new int[]{{{s}}}", "cpp": f"std::vector<int>{{{s}}}",
             "c": f"(int[]){{{s or 0}}}", "objc": f"(int[]){{{s or 0}}}", "ruby": f"[{s}]", "swift": f"[{s}]", "go": f"[]int{{{s}}}", "r": f"c({s})" if xs else "integer(0)", "shell": " ".join(map(str, xs)),
             "kotlin": f"intArrayOf({s})", "scala": f"Array[Int]({s})", "powershell": f"([int[]]@({s}))", "dart": f"<int>[{s}]", "rust": f"&[{s}]", "sql": f"array[{s}]::int[]", "matlab": f"[{s}]", "perl": f"[{s}]",
-            "lua": f"{{{s}}}", "fortran": f"[integer :: {s}]", "pascal": f"[{s}]"}[p.name]
+            "lua": f"{{{s}}}", "fortran": f"[integer :: {s}]", "pascal": f"[{s}]", "julia": f"Int[{s}]", "zig": f"&[_]i64{{{s}}}",
+            "ada": "Stock.Prices'(" + (", ".join(f"{i} => {x}" for i, x in enumerate(xs, 1)) or "1 .. 0 => 0") + ")", "cobol": list(xs)}[p.name]
 
 
 def program(p, stem, text, calls, d):
@@ -240,6 +259,35 @@ def program(p, stem, text, calls, d):
             raise FileNotFoundError("LANG_PG (a PostgreSQL that may be written to)")
         src = put("t.sql", "begin;\nset local client_min_messages = error;\ncreate schema t_rattle; set local search_path = t_rattle, pg_catalog;\n" + text + "\n" + dot("select t_rattle.{f}({a});") + "\nrollback;\n")
         return [tool("psql"), "-X", "-q", "-A", "-t", "-v", "ON_ERROR_STOP=1", "-f", src, url]
+    if n == "julia":
+        return [tool("julia"), "--startup-file=no", "-O0", put("t.jl", text + "\n" + dot("println({f}({a}))"))]
+    if n == "zig":
+        src = put("t.zig", 'const std = @import("std");\n' + text + "\npub fn main() void {\n" + dot('std.debug.print("{{}}\\n", .{{{f}({a})}});') + "\n}\n")
+        kept = TOOLS / "zig-cache" if TOOLS.is_dir() else d / "zig-cache"
+        return sh(f"cd {d}", f"{tool('zig')} build-exe {src} -femit-bin={d}/t --cache-dir {d}/c --global-cache-dir {kept}", f"{d}/t 2>&1")
+    if n == "ada":
+        kinds = "\n".join(re.findall(r"(?m)^ *type .*;$", text))
+        heads = "\n".join(h + ";" for h in re.findall(r"(?m)^ *(function .*?) is$", text))
+        put(f"{stem.lower()}.adb", re.sub(r"(?m)^ *type .*;$", "", text))
+        put(f"{stem.lower()}.ads", f"package {stem} is\n{kinds}\n{heads}\nend {stem};\n")
+        put("main.adb", f"with Ada.Text_IO; with {stem};\nprocedure Main is\nbegin\n" + dot(f"Ada.Text_IO.Put_Line (Integer'Image ({stem}.{{f}} ({{a}})));") + "\nend Main;\n")
+        return sh(f"cd {d}", f"export PATH={Path(tool('gnatmake')).parent}:$PATH", "(gnatmake -q main.adb > log 2>&1 || (cat log; false))", "./main")
+    if n == "cobol":
+        out, pic = [], "PIC S9(9) COMP-5."
+        for f, a in args:
+            names = []
+            for i, x in enumerate(a):
+                if isinstance(x, list):
+                    out += [f"MOVE {v} TO PRICE({j})" for j, v in enumerate(x, 1)]
+                names.append("XS" if isinstance(x, list) else f"A{i}")
+                out += [] if isinstance(x, list) else [f"MOVE {str(x).strip('()')} TO A{i}"]
+            name = next(m for m in re.findall(r"PROGRAM-ID\. ([\w-]+)\.", text) if m.lower().replace("-", "_") == f)
+            out += [f'CALL "{name}"', *(f"    USING {x}" if not i else f"      {x}" for i, x in enumerate([*names, "R"])), "MOVE R TO SHOWN", "DISPLAY SHOWN"]
+        main = ["IDENTIFICATION DIVISION.", "PROGRAM-ID. MAIN.", "DATA DIVISION.", "WORKING-STORAGE SECTION.", *(f"01 A{i} {pic}" for i in range(5)), f"01 R {pic}", "01 SHOWN PIC -(10)9.",
+                "01 XS.", f"   05 PRICE PIC S9(9) COMP-5 OCCURS 100 TIMES.", "PROCEDURE DIVISION.", *("    " + x for x in out), "    STOP RUN.", "END PROGRAM MAIN."]
+        src = put("t.cbl", "".join(f"       {x}\n" for x in main) + text)
+        cobc = Path(tool("cobc"))
+        return sh(f"cd {d}", f"export PATH={cobc.parent}:$PATH", f"cobc -x -o t {src}", "./t")
     raise NotImplementedError(n)
 
 
@@ -250,15 +298,11 @@ def scala_library():
 
 # ---------------------------------------------------------------- inputs
 
-def value(p, t, rnd):
-    if t[0] == "opt":
-        t = t[1]
-    if t[0] == "list":
-        return [value(p, t[1], rnd) for _ in range(rnd.choice((0, 1, 1, 2, 3, 5)))]
-    if t[0] == "must":
-        lo = max([c + (op == "gt") for op, c in t[2] if op in ("ge", "gt")], default=-10 ** 6)
-        hi = min([c - (op == "lt") for op, c in t[2] if op in ("le", "lt")], default=10 ** 6)
-        return rnd.choice((lo, hi, rnd.randint(lo, hi), rnd.randint(lo, min(hi, lo + 10))))
+EDGES = [("lo", -1), ("lo", 1), ("hi", -1), ("lo", "lo"), ("hi", "hi"), ("hi", "lo"), ("lo", "hi"), (-1, "lo"), (0, -1), (-7, 2), (7, -2), (-7, -2), (-7, 7), (0, "lo"), ("lo", 2), ("lo", 7), ("lo", 0)]
+
+
+def ends(p, t):
+    """The least and the greatest number of a type, in the language p."""
     bits = t[1] or p.int[1] or 70
     if p.name == "scala" or p.name == "java":
         bits = 32
@@ -268,6 +312,22 @@ def value(p, t, rnd):
         lo = -hi
     if p.name == "r":
         lo += 1
+    if p.name == "cobol":                                      # what its PICTURE holds
+        hi = 10 ** next(d for d in range(18, 0, -1) if 10 ** d - 1 <= hi) - 1
+        lo = -hi
+    return lo, hi
+
+
+def value(p, t, rnd):
+    if t[0] == "opt":
+        t = t[1]
+    if t[0] == "list":
+        return [value(p, t[1], rnd) for _ in range(rnd.choice((0, 1, 1, 2, 3, 5)))]
+    if t[0] == "must":
+        lo = max([c + (op == "gt") for op, c in t[2] if op in ("ge", "gt")], default=-10 ** 6)
+        hi = min([c - (op == "lt") for op, c in t[2] if op in ("le", "lt")], default=10 ** 6)
+        return rnd.choice((lo, hi, rnd.randint(lo, hi), rnd.randint(lo, min(hi, lo + 10))))
+    lo, hi = ends(p, t)
     return rnd.choice((0, 1, -1, 2, -2, 7, -7, 3, 33, lo, hi, lo + 1, hi - 1, rnd.randint(-100, 100), rnd.randint(-100, 100), rnd.randint(-40000, 40000), rnd.randint(lo, hi)))
 
 
@@ -284,8 +344,13 @@ def one(p, path, text, seed, many):
         for g in f.functions:
             if g.sig is None:
                 continue
-            for _ in range(many):
+            for turn in range(many + len(EDGES)):
                 xs = [value(p, t, rnd) for _, t in g.sig.params]
+                if turn < len(EDGES):                          # what chance would seldom meet: the ends of the numbers against -1
+                    if [t[0] for _, t in g.sig.params] != ["int", "int"]:
+                        continue
+                    lo, hi = ends(p, g.sig.params[0][1])
+                    xs = [{"lo": lo, "hi": hi}.get(x, x) for x in EDGES[turn]]
                 names = [q for q, _ in g.sig.params]
                 for q, size in g.sig.sizes.items():
                     xs[names.index(size)] = len(xs[names.index(q)])

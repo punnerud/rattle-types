@@ -15,7 +15,7 @@ from shared import tree as T
 from shared.check import CAP, KEEP
 from shared.tree import Language, Sig
 
-from . import lower
+from . import cobol, lower
 from .profiles import ALL, BY, FUNCTIONS
 from .syntax import Refused, Syntax, place, short, text, walk
 
@@ -23,7 +23,7 @@ PACK = "tree-sitter-language-pack==0.13.0"
 NAME = r"[A-Za-z_][A-Za-z_0-9]*[?!]?"
 
 
-LISTS = ("program", "statements", "statement_list", "source_file", "module", "block", "compound_statement", "declaration_list", "class_body", "template_body")
+LISTS = ("program", "statements", "statement_list", "source_file", "module", "block", "compound_statement", "declaration_list", "class_body", "template_body", "non_empty_declarative_part")
 
 
 class NeedsParser(Exception):
@@ -130,7 +130,7 @@ def leaves(n):
 
 class File:
     def __init__(self, p, path, data, types):
-        self.p, self.path, self.types, self.bad = p, path, dict(types), []
+        self.p, self.path, self.types, self.bad, self.data = p, path, dict(types), [], data
         self.syntax = Syntax(p)
         self.tree = parser(p.grammar).parse(data).root_node
         self.functions = []
@@ -138,12 +138,15 @@ class File:
         self.comments()
 
     def find(self, n):
-        named = n.is_named and n.type in FUNCTIONS and not (n.type == "function" and not n.children) \
+        named = n.is_named and (n.type in FUNCTIONS or n.type == "Decl" and any(c.type == "FnProto" for c in n.children) and any(c.type == "Block" for c in n.children)) and not (n.type == "function" and not n.children) \
             and not (n.type == "function_statement" and n.parent.type == "function")
         if named:
             name = self.name_of(n)
             if name:
-                self.functions.append(Function(n, name, self.top(n).start_point[0] + 1))
+                line = self.top(n).start_point[0] + 1
+                if self.p.name == "cobol":                     # its node may begin with the comments above it
+                    line += next((i for i, l in enumerate(text(n).split("\n")) if re.search(r"(?i)\b(identification|id)\s+division", l) and l[6:7] != "*"), 0)
+                self.functions.append(Function(n, name, line))
         for c in n.children:
             self.find(c)
 
@@ -154,6 +157,17 @@ class File:
         return n
 
     def name_of(self, n):
+        if self.p.name in ("julia", "zig", "ada", "cobol"):
+            kind = {"julia": "signature", "zig": "FnProto", "ada": "function_specification", "cobol": "program_name"}[self.p.name]
+            c = next((c for c in walk(n) if c.type == kind), None)
+            if c is None:
+                return None
+            if self.p.name == "zig":
+                c = c.child_by_field_name("function")
+            if self.p.name == "ada":
+                c = c.child_by_field_name("name")
+            name = re.split(r"[({:]", text(c))[0].strip().strip("\"'")
+            return self.p.fold(name.replace("-", "_") if self.p.name == "cobol" else name.split(".")[-1])
         for f in ("name", "declarator", "header") if self.p.name != "r" else ():
             c = n.child_by_field_name(f)
             while c is not None:
@@ -180,7 +194,10 @@ class File:
                 for i, line in enumerate(t.splitlines()):
                     if m := re.match(r"\W*rattle\s*:\s*(.*?)\s*(?:\*/|-->)?\s*$", line):
                         above[c.start_point[0] + 1 + i] = m[1], c.start_point[1] + 1
-        source = self.tree.text.decode("utf-8", "replace").splitlines()
+        source = [l.decode("utf-8", "replace") for l in self.data.splitlines()]      # the root node may begin below blank lines
+        for i, line in enumerate(source, 1) if self.p.name == "cobol" else ():      # the parser does not give the words of a comment
+            if m := re.match(r"(?:.{6}\*|.{6}.*?\*>)\s*rattle\s*:\s*(.*?)\s*$", line):
+                above[i] = m[1], 8
         first = {}
         for f in self.functions:
             first.setdefault(f.line, f)
@@ -231,12 +248,14 @@ class File:
     def header(self, f):
         """The parameters of the function against its line, their widths, and where its body and its result are."""
         n, s, p = f.node, self.syntax, self.p
+        if p.name == "cobol":
+            return cobol.header(f)
         node = n
         if n.type == "function_signature":                     # Dart: the body stands beside it
             f.body = n.next_named_sibling
             node = n
         else:
-            f.body = n.child_by_field_name("body") or next((c for c in n.children if c.type in ("block", "function_body", "script_block", "body_statement", "compound_statement")), n if p.name == "fortran" else None)
+            f.body = n.child_by_field_name("body") or next((c for c in n.children if c.type in ("block", "function_body", "script_block", "body_statement", "compound_statement", "Block")), n if p.name in ("fortran", "ada") else None)
         f.result, names = None, [q for q, _ in f.sig.params]
         if p.name == "shell":
             first = next((c for c in walk(f.body) if c.type == "declaration_command"), None)
@@ -272,6 +291,14 @@ class File:
                 if f.sig.sizes.get(q) is None and lower.whole(t) is False and t[0] == "list" and re.search(rf"\b{q}\s*\(\s*\w+\s*\)", told, re.I):
                     raise Refused(x, f"{q} has a size in its declaration: write [int; n] in its line")
             inner = t[1] if t[0] in ("opt", "list") else t
+            if p.name == "ada" and t[0] == "list":             # the type of an array has a name of its own
+                kind = text(x).split(":")[-1].split()[-1]
+                m = re.search(rf"(?i)\btype\s+{re.escape(kind)}\s+is\s+array\s*\(\s*positive\s+range\s*<>\s*\)\s*of\s+(\w+)\s*;", self.data.decode("utf-8", "replace"))
+                if not m:
+                    raise Refused(x, f"{kind} has to be declared in this file: type {kind} is array (Positive range <>) of Integer;")
+                told = m[1]
+            if p.name == "julia" and "Abstract" in told:
+                raise Refused(x, f"{short(x)}: an AbstractVector may start anywhere: write Vector{{Int}}")
             w = p.width([x_ for x_ in re.findall(r"[A-Za-z_]\w*", told) if p.fold(x_) != q])
             if p.native and lower.whole(inner):
                 if w is None:
@@ -287,7 +314,7 @@ class File:
             if c is not None:
                 break
         else:
-            c = next((c for c in walk(n) if c is not n and re.search(r"param|arguments|declArgs", c.type) and c.type != "parameter" and c.start_byte < (n.child_by_field_name("body") or n).start_byte + 10 ** 9), None)
+            c = next((c for c in walk(n) if c is not n and re.search(r"param|arguments|declArgs|formal_part|argument_list|ParamDeclList", c.type) and c.type != "parameter" and c.start_byte < (n.child_by_field_name("body") or n).start_byte + 10 ** 9), None)
             if c is None and not any(x.type == "parameter" for x in n.children):
                 return []
         k = [x for x in (c.children if c is not None else n.children) if x.is_named and "comment" not in x.type]
@@ -298,7 +325,9 @@ class File:
         out = []
         for x in k:
             names = [y for y in x.children if y.type == "identifier"]
-            if self.p.name in ("go", "pascal") and len(names) > 1 and all(y.type in ("identifier", ",") for y in x.children[:2]):
+            if self.p.name == "ada":
+                names = [y for y in names if not re.search(r":", self.data[x.start_byte:y.start_byte].decode("utf-8", "replace"))]
+            if self.p.name in ("go", "pascal", "ada") and len(names) > 1 and all(y.type in ("identifier", ",") for y in x.children[:2]):
                 out += [One(x, y) for y in names]              # a, b int
             elif x.type not in ("open", "close", "comma"):
                 out.append(x)
@@ -328,10 +357,12 @@ class File:
             for a, b in sorted({(x.start_byte - n.start_byte, x.end_byte - n.start_byte) for x in self.parameters(n)}, reverse=True):
                 if a >= 0:
                     cut = cut[:a] + b" " + cut[b:]
-        head = head if p.name == "fortran" else cut.decode("utf-8", "replace")
+        if p.name == "ada":
+            head, cut = text(next(c for c in walk(n) if c.type == "result_profile")), b""
+        head = head if p.name in ("fortran", "ada") else cut.decode("utf-8", "replace")
         w = p.width(re.findall(r"[A-Za-z_]\w*", head))
         if w is None:
-            if p.name in ("php", "powershell", "scala"):
+            if p.name in ("php", "powershell", "scala", "julia"):
                 return
             raise Refused(n, "the type of its result is no whole number that is known here")
         put = lambda x: ("must", *x[1:3], *w[1:]) if x[0] == "must" else w if x[0] == "int" else (x[0], put(x[1])) if x[0] in ("opt", "list") else x
@@ -342,7 +373,8 @@ class One:
     """One of the names in `a, b int`, with the words of the whole."""
 
     def __init__(self, whole, name):
-        self.children, self.start_point, self.end_point = [name, *[c for c in whole.children if c.type not in ("identifier", ",")]], name.start_point, name.end_point
+        colon = next((c.start_byte for c in whole.children if c.type == ":"), whole.end_byte)
+        self.children, self.start_point, self.end_point = [name, *[c for c in whole.children if c.type not in ("identifier", ",") or c.type == "identifier" and c.start_byte > colon]], name.start_point, name.end_point
         self.start_byte, self.end_byte = whole.start_byte, whole.end_byte
         self.text = name.text + b" " + b" ".join(c.text for c in self.children[1:])
 
@@ -423,7 +455,7 @@ class Checked:
             u.why = (f"line {errors[0].start_point[0] + 1}: the parser does not understand it",)
             return u
         try:
-            body = [] if g.body is None else f.syntax.body(f.syntax.named(g.body)) if g.body is g.node else f.syntax.block(g.body)
+            body = cobol.body(g, self.resolver(f)) if self.p.name == "cobol" else [] if g.body is None else f.syntax.body(f.syntax.named(g.body)) if g.body is g.node else f.syntax.block(g.body)
         except Refused as e:
             u.why = (f"line {e.at[0]}: {e.why}",)
             return u

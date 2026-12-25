@@ -88,6 +88,13 @@ class Units:
         start, stop = len(b"".join(self.data.splitlines(keepends=True)[:first])), len(b"".join(self.data.splitlines(keepends=True)[:last]))
         if cut is None:                                        # Fortran and MATLAB: the first line is the head
             cut = stop if self.data.find(b"\n", g.node.start_byte) < 0 else self.data.find(b"\n", g.node.start_byte)
+        if self.p.name == "cobol":                             # its head goes down to PROCEDURE DIVISION USING ..., and the parser does not give the words of comments
+            m = re.search(rb"(?i)procedure\s+division[^.]*\.", self.data[start:stop])
+            cut = start + m.end() if m else stop
+            if g.said:
+                head.append(" ".join(g.text.split()))
+                words.append(head[-1])
+                names |= set(re.findall(r"[A-Za-z_]\w*", g.text))
         for c in walk(root):
             if c.children or c.end_byte <= start or c.start_byte >= stop:
                 continue
@@ -103,6 +110,8 @@ class Units:
             words.append(t)
             if re.fullmatch(r"[$@%]?[A-Za-z_]\w*[?!]?", t):
                 names.add(self.p.fold(t.lstrip("$@%")))
+            elif self.p.name == "cobol" and (m := re.fullmatch(r"[\"']?([A-Za-z0-9][\w-]*)[\"']?", t)):
+                names.add(m[1].lower().replace("-", "_"))
         h = lambda xs: hashlib.sha256("\0".join(xs).encode("utf-8", "surrogatepass")).hexdigest()
         self.own[key], self.face[key], self.uses[key] = h(words), h(head), names
 

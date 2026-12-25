@@ -1,4 +1,4 @@
-"""rattle-types: one type system for 25 languages.
+"""rattle-types: one type system for 29 languages.
 
     rattle-types [check] [PATH...]          check the rattle lines below these folders (default: here)
     rattle-types init                       write rattle.types, the merge driver and the GitHub workflow into this repository

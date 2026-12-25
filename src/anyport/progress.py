@@ -1,6 +1,6 @@
 """The table of languages on the front page, from one list of what is asked of every language. `--check` fails if the page is not up to date.
 
-The first ten are shown by tests for all 25 languages (cli/tests_languages.py, anyport/real.py). The rest is what ordinary code is made of
+The first ten are shown by tests for every language (cli/tests_languages.py, anyport/real.py). The rest is what ordinary code is made of
 besides, and is counted only where a reader for it exists and is tested.
 """
 import sys
@@ -15,7 +15,7 @@ SHOWN = {"own types with conditions": 6, "division and rest as the language does
 MORE = {"text": 5, "decimals": 5, "records or structs": 5, "maps": 5, "methods of objects": 5, "caught errors": 5, "functions as values": 5, "in the language's own build": 5}
 HAS = {"go": ("records or structs", "methods of objects", "in the language's own build", "text"), "python": ("text", "maps", "methods of objects", "functions as values", "caught errors"),
        "java": ("methods of objects", "text"), "kotlin": ("methods of objects", "text")}
-ORDER = "javascript python java php csharp typescript cpp ruby c swift go r shell kotlin scala powershell dart objc rust sql matlab perl fortran pascal lua".split()
+ORDER = "javascript python java php csharp typescript cpp ruby c swift go r shell kotlin scala powershell dart objc rust sql matlab perl fortran pascal lua cobol julia zig ada".split()
 START, END = "<!-- languages: written by src/anyport/progress.py -->", "<!-- end -->"
 
 

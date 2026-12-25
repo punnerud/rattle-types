@@ -1,6 +1,6 @@
 # rattle-types
 
-**One type system for 25 languages.** Say in a comment what a number may be. The tool shows that the function never divides by zero, reads
+**One type system for 29 languages.** Say in a comment what a number may be. The tool shows that the function never divides by zero, reads
 outside a list or overflows, before the program runs.
 
 ```python
@@ -90,6 +90,10 @@ caught errors, functions as values, and a place in the language's own build.
 23. [Fortran](lang/fortran/README.md) 60%
 24. [Object Pascal](lang/pascal/README.md) 60%
 25. [Lua](lang/lua/README.md) 60%
+26. [COBOL](lang/cobol/README.md) 60%
+27. [Julia](lang/julia/README.md) 60%
+28. [Zig](lang/zig/README.md) 60%
+29. [Ada](lang/ada/README.md) 60%
 <!-- end -->
 
 ## More

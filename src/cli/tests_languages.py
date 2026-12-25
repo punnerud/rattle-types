@@ -1,4 +1,4 @@
-"""Tests of the 25 languages (anyport/). Needs the parsers (pip install -e . brings them) and git; no compiler.
+"""Tests of the languages (anyport/). Needs the parsers (pip install -e . brings them) and git; no compiler.
 
     python3 cli/tests_languages.py [LANGUAGE...] [--mutants N]
 
@@ -162,7 +162,7 @@ def check_merges(p):
     expect("the same function", swap(arrival, b"24", b"23"), swap(arrival, b"24", b"12"), True, "both sides")
     if p.name != "pascal":                                     # there a function also stands in the interface
         expect("one new function each, at the same place", add(arrival, names[0]), add(arrival, names[1]), False)
-        expect("a narrower type, and a new caller that breaks it", swap(fare, b"off: Percent", b"off: Hour").replace(b"50)", b"20)").replace(b" 50\n", b" 20\n").replace(b"50L)", b"20L)"), add(share, names[1]), True, "Hour")
+        expect("a narrower type, and a new caller that breaks it", swap(fare, b"off: Percent", b"off: Hour").replace(b"50)", b"20)").replace(b" 50\n", b" 20\n").replace(b"50L)", b"20L)").replace(b"MOVE 50 ", b"MOVE 20 "), add(share, names[1]), True, "Hour")
     return out
 
 
@@ -183,10 +183,51 @@ def check_cache(p):
     return out
 
 
+COBOL = {                                                      # what the language does in silence -> a word of the message
+    "BASE and SIZE differ in the CALL": ("01 PART PIC S9(9) COMP-5.", "01 PART PIC S9(4) COMP-5.", "reads it as"),
+    "a parameter is changed": ("DIVIDE TOTAL BY SEATS GIVING PART.", "MOVE 1 TO SEATS. DIVIDE TOTAL BY SEATS GIVING PART.", "would see it"),
+    "the result does not fit": ("01 PART PIC S9(9) COMP-5.\n       PROCEDURE DIVISION USING TOTAL SEATS PART.", "01 PART PIC S9(3) COMP-5.\n       PROCEDURE DIVISION USING TOTAL SEATS PART.", "PIC S9(3)"),
+    "decimals inside a calculation": ("BASE * (100 - CUT-OFF) / 100", "BASE / 100 * (100 - CUT-OFF)", "whole number is needed"),
+    "a paragraph": ("MOVE 50 TO CUT-OFF.", "PERFORM OTHER-PART.", "is not read"),
+    "ON SIZE ERROR": ("GIVING PART.", "GIVING PART ON SIZE ERROR CONTINUE.", "ON SIZE ERROR"),
+    "VALUE is no setting": ("MOVE 50 TO CUT-OFF.", "CONTINUE.", "is not set here"),
+    "a REDEFINES": ("01 PRICE PIC S9(9) COMP-5.", "01 PRICE REDEFINES BASE PIC S9(9) COMP-5.", "REDEFINES is not read"),
+    "a store past column 72": ("MOVE 50 TO CUT-OFF.", "MOVE 50 TO" + " " * 60 + "CUT-OFF.", "is not"),
+}
+
+
+def check_cobol():
+    path = LANG / "cobol/examples/fares.cbl"
+    text, out = path.read_text(), []
+    before = {w for _, _, _, w in problems({path.name: text.encode()})}
+    for what, (a, b, word) in COBOL.items():
+        assert a in text, a
+        new = {w for _, _, _, w in problems({path.name: text.replace(a, b, 1).encode()})} - before
+        if not any(word in w for w in new):
+            out.append(f"{what}: {sorted(new) or 'nothing was said'}")
+    return out
+
+
+EDGE = {"c": "int f(int a, int b) { return a %% b; }", "cpp": "int f(int a, int b) { return a %% b; }", "rust": "fn f(a: i64, b: i64) -> i64 { a %% b }", "swift": "func f(_ a: Int, _ b: Int) -> Int { return a %% b }"}
+
+
+def check_edge(p):
+    """The least number by -1: a divisor that is not 0 is not enough where that stops the program."""
+    text = EDGE[p.name].replace("%%", "%")
+    line = p.comment + " rattle: (a: int, b: NonZero) -> int\n"
+    ask = lambda cond: problems_with(f"type NonZero = {cond}\n", {"a" + p.ext[0]: (line + text + "\n").encode()})
+    return ["the least number by -1 was accepted"] * (not ask("self != 0")) + ["a positive divisor was refused"] * bool(ask("self >= 1"))
+
+
+def problems_with(types, files):
+    return cli.run(sorted(files.items()), cache.Off(), None, cli.Tree({"rattle.types": types.encode(), **files}))["problems"]
+
+
 def language(name, many):
     p = BY[name]
     mutants, n = check_mutants(p, many)
-    return name, {"examples": check_examples(p), "mutants": mutants, "merges": check_merges(p), "cache": check_cache(p)}, n
+    return name, {"examples": check_examples(p), "mutants": mutants, "merges": check_merges(p), "cache": check_cache(p),
+                  "cobol": check_cobol() if name == "cobol" else [], "edge": check_edge(p) if name in EDGE else []}, n
 
 
 def main(argv):

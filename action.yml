@@ -1,5 +1,5 @@
 name: rattle-types
-description: Checks the rattle lines in 25 languages, and stops a pull request that overlaps with an open one that came before it
+description: Checks the rattle lines in 29 languages, and stops a pull request that overlaps with an open one that came before it
 branding: {icon: check-circle, color: green}
 inputs:
   path:
