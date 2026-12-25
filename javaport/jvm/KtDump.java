@@ -5,6 +5,9 @@
 //   {"file": path, "ok": bool, "error": str|null, "errors": [..], "tree": NODE}
 // NODE: composite {"t": element type, "c": [..]}; leaf {"t": token type, "x": text, "nl": bool}.
 // A composite node has its place too, "@": [line, column, last line], from 1. It is no part of the tree.
+// Beside the tree, "comments" lists every comment that holds "rattle:" (the Rattle types of cli/app/ktypes.py):
+//   {"line", "col", "text", "alone": nothing else is before it on its line, "apart": an empty line follows it,
+//    "decl": [type, line, column] of the outermost declaration that begins with the next token, or null}
 // Whitespace and comments (KDoc included) are left out; "nl" says that a newline came before the leaf.
 // Nothing is compiled or run: parse only.
 import com.intellij.lang.ASTNode;
@@ -62,9 +65,12 @@ public class KtDump {
                     pendingNl = false;
                     source = text;
                     StringBuilder t = new StringBuilder();
+                    comments = new ArrayList<>();
                     node(f.getNode(), t);
                     b.append(", \"ok\": ").append(errors.isEmpty()).append(", \"error\": null, \"errors\": [");
                     for (int i = 0; i < errors.size(); i++) b.append(i > 0 ? ", " : "").append(str(errors.get(i)));
+                    b.append("], \"comments\": [");
+                    for (int i = 0; i < comments.size(); i++) b.append(i > 0 ? ", " : "").append(comment(f.getNode(), comments.get(i)));
                     b.append("], \"tree\": ").append(t);
                 } catch (Throwable e) {
                     b.append(", \"ok\": false, \"error\": ").append(str(e.toString())).append(", \"errors\": [], \"tree\": null");
@@ -94,6 +100,41 @@ public class KtDump {
         return i >= 0 ? i + 1 : -i - 1;
     }
 
+    static List<ASTNode> comments;
+
+    static boolean trivia(ASTNode n) {
+        return n.getPsi() instanceof PsiWhiteSpace || n.getPsi() instanceof PsiComment || n.getTextLength() == 0;
+    }
+
+    /** The first token at or after this offset that is no comment and no white space, or null. */
+    static ASTNode token(ASTNode n, int offset) {
+        if (n.getStartOffset() + n.getTextLength() <= offset || n.getPsi() instanceof PsiComment) return null;
+        if (n instanceof LeafElement) return n.getStartOffset() >= offset && !trivia(n) ? n : null;
+        for (ASTNode c = n.getFirstChildNode(); c != null; c = c.getTreeNext()) {
+            ASTNode got = token(c, offset);
+            if (got != null) return got;
+        }
+        return null;
+    }
+
+    static String comment(ASTNode root, ASTNode c) {
+        int from = c.getStartOffset(), to = from + c.getTextLength();
+        int bol = source.lastIndexOf('\n', from - 1);
+        ASTNode next = token(root, to), decl = null;
+        boolean apart = next != null && source.substring(to, next.getStartOffset()).matches("(?s).*\n[ \t\r]*\n.*");
+        if (next != null) {
+            for (ASTNode p = next.getTreeParent(); p != null; p = p.getTreeParent()) {
+                if (token(p, p.getStartOffset()) != next) break;
+                String t = p.getElementType().toString();
+                if (t.equals("CLASS") || t.equals("FUN") || t.equals("FUNCTION") || t.equals("PROPERTY") || t.equals("OBJECT_DECLARATION") || t.equals("TYPEALIAS")) decl = p;
+            }
+        }
+        String d = decl == null ? "null" : "[" + str(decl.getElementType().toString()) + ", " + lineOf(decl.getStartOffset()) + ", "
+                + (decl.getStartOffset() - source.lastIndexOf('\n', decl.getStartOffset() - 1)) + "]";
+        return "{\"line\": " + lineOf(from) + ", \"col\": " + (from - bol) + ", \"text\": " + str(c.getText())
+                + ", \"alone\": " + source.substring(bol + 1, from).isBlank() + ", \"apart\": " + apart + ", \"decl\": " + d + "}";
+    }
+
     static void node(ASTNode n, StringBuilder b) {
         if (n instanceof LeafElement) {
             b.append("{\"t\": ").append(str(n.getElementType().toString())).append(", \"x\": ").append(str(n.getText()))
@@ -111,6 +152,7 @@ public class KtDump {
             Object p = c.getPsi();
             if (p instanceof PsiWhiteSpace || p instanceof PsiComment) {
                 if (c.getText().indexOf('\n') >= 0) pendingNl = true;
+                if (p instanceof PsiComment && c.getText().contains("rattle:")) comments.add(c);
                 continue;
             }
             if (!first) b.append(", ");

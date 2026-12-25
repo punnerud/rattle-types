@@ -24,7 +24,7 @@ MANIFEST = {
     "pyport": ("__init__", "check", "core", "declared", "evaluate", "front", "lang", "layout", "loose", "mapkeys", "project", "refute"),
     "index": ("__init__", "coretree", "features", "files", "query", "store", "validate"),
     "goport": ("__init__", "godump", "golower", "planted", "proposed", "rules"),
-    "javaport": ("__init__", "jlower", "jvm_run", "klower", "ktdump", "planted", "proposed", "resolve", "rules"),
+    "javaport": ("__init__", "jlower", "jvm_run", "klower", "kmodel", "kmust", "ktdump", "planted", "proposed", "resolve", "rules"),
     "cport": ("__init__", "cdump", "clower", "planted", "proposed", "rules"),
 }
 READERS = {"gosrc/dump.go": "goport/gosrc/dump.go", "gosrc/types.go": "goport/gosrc/types.go",
