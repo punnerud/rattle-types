@@ -33,7 +33,7 @@ automatically where possible, and recheck only what changed. Porting single func
 | Kotlin | `javaport/` | yes | not tried; its rules are Java's |
 | Go | `goport/` | yes, with structs and pointers | integers and slices |
 | C | `cport/` | yes, with structs and pointers | integers and arrays; closest to Rattle's own rules |
-| SQL | `sqlport/` | yes, for queries and plans | no |
+| SQL | `sqlport/` | the rewrite rules for query plans, not the queries | no |
 | Rust, C++, C# | no adapter yet | no | no |
 
 The step to MIR is a study with a small corpus, not a product. **Ownership and borrowing are not checked for any of these
