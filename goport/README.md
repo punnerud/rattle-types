@@ -221,7 +221,7 @@ by these commands with their defaults, the harness with seeds 1, 2 and 3 (the sc
 
 Measured on 2026-12-21 on go1.27.5 darwin/arm64, every run under `taskpolicy -b`, on the code of this branch as it is
 committed (the harness and coverage runs on the commit before the last change to `faults.py`, which changed only what
-the fault report prints; the fault run after it). The sections after this one were measured at 7fcf212, before structs
+the fault report prints; the fault run after it). The sections after this one were measured at 101164f, before structs
 and pointers, and are kept as the "before".
 
 **Harness** (`python3 -I goport/run.py harness --programs P --runs R --seed S`):
@@ -277,7 +277,7 @@ obligation that has no site.
 **Coverage on Go's standard library** (`python3 -I goport/run.py coverage`, the same sample: 3000 of 20450 functions,
 seed 20261221, 278 packages):
 
-| | before (7fcf212) | now |
+| | before (101164f) | now |
 |---|---|---|
 | lowered | 182 of 3000 = 6.1% | **904 of 3000 = 30.1%** |
 | functions lowered (of 1358) | 152 | 369 |
@@ -324,14 +324,14 @@ column counts the functions for which it is the only reason, for the 15 most com
 Unknown obligations in the lowered functions, why: a number or length that a loop changes (127); an attribute or its length (101); the result of a call (99); a length that an unknown call may change (44); a value that differs between paths (43); the value is no reference (22); nothing is known of an argument or its length, and the condition could not be moved (8); an item or slice of a container (8); a part of a value that is no list, bytes or text, or a bound that is no number (7); no sequence or map of the language itself (3).
 
 **No hash moved.** Every function of the fixed sources (the cross-check samples and the harness programs of the
-baseline at fixed seeds) lowered at 7fcf212 and on this branch, hashed over name, parameters, body, generator, shared
+baseline at fixed seeds) lowered at 101164f and on this branch, hashed over name, parameters, body, generator, shared
 and given: Go 358 the same, 0 moved, 0 no longer lowered, 7 refused before and lowered now; C 335 the same; Java 8216
 the same; Kotlin 166 the same. `python3 -I cli/build.py`: pinned, the sample hash unchanged. The stored index records:
 16876 the same, 0 different. (`hashing.exact` of a Go or C function was never the same twice before: `Claims` printed
 its address. It has a `repr` by content now; the comparison above leaves the claims out so that both sides can be
 compared at all.)
 
-**Python's results are as before** (each output compared with the same run at 7fcf212, timings aside):
+**Python's results are as before** (each output compared with the same run at 101164f, timings aside):
 `./run_tests.sh`, `--faults` (18 faults, 0 missed), `--loose` (30368 cases, 0 checks failed), the three
 `--loose --faults --part=K/3` (18, 18 and 17 faults, 0 missed), `antt/check.sh --no-cache` (419 declarations admitted,
 0 not), `python3 -I index/run.py test` (all passed) and `python3 -m javaport.harness --programs 100 --runs 12 --seed 5`
@@ -342,15 +342,15 @@ and 6 inputs while the rules were built; every compared run agreed in the last r
 others: a store through a pointer follows the pointer after the right side has run; gc reads a struct where it
 stands; and the array assignment under "Found in what was there before".
 
-**After the merge of main (a433422) into this branch** (72528d5; only these were run again): `cli/build.py` pinned
+**After the merge of main (16cdfc7) into this branch** (0d1ba09; only these were run again): `cli/build.py` pinned
 with the same sample hash; the stored index records 16876 the same; the whole `hashing.exact` of every lowered
 function, claims included, the same in two processes with different `PYTHONHASHSEED` (Go 366, C 335, Java 8216,
-Kotlin 166), and the hashes with the claims left out the same as before the merge and as at 7fcf212;
-`./run_tests.sh` and `./run_tests.sh --faults` (18 faults, 0 missed) as at 7fcf212; the Go harness at seed 7 with the
+Kotlin 166), and the hashes with the claims left out the same as before the merge and as at 101164f;
+`./run_tests.sh` and `./run_tests.sh --faults` (18 faults, 0 missed) as at 101164f; the Go harness at seed 7 with the
 same counts as before the merge (1868 of 1868 agree); 23 of 23 Go faults caught; the C harness at seed 7 with 1783
-runs and 0 disagreements; 15 of 15 C faults caught; the Java harness as at 7fcf212.
+runs and 0 disagreements; 15 of 15 C faults caught; the Java harness as at 101164f.
 
-### Before records and references (7fcf212)
+### Before records and references (101164f)
 
 All numbers in this section were measured on the final code (the files whose SHA-256 are in
 `scratch/goport/final/code.sha256`), by `scratch/goport/final/run.sh`, on go1.27.5 darwin/arm64, on 2026-12-21, every
@@ -551,7 +551,7 @@ patch touches only the checking path.
 ### AnTT as the judge
 
 `python3 -I goport/run.py anttcheck programs | corpus | faults` (`anttcheck.py`, with `javaport/anttjudge.py`, which
-knows no language), on 2026-12-21, `shared/` at 7fcf212 (`check.py` 24a101d9…, `prove.py` 044ab78d…), AnTT kernel
+knows no language), on 2026-12-21, `shared/` at 101164f (`check.py` 24a101d9…, `prove.py` 044ab78d…), AnTT kernel
 build `src-3634ee2a….bid-89b52ef3…`. Every lowered function goes through `shared/demand.py` as a Python function
 does in `survey/measure.py`: each planned proof becomes theorem text, and a site is proved or moved only if AnTT's
 kernel admitted every theorem it rests on. The random programs are the harness's 400 with 12 inputs (seed 1), its

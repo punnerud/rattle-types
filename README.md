@@ -8,6 +8,10 @@ what Rattle can check becomes available to the other languages. The steps, and w
 This repository is what people install. The database, the website and the surveys of published packages are in
 `rattle-types-server`, which uses this one.
 
+**The tool works alone.** Checking, types, `go build` and `merge-check` run on your machine and open no network connection: no
+account, no server, nothing sent. Looking a function up in an index of code that others have checked is optional and off until you
+give `--index` (or set `RTCHECK_INDEX`), which can also be a folder on your own disk. Go itself still downloads your modules as usual.
+
 Python is the first language adapter (`pyport/`; the language-neutral part is `shared/`). Rattle-style types for ordinary Python functions, checked by [AnTT](https://github.com/punnerud/rattle), Rattle's
 proof checker. The goal is to give **many** Python functions types such as `0 <= i < len(xs)`, prove them
 automatically where possible, and recheck only what changed. Porting single functions to Rattle comes second.

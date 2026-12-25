@@ -324,7 +324,7 @@ Only parsed, never compiled or run. A function counts once, under the FIRST thin
 ranking says what to add first, not how much each addition would gain. A lowered function may call functions that
 are not lowered (a call is an unknown to the checker).
 
-**Before and after structs** (same script, same corpora; "before" is the baseline run of commit 9d382a4 on the same
+**Before and after structs** (same script, same corpora; "before" is the baseline run of commit 1616cf8 on the same
 day, equal to the older table below). After: the final code of `structs-c`; every lowered function also went through
 the checker and the planner: **0 crashes of the lowering, 0 of the checker**, none too large.
 

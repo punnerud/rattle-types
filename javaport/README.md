@@ -201,7 +201,7 @@ becomes theorem text, and a site is proved or moved only if AnTT's kernel admitt
 helper's opinion is its first plan. Random programs are the harness's 300 with 12 inputs (seed 1), its edge cases
 and 8 probes aimed at the new nodes; each run is made in the evaluator and on the real JVM, and counts only if the
 two agree. The real code is a seeded sample of 300 java.base methods and 300 Kotlin stdlib functions that have a
-site; it is never run. `shared/` was at 7fcf212 (`check.py` 24a101d9…, `prove.py` 044ab78d…), `jlower.py` 512b8322….
+site; it is never run. `shared/` was at 101164f (`check.py` 24a101d9…, `prove.py` 044ab78d…), `jlower.py` 512b8322….
 
 | | functions | sites | proved by AnTT | moved | unknown | not tried | helper: proved / moved / unknown | disagreements |
 |---|---|---|---|---|---|---|---|---|

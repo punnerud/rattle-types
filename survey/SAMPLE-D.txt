@@ -4,7 +4,7 @@ declared types as obligations at calls and returns. On the same two fixed sample
 (300 functions of the standard library; sha256 50eccf94..) and the test half of survey/typed-sample.json (150 annotated
 functions of installed packages; sha256 b981917b..). Neither was redrawn.
 
-Made by `python3 survey/measure.py --tag D --bank ..` and `--typed --tag D --bank ..` at commit 5474ea3 (the code of
+Made by `python3 survey/measure.py --tag D --bank ..` and `--typed --tag D --bank ..` at commit 52f545f (the code of
 shared/, pyport/ and survey/ as it is in the commit that adds this file), after the tests, the planted faults of
 `./run_tests.sh --faults`, `./run_tests.sh --loose`, AnTT, the index tests, the build of the command-line tool, the
 hash check of the stored index and the Java, Go and C harnesses had passed on that code. The planted faults of the
@@ -19,7 +19,7 @@ back-to-back figure: the check "random programs, project" on its first 12 progra
 and 0.8 s with D's, in two processes started one after the other.
 
 The bank of accepted proofs that each run starts from was filled by a run on the development half of the same corpus
-directly before, at commit c66e83f. That commit differs from 5474ea3 only in where the code of the border is (a module
+directly before, at commit 1e2e3eb. That commit differs from 52f545f only in where the code of the border is (a module
 of its own there, the second half of shared/project.py here); no line of it differs. Tuning used the development
 halves only. After the test halves had been run, nothing in shared/ or pyport/ was changed.
 Per site: survey/sample-results-D.jsonl and survey/typed-test-results-D.jsonl. typeshed: commit 9e757c3, read in place.

@@ -653,6 +653,24 @@ def check_selftest(t, fx):
     return out
 
 
+def check_alone(t, fx):
+    """Without --index no command opens a network connection: the same file runs with every socket refused."""
+    guard = ("import runpy, socket, sys\n"
+             "def no(*a, **k): raise SystemExit('NETWORK USED')\n"
+             "class Refused(socket.socket):\n    __init__ = no\n"
+             "socket.socket = Refused; socket.create_connection = socket.getaddrinfo = no\n"
+             "sys.argv = sys.argv[1:]\nrunpy.run_path(sys.argv[0], run_name='__main__')\n")
+    out, env = [], {k: v for k, v in os.environ.items() if k != "RTCHECK_INDEX"}
+    run = lambda *argv: subprocess.run([sys.executable, "-I", "-c", guard, t.pyz, *argv], cwd=fx["plain"], env=env, capture_output=True, text=True)
+    for argv in (["self-test"], ["check", "sample.py", "--json"], ["check", "sample.py", "--project", "--json"], ["similar", "sample.py::half", "--json"], ["version"]):
+        p = run(*argv)
+        if p.returncode or "NETWORK USED" in p.stdout + p.stderr:
+            out.append(f"{' '.join(argv)} without a network: exit {p.returncode} {(p.stdout + p.stderr)[-200:]}")
+    if "NETWORK USED" not in (lambda p: p.stdout + p.stderr)(run("check", "sample.py", "--index", "http://127.0.0.1:9/")):
+        out.append("the guard does not see a connection, so this check would show nothing")
+    return out
+
+
 def check_jobs(t, fx):
     code, one = t.json(["check", ".", "--index", fx["index"]], cwd=fx["plain"])
     code2, two = t.json(["check", ".", "--index", fx["index"], "--jobs", "2"], cwd=fx["plain"])
@@ -803,6 +821,7 @@ def main():
                 ("index failures are `index unreachable` or `index error`, never `not found`", lambda t: check_index_failures(t, fx, server), ["failure_is_not_found"]),
                 ("cache: used below the platform's cache folder, and not with --no-cache", lambda t: check_cache(t, fx, server), ["always_cached"]),
                 ("statuses: nothing is proved without a kernel; the header says so", lambda t: check_statuses(t, fx), ["planned_is_proved"]),
+                ("alone: no command opens a connection unless --index asks for one", lambda t: check_alone(t, fx), []),
                 ("exit statuses 0, 1 (--fail-on), 2 (usage, with a JSON error object)", lambda t: check_exit(t, fx), []),
                 ("exit status 3 with a JSON error object when the tool fails", lambda t: check_crash(t, fx), []),
                 ("self-test passes and prints the pinned sample hash", lambda t: check_selftest(t, fx), ["other_hashing"]),

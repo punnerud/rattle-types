@@ -90,7 +90,7 @@ and `patched` in the same way. `patch -p1` of the patch file onto a fresh copy o
 
 # Notes on structs and pointers to structs (the record model)
 
-Nothing in `shared/` was changed for this. The model of commit 9d382a4 (`Record`, `Field`, `Ref`, `NonNil`, the kind
+Nothing in `shared/` was changed for this. The model of commit 1616cf8 (`Record`, `Field`, `Ref`, `NonNil`, the kind
 `nil`, aliasing by class) is used as it is. What is in `cport/README.md` is not repeated here; these are the choices
 that someone merging or extending the work should know.
 
