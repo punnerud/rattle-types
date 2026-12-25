@@ -1,0 +1,10 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.mergecli.crate.given use parse-given
+from Prim.Native.Nat use ◌≤◌
+
+abbrev pub parse {𝓁} : parse-given {𝓁, _}
+parse = record {
+  loop-byte = λ now. now.value ≤ 4294967295;
+}

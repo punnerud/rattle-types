@@ -285,7 +285,7 @@ def merge(tmp):
 def rule():
     """gomerge.verdicts against the sentence that it stands for, on random small tables."""
     from app import gomerge
-    r, seen = random.Random(3), set()
+    r, seen, some = random.Random(3), set(), []
     for _ in range(20000):
         n = r.randint(1, 4)
         t = {k: [r.randint(0, 2) for _ in range(n)] for k in ("own_a", "own_b", "own_m", "face_a", "face_b", "face_m")}
@@ -297,7 +297,43 @@ def rule():
         if gomerge.verdicts(t) != want:
             return ok(False, f"rule: {t} gives {gomerge.verdicts(t)}, and should give {want}")
         seen.update(want)
+        if len(some) < 400:
+            some.append((t, want))
     ok(seen == {0, 1, 2, 3}, "rule: 20000 random tables as the definition says, all four answers seen")
+    kernel(gomerge, some)
+
+
+def kernel(gomerge, some):
+    """The rule's program in Rattle (mergekernel/) decides if it is given; one that fails or says something else is an error."""
+    before = os.environ.pop(gomerge.KERNEL, None)
+    try:
+        ok(gomerge.decide(some[0][0]) == (some[0][1], "the Python form of the rule"), "kernel: none is needed")
+        if before:
+            os.environ[gomerge.KERNEL] = before
+            wrong = [t for t, want in some if gomerge.decide(t) != (want, "the Rattle kernel, and the Python form agrees")]
+            empty = {k: [] for k in some[0][0]}
+            ok(not wrong and gomerge.decide(empty)[0] == [], f"kernel: {before} gives the same answers on {len(some)} random tables and on an empty one {wrong[:1]}")
+        else:
+            print(f"SKIPPED: the Rattle kernel ({gomerge.KERNEL} is not set)")
+        with tempfile.TemporaryDirectory(prefix="rtcheck-kernel-") as d:
+            fakes = {"is missing": None}
+            if os.name == "posix":
+                fakes |= {"says something else": "echo 9; echo settled", "says nothing": "true", "fails": "echo no >&2; exit 2"}
+            for name, body in fakes.items():
+                p = Path(d) / name.replace(" ", "-")
+                if body:
+                    p.write_text(f"#!/bin/sh\ncat > /dev/null\n{body}\n")
+                    p.chmod(0o755)
+                os.environ[gomerge.KERNEL] = str(p)
+                try:
+                    got = gomerge.decide(some[0][0])
+                except gomerge.KernelFailed:
+                    got = None
+                ok(got is None, f"kernel: one that {name} is an error, not replaced in silence")
+    finally:
+        os.environ.pop(gomerge.KERNEL, None)
+        if before:
+            os.environ[gomerge.KERNEL] = before
 
 
 def main():

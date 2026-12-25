@@ -92,6 +92,7 @@ rtcheck merge-check main my-branch other-branch
 says whether two changes collide, also where git merges them without a word: one branch lowers a limit while the other writes a
 value above it, one weakens a type while the other divides by it, one adds a `panic` below a function that the other covers.
 What was checked on a branch holds in the merge if its text and everything it reads are the same there; the rest is checked again.
+That rule is [proved in Rattle](../../mergekernel/README.md).
 "No conflict" speaks of the types and of what is covered. Where a change is read by code without a Rattle type, the report says
 that it cannot tell. Test files and files for other platforms are not read.
 

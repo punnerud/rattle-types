@@ -1575,7 +1575,10 @@ can make a value of such a type. What the lowering has no obligation for is repo
 
 **Merging.** What was checked of a declaration on one side holds in the merge if its text, whether it is covered, and the
 interface of everything it reads are the same there. The rest is checked again in the merged code. A side is taken to be free of
-errors of its own.
+errors of its own. The rule is written twice: in Python (`verdicts` in `cli/app/gomerge.py`), and in Rattle in
+[mergekernel/](mergekernel/README.md), where it is proved to give exactly the answer that this paragraph describes, for any number of
+declarations. If the Rattle program is given (`RTCHECK_MERGE_KERNEL`) both must agree. The proof is about the rule: that the
+reader found every read, and the check of the rest, are tested and not proved.
 
 **Python** (`pyport/strict.py`, `cli/app/pytypes.py`). Python can raise at almost any expression, so a covered function is read by a
 second, strict reader that knows the type of every expression from the annotations and refuses what is not on its list. An

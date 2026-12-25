@@ -1,0 +1,47 @@
+from RattleGenerated.Prelude use List, Some, ℕ, ◌<◌, ◌≡◌, ◌⊎◌
+from native.List use get_elem?, length
+
+-- Every id in the list is below `bound`.
+abbrev pub Below : List ℕ → ℕ → Type 0
+Below ids bound = (e : ℕ) → (t : ℕ) → get_elem? ids e ≡ Some t → t < bound
+
+-- Every interface that item `r` reads on side S is the same in the merge.
+abbrev pub FacesKept : List ℕ → List ℕ → List ℕ → List ℕ → ℕ → Type 0
+FacesKept face_s face_m reader read r =
+  (e : ℕ) → get_elem? reader e ≡ Some r → (t : ℕ) → get_elem? read e ≡ Some t → get_elem? face_m t ≡ get_elem? face_s t
+
+-- What was checked about item `r` on side S holds in the merge.
+abbrev pub HoldsIn : List ℕ → List ℕ → List ℕ → List ℕ → List ℕ → List ℕ → ℕ → Type 0
+HoldsIn own_s own_m face_s face_m reader read r =
+  (get_elem? own_m r ≡ get_elem? own_s r) × FacesKept face_s face_m reader read r
+
+-- Item `r` is absent from the merge.
+abbrev pub Gone : List ℕ → ℕ → Type 0
+Gone own_m r = get_elem? own_m r ≡ Some 0
+
+abbrev pub Settled :
+  List ℕ → List ℕ → List ℕ → List ℕ → List ℕ → List ℕ → List ℕ → List ℕ → List ℕ → List ℕ → ℕ → Type 0
+Settled own_a own_b own_m face_a face_b face_m a_reader a_read b_reader b_read r =
+  Gone own_m r ⊎ HoldsIn own_a own_m face_a face_m a_reader a_read r ⊎ HoldsIn own_b own_m face_b face_m b_reader b_read r
+
+-- What each code means. Exactly one of the four cases can hold.
+abbrev pub VerdictIs : ℕ → Type 0 → Type 0 → Type 0 → Type 0
+VerdictIs code gone on_a on_b =
+  ((code ≡ 1) × gone)
+  ⊎ ((code ≡ 2) × (gone → ⊥) × on_a)
+  ⊎ ((code ≡ 3) × (gone → ⊥) × (on_a → ⊥) × on_b)
+  ⊎ ((code ≡ 0) × (gone → ⊥) × (on_a → ⊥) × (on_b → ⊥))
+
+-- What the slices of one side have to look like.
+abbrev pub SideShaped : List ℕ → List ℕ → List ℕ → List ℕ → List ℕ → List ℕ → Type 0
+SideShaped own_s own_m face_s face_m reader read =
+  (length own_s ≡ length own_m)
+  × (length face_s ≡ length own_m)
+  × (length face_m ≡ length own_m)
+  × (length reader ≡ length read)
+  × Below read (length own_m)
+
+abbrev pub Shaped :
+  List ℕ → List ℕ → List ℕ → List ℕ → List ℕ → List ℕ → List ℕ → List ℕ → List ℕ → List ℕ → Type 0
+Shaped own_a own_b own_m face_a face_b face_m a_reader a_read b_reader b_read =
+  SideShaped own_a own_m face_a face_m a_reader a_read × SideShaped own_b own_m face_b face_m b_reader b_read

@@ -1,0 +1,122 @@
+//! Does what was checked on two branches still hold in their merge?
+//!
+//! `n` items. `own_x[i]` is item `i`'s own text on side `x` (0 in an `own` slice: absent), `face_x[i]` its
+//! interface there, and each edge `e` of a side says that item `reader[e]` reads the interface of item
+//! `read[e]`. Ids are interned by the caller, so equal ids mean equal contents. The words used in the
+//! contracts are defined in `specs/Lib.antt`.
+
+#![total]
+
+/// Whether every id is below `bound`.
+pub fn all_below(ids: &[u32], bound: usize) -> bool
+    ensures { result ≡ true → specs.Below ids.now bound }
+{
+    let mut e = 0;
+    while e < ids.len() {
+        if ids[e] as usize >= bound {
+            return false;
+        }
+        e += 1;
+    }
+    true
+}
+
+/// Whether what was checked about item `r` on side S holds in the merge: its own text is that of S, and so is
+/// every interface that it reads on S.
+pub fn holds_in(
+    own_s: &[u32],
+    own_m: &[u32],
+    face_s: &[u32],
+    face_m: &[u32],
+    reader: &[u32],
+    read: &[u32],
+    r: usize,
+) -> bool
+    requires shape { specs.SideShaped own_s.now own_m.now face_s.now face_m.now reader.now read.now }
+    requires item { r < length own_m.now }
+    ensures sound { result ≡ true → specs.HoldsIn own_s.now own_m.now face_s.now face_m.now reader.now read.now r }
+    ensures complete { specs.HoldsIn own_s.now own_m.now face_s.now face_m.now reader.now read.now r → result ≡ true }
+{
+    if own_s[r] != own_m[r] {
+        return false;
+    }
+    let mut e = 0;
+    while e < reader.len() {
+        if reader[e] as usize == r {
+            let t = read[e] as usize;
+            if face_s[t] != face_m[t] {
+                return false;
+            }
+        }
+        e += 1;
+    }
+    true
+}
+
+/// 1: gone (absent from the merge). 2: as on A. 3: as on B (and not as on A). 0: neither.
+pub fn verdict(
+    own_a: &[u32],
+    own_b: &[u32],
+    own_m: &[u32],
+    face_a: &[u32],
+    face_b: &[u32],
+    face_m: &[u32],
+    a_reader: &[u32],
+    a_read: &[u32],
+    b_reader: &[u32],
+    b_read: &[u32],
+    r: usize,
+) -> u8
+    requires shape { specs.Shaped own_a.now own_b.now own_m.now face_a.now face_b.now face_m.now a_reader.now a_read.now b_reader.now b_read.now }
+    requires item { r < length own_m.now }
+    ensures exact {
+        specs.VerdictIs result
+            (specs.Gone own_m.now r)
+            (specs.HoldsIn own_a.now own_m.now face_a.now face_m.now a_reader.now a_read.now r)
+            (specs.HoldsIn own_b.now own_m.now face_b.now face_m.now b_reader.now b_read.now r)
+    }
+{
+    if own_m[r] == 0 {
+        1
+    } else if holds_in(own_a, own_m, face_a, face_m, a_reader, a_read, r) {
+        2
+    } else if holds_in(own_b, own_m, face_b, face_m, b_reader, b_read, r) {
+        3
+    } else {
+        0
+    }
+}
+
+/// Whether every item is settled: gone, or as on A, or as on B.
+pub fn settled(
+    own_a: &[u32],
+    own_b: &[u32],
+    own_m: &[u32],
+    face_a: &[u32],
+    face_b: &[u32],
+    face_m: &[u32],
+    a_reader: &[u32],
+    a_read: &[u32],
+    b_reader: &[u32],
+    b_read: &[u32],
+) -> bool
+    requires shape { specs.Shaped own_a.now own_b.now own_m.now face_a.now face_b.now face_m.now a_reader.now a_read.now b_reader.now b_read.now }
+    ensures sound {
+        result ≡ true → (r : ℕ) → r < length own_m.now →
+            specs.Settled own_a.now own_b.now own_m.now face_a.now face_b.now face_m.now a_reader.now a_read.now b_reader.now b_read.now r
+    }
+    ensures complete {
+        ((r : ℕ) → r < length own_m.now →
+            specs.Settled own_a.now own_b.now own_m.now face_a.now face_b.now face_m.now a_reader.now a_read.now b_reader.now b_read.now r)
+        → result ≡ true
+    }
+{
+    let mut r = 0;
+    while r < own_m.len() {
+        if verdict(own_a, own_b, own_m, face_a, face_b, face_m, a_reader, a_read, b_reader, b_read, r) == 0 {
+            return false;
+        }
+        r += 1;
+    }
+    true
+}

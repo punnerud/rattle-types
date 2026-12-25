@@ -1,0 +1,28 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.mergekernel.crate.given use all_below-given, holds_in-given, settled-given
+from Rattle.mergekernel.specs use Settled
+from Prim.Native.Nat use ℕ, ◌-◌, ◌<◌, ◌≤◌
+from native.List use get_elem?, length
+from RattleGenerated.Prelude use Some, ◌≡◌
+
+abbrev pub all_below {𝓁} : all_below-given {𝓁, _}
+all_below = record {
+  loop-e = λ now. (j : ℕ) → j < now.e → (t : ℕ) → get_elem? now.ids.now j ≡ Some t → t < now.bound;
+  loop-e-measure = λ now. length now.ids - now.e;
+}
+
+abbrev pub holds_in {𝓁} : holds_in-given {𝓁, _}
+holds_in = record {
+  loop-e = λ now. (j : ℕ) → j < now.e → get_elem? now.reader.now j ≡ Some now.r →
+    (t : ℕ) → get_elem? now.read.now j ≡ Some t → get_elem? now.face_m.now t ≡ get_elem? now.face_s.now t;
+  loop-e-measure = λ now. length now.reader - now.e;
+}
+
+abbrev pub settled {𝓁} : settled-given {𝓁, _}
+settled = record {
+  loop-r = λ now. (j : ℕ) → j < now.r → Settled now.own_a.now now.own_b.now now.own_m.now now.face_a.now
+    now.face_b.now now.face_m.now now.a_reader.now now.a_read.now now.b_reader.now now.b_read.now j;
+  loop-r-measure = λ now. length now.own_m - now.r;
+}

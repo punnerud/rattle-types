@@ -1,0 +1,114 @@
+//! Reads the two sides and the merge as numbers from standard input, checks them, and prints the kernel's
+//! answer. The format is in ../../README.md.
+
+use std::io;
+
+use mergekernel::{all_below, settled, verdict};
+
+/// More input than this is refused.
+const MAX_INPUT: usize = 16777216;
+
+#[unconfined]
+fn read_input() -> Option<Vec<u8>> {
+    let mut all = Vec::new();
+    let mut buffer = [0u8; 4096];
+    loop {
+        let count = match io::read(0, &mut buffer) {
+            Ok(count) => count,
+            Err(_) => return None,
+        };
+        if count == 0 {
+            return Some(all);
+        }
+        for &byte in buffer.split_at(count).0 {
+            if all.len() >= MAX_INPUT {
+                return None;
+            }
+            all.push(byte);
+        }
+    }
+}
+
+/// Decimal numbers below 2^32 between blanks, tabs and newlines; anything else is refused.
+fn parse(text: &[u8]) -> Option<Vec<u32>> {
+    let mut numbers = Vec::new();
+    let mut value: u64 = 0;
+    let mut inside = false;
+    for &byte in text {
+        if byte >= b'0' && byte <= b'9' {
+            value = value * 10 + (byte - b'0') as u64;
+            if value > 4294967295 {
+                return None;
+            }
+            inside = true;
+        } else if byte == b' ' || byte == b'\n' || byte == b'\t' || byte == b'\r' {
+            if inside {
+                numbers.push(value as u32);
+            }
+            value = 0;
+            inside = false;
+        } else {
+            return None;
+        }
+    }
+    if inside {
+        numbers.push(value as u32);
+    }
+    Some(numbers)
+}
+
+#[unconfined]
+fn refuse(why: &str) -> u8 {
+    eprintln!("mergekernel: {}", why);
+    2
+}
+
+#[unconfined]
+fn main() -> u8 {
+    let text = match read_input() {
+        Some(text) => text,
+        None => return refuse("cannot read the input, or it is too long"),
+    };
+    let numbers = match parse(&text) {
+        Some(numbers) => numbers,
+        None => return refuse("the input has something that is not a number below 2^32"),
+    };
+    if numbers.len() < 3 {
+        return refuse("the input ends before the three counts");
+    }
+    let (counts, rest) = numbers.split_at(3);
+    let n = counts[0] as usize;
+    let a_edges = counts[1] as usize;
+    let b_edges = counts[2] as usize;
+    let wanted = 6 * (n as u64) + 2 * (a_edges as u64) + 2 * (b_edges as u64);
+    if rest.len() as u64 != wanted {
+        return refuse("the counts do not fit how many numbers follow");
+    }
+    let (own_a, rest) = rest.split_at(n);
+    let (own_b, rest) = rest.split_at(n);
+    let (own_m, rest) = rest.split_at(n);
+    let (face_a, rest) = rest.split_at(n);
+    let (face_b, rest) = rest.split_at(n);
+    let (face_m, rest) = rest.split_at(n);
+    let (a_reader, rest) = rest.split_at(a_edges);
+    let (a_read, rest) = rest.split_at(a_edges);
+    let (b_reader, b_read) = rest.split_at(b_edges);
+    if !all_below(a_read, n) || !all_below(b_read, n) {
+        return refuse("an edge reads an item that does not exist");
+    }
+    // Nothing below needs this of the readers, but an edge from no item is a mistake of the caller's.
+    if !all_below(a_reader, n) || !all_below(b_reader, n) {
+        return refuse("an edge is from an item that does not exist");
+    }
+    for r in 0..n {
+        let code = verdict(own_a, own_b, own_m, face_a, face_b, face_m, a_reader, a_read, b_reader, b_read, r);
+        print!("{}", code);
+    }
+    println!();
+    if settled(own_a, own_b, own_m, face_a, face_b, face_m, a_reader, a_read, b_reader, b_read) {
+        println!("settled");
+    } else {
+        println!("not settled");
+    }
+    0
+}
