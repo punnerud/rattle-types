@@ -700,6 +700,35 @@ def proved(path, p, data, judge):
     return f, good, why
 
 
+def network(path, judge):
+    """The proved functions of a file as networks: (the text, [(line, function, why not)], the names written)."""
+    from . import neural
+    with open(path, "rb") as h:
+        data = h.read()
+    p = check.language_of(path, data)
+    if p is None or p.name == "cobol":
+        raise Refused(None, "this language is not one to translate from")
+    f, good, _ = proved(path, strict(p), data, judge)
+    functions = {p.fold(g.name): g for g in f.functions if g.sig and g.name in good}
+
+    def body_of(g):
+        body = check.Checked.body_of(SimpleNamespace(p=p), f, g)
+        return returned(body) if p.last_value else body
+
+    made, refused = [], []
+    for g in f.functions:
+        if g.name not in good:
+            refused.append((g.line, g.name, "it is not proved: check the file first" if g.sig else "it has no rattle line that is read, so nothing is proved of it"))
+            continue
+        try:
+            made.append((g.name, *neural.compile_function(p, g, functions, body_of)))
+        except neural.Cannot as e:
+            refused.append((g.line, g.name, e.why))
+    # the same functions in Python, for verify(): only where that translation is proved too
+    python = translate(path, "python", judge)[0]
+    return neural.write(path.rsplit("/", 1)[-1], made, python), refused, [m[0] for m in made]
+
+
 def translate(path, to, judge, order=COSTS):
     """(the text, [(line, function, why not)], the names written). What is written has been proved twice: as it was, and as it is."""
     import os

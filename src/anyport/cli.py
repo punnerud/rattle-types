@@ -453,15 +453,18 @@ def cmd_translate(args, opts):
     from . import translate
     to = opts.get("--to", "").lower()
     to = {"js": "javascript", "ts": "typescript", "golang": "go", "py": "python"}.get(to, to)
-    if len(args) != 1 or to not in translate.TARGETS:
-        raise Usage(f"rattle-types translate FILE --to {'|'.join(translate.TARGETS)} [--out PATH]")
+    if len(args) != 1 or to not in (*translate.TARGETS, "pytorch"):
+        raise Usage(f"rattle-types translate FILE --to {'|'.join(translate.TARGETS)}|pytorch [--out PATH]")
     order = tuple(x for x in opts.get("--cost", "").replace(" ", "").split(",") if x)
     if set(order) - set(translate.COSTS):
         raise Usage(f"--cost takes {','.join(translate.COSTS)}, the first counting most")
     out = opts.get("--out")
     if out and os.path.exists(out):
         raise Usage(f"{out} is there already: nothing is written over")
-    text, refused, done = translate.translate(args[0], to, Judge(opts), order or translate.COSTS)
+    if to == "pytorch":
+        text, refused, done = translate.network(args[0], Judge(opts))
+    else:
+        text, refused, done = translate.translate(args[0], to, Judge(opts), order or translate.COSTS)
     for line, name, why in refused:
         print(f"not translated: {args[0]}:{line}: {name}: {why}", file=sys.stderr)
     if done:
@@ -470,7 +473,7 @@ def cmd_translate(args, opts):
                 f.write(text)
         else:
             sys.stdout.write(text)
-    print(f"{len(done)} function(s) translated to {to} and proved there too" + (f", {len(refused)} not" if refused else ""), file=sys.stderr)
+    print(f"{len(done)} function(s) " + ("made into networks" if to == "pytorch" else f"translated to {to} and proved there too") + (f", {len(refused)} not" if refused else ""), file=sys.stderr)
     return 1 if refused else 0
 
 

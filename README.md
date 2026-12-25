@@ -114,6 +114,29 @@ that grow are not translated, and neither is a class, a `package` or an `import`
 [src/cli/tests_translate.py](src/cli/tests_translate.py) translates random functions, and translates them back, and compares the
 answers with each language's own compiler.
 
+## A function as a neural network, and back
+
+```
+rattle-types translate fare.py --to pytorch --out fare_net.py
+```
+
+A proved function is written as a PyTorch network of `Linear` and `ReLU` layers **that computes it exactly**. Nothing is trained: the
+weights are worked out from the program. The written file has, for each network:
+
+| | |
+|---|---|
+| `net_fare()` | the network |
+| `prove(net, RANGES_fare, PROMISE_fare)` | does the answer stay within what the `rattle:` line promises, for every input? Shown from the weights, without running all inputs |
+| `verify(net, fare, RANGES_fare)` | tries every input against the function itself, where there are few enough |
+| `program(net)` | the network written back as Python, one function per neuron |
+
+- **Exact** within the ranges of the line, for whole numbers: `+`, `-`, `*` by a constant, comparisons, `min`, `max`, `abs`, `if`,
+  loops of a known length, calls, and division by a constant. Two values multiplied with each other are refused.
+- **After training** the construction guarantees nothing. `prove()` can still show the promise of the line, "proved", "wrong" with an
+  input that breaks it, or "not proved". That is a bound on the answer, not that the answer is the right one.
+- `program()` needs no ranges, but whole weights. A network with other weights has no exact program and is refused.
+- Small programs and small networks: both the number of neurons and the work of `prove()` grow quickly.
+
 ## Many people or agents at once
 
 Git merges lines. This merges functions, and then checks the result:
