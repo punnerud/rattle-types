@@ -50,7 +50,7 @@ jobs:
           curl -sfL https://github.com/scala/scala3/releases/download/3.10.1/scala3-3.10.1.tar.gz | tar xz
           curl -sfLo bun.zip https://github.com/oven-sh/bun/releases/latest/download/bun-linux-x64.zip && unzip -q bun.zip && rm bun.zip
       - uses: actions/cache@v4
-        with: {path: ~/debs, key: debs-1-${{ runner.os }}-${{ github.run_id }}, restore-keys: "debs-1-${{ runner.os }}-"}
+        with: {path: ~/debs, key: "debs-1-${{ runner.os }}-${{ github.run_id }}", restore-keys: "debs-1-${{ runner.os }}-"}
       - name: R, Octave, Lua, Pascal and Fortran
         run: |
           mkdir -p ~/debs/partial && sudo apt-get update -q
