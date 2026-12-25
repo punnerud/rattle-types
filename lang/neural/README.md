@@ -5,9 +5,8 @@ written back as a program. As SQL has PostgreSQL, MySQL and SQLite, neural netwo
 
 | environment | |
 |---|---|
-| PyTorch | `Linear` and `ReLU` layers in `float64`. Tested: [src/cli/tests_neural.py](../../src/cli/tests_neural.py) |
-
-No other environment is written yet.
+| PyTorch | a proved function written as `Linear` and `ReLU` layers in `float64`. Tested: [src/cli/tests_neural.py](../../src/cli/tests_neural.py) |
+| [scikit-learn](#scikit-learn) | fitted models are read: `prove()` and `program()`. Tested: [src/cli/tests_learn.py](../../src/cli/tests_learn.py) |
 
 ## Install and run
 
@@ -24,6 +23,25 @@ f.prove(net, f.RANGES_fare, f.PROMISE_fare)      # the answer stays within what 
 f.verify(net, f.fare, f.RANGES_fare)             # every input tried against the function: ("proved", None)
 print(f.program(net, "fare"))                    # the network as Python, one function per neuron
 ```
+
+## scikit-learn
+
+A model that has been fitted, checked without running all inputs. No file of yours is needed besides the model:
+
+```python
+from rattle_types import learn
+
+learn.prove(model, ranges=[(0, 1000), (0, 100)], promise=(0, 1000))   # ("proved", boxes), ("wrong", (input, answer)) or "not proved"
+print(learn.program(model, "price"))                                  # the model as Python
+```
+
+Run it with the Python that has your model: `pip install git+https://github.com/punnerud/rattle-types`.
+
+- Read: decision trees, random and extra trees, gradient boosting, linear models and `MLPRegressor` with `relu`.
+- Not read: classifiers, several answers at once, pipelines and other activations. They are refused, not passed over.
+- Features are whole numbers within their range. A single tree and a linear model are bounded exactly. Forests, boosting and networks
+  are cut into parts until the promise is settled, and large ones end in "not proved".
+- Sums of floats differ in their last digits, so a promise is held to within one part in a thousand million.
 
 ## What holds
 

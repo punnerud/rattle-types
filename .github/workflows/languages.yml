@@ -76,6 +76,8 @@ jobs:
         run: MANY=30 python src/cli/tests_translate.py
       - name: A function as a network gives the function's answers
         run: pip install --quiet torch --index-url https://download.pytorch.org/whl/cpu && python src/cli/tests_neural.py
+      - name: scikit-learn models, against every input
+        run: pip install --quiet scikit-learn && python src/cli/tests_learn.py
   action:                                      # the action as others use it: on code that is right, and on code that is not
     strategy:
       fail-fast: false
