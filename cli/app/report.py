@@ -171,6 +171,9 @@ def human(doc):
     elif cmd == "self-test":
         out = [tool_line(doc)] + [f"  {'ok  ' if c['ok'] else 'FAIL'} {c['name']}" + (f": {c['detail']}" if c.get("detail") else "") for c in doc["checks"]]
         out += [f"sample-hash: {doc['sample_sha256']}", f"self-test: {'ok' if doc['ok'] else 'FAILED'} (python {doc['tool']['python']} on {doc['tool']['platform']})"]
+    elif cmd == "types":
+        from . import typed
+        out = typed.human(doc)
     elif cmd == "go":
         out = ["# plain `go build`, `go test` and `go run` now check Rattle types in this shell; put the line in the project's own set-up to keep it",
                f"export GOFLAGS='{doc['goflags']}'"]

@@ -1,0 +1,159 @@
+"""The rule of cover, for every language: a function with a Rattle type is covered as a whole, and so is whatever it calls.
+
+A language adapter gives one `Unit` for each function and gets back the list of what is wrong. Everything that is said here is
+said once for all languages:
+
+  - in every function: a value of a type with a condition that is made (`refine.Meets`) must be shown to meet it;
+  - in a covered function: every obligation must be shown with nothing moved to the caller, no `raise` may be reached, code that
+    the adapter does not read is an error, and so is a call that leaves what is covered;
+  - an obligation that the checker never came to is reported and not passed over.
+
+The adapter has to give an INDEPENDENT list of the places that make such a value (`Unit.makes`): the tree is what the adapter
+understood, so a gap in it cannot be found by looking at the tree.
+"""
+from dataclasses import dataclass, field, fields, is_dataclass, replace
+
+from . import refine
+from . import tree as T
+
+RISK = {"division": "the divisor may be 0", "index": "the index may be out of range", "shift": "the shift count may be negative",
+        "nil": "the reference may be null", "overflow": "the number may leave its width", "panic": "this place may be reached"}
+
+
+@dataclass
+class Unit:
+    """One function as its adapter understood it. Columns count from 1 in `line, col`, and as `at` does in the tree."""
+    name: str                        # as a T.Call names it
+    short: str                       # as a person reads it
+    file: str
+    line: int
+    tree: object                     # T.Function, or None if the adapter does not read all of it
+    why: tuple = ()                  # then: what it does not read
+    asks: str = ""                   # why all of it has to be covered ("has a Rattle type in its signature"), or ""
+    trust: bool = False              # nothing in it is checked, by a written reason
+    body: bool = True                # False: only declared here
+    calls: dict = field(default_factory=dict)    # what it names: {unit: None}, or for one that is no unit here: covered | trusted | listed | known | ""
+    makes: tuple = ()                # (line, col, what): every place that makes a value of such a type, found without the tree
+    always: tuple = ()               # (line, col, what): wrong whether it is covered or not
+    inside: tuple = ()               # (line, col, what): wrong if it is covered
+
+
+@dataclass
+class Words:
+    """How a language says it."""
+    trust: str                       # what a person writes: "//rattle:trust REASON"
+    safe: str                        # "//rattle:safe"
+    stop: str = "panic"              # what a function that is not covered may end in
+    risk: dict = field(default_factory=dict)
+    column: int = 0                  # what to add to a site's column (0-based) to get the tree's `at` column
+
+
+def shown(site):
+    """Is this obligation met with nothing left for the callers?"""
+    return site["status"] in ("planned", "proved (local)", "no obligation") and not site["moved_to_caller"]
+
+
+def when(site):
+    text = "; ".join(site["local"].get("preconditions", ()))
+    return text if text and len(text) <= 80 else ""
+
+
+def broken(site, name, conds):
+    """What to say of a value that is not shown to meet the condition of its type."""
+    need, r = f"{name} needs {refine.shown(conds)}", site["local"]
+    if site["status"] == "unknown" and "by its constants" in (r.get("reason") or ""):
+        return f"this value breaks its type: {need}"
+    if site["moved_to_caller"] and when(site):
+        return f"not shown to be a {name}: {need}. It is one only if {when(site)}. Test the value first"
+    return f"not shown to be a {name}: {need}. Test the value first"
+
+
+def covered(units):
+    """{unit: why all of it has to be covered}: every function that asks for it, and whatever it calls."""
+    out = {u.name: u.asks for u in units.values() if u.asks and not u.trust}
+    todo = list(out)
+    while todo:
+        name = todo.pop()
+        for c in units[name].calls:
+            if c in units and c not in out and not units[c].trust:
+                out[c] = f"is called by {units[name].short}, which has to be covered"
+                todo.append(c)
+    return out
+
+
+def guarded(x):
+    """The tree with the obligation that it is not reached before each `raise`."""
+    if isinstance(x, tuple):
+        out = []
+        for y in x:
+            if isinstance(y, T.Raise):
+                out.append(T.Do(refine.Never(at=y.at), at=y.at))
+            out.append(guarded(y))
+        return tuple(out)
+    if isinstance(x, T.Loose) and is_dataclass(x):
+        new = {f.name: guarded(getattr(x, f.name)) for f in fields(x) if isinstance(getattr(x, f.name), (tuple, T.Loose))}
+        return replace(x, **{k: v for k, v in new.items() if v is not getattr(x, k)}) if new else x
+    return x
+
+
+def leaves(u, units, words):
+    """The calls of a covered function that leave what is covered."""
+    for x in T.walk(u.tree.body):
+        if isinstance(x, T.Call) and x.fn not in units and u.calls.get(x.fn) not in ("covered", "trusted", "listed"):
+            why = f"it may {words.stop} for some arguments, or nobody has looked" if u.calls.get(x.fn) == "known" else f"it has no Rattle type and no {words.safe}"
+            yield *x.at[:2], f"{u.short} calls {x.fn}, which is not covered: {why}. Put the call in a function of its own with {words.trust}, if you know that it is fine"
+
+
+def due(tree, is_covered):
+    """(kind, line, column, node) of every place of a tree that must have an obligation."""
+    for x in T.walk(tree.body):
+        if isinstance(x, refine.Meets):
+            yield "type", *x.at[:2], x
+        elif is_covered:
+            kind = "division" if isinstance(x, T.Op) and x.op in T.DIVISIONS else "shift" if isinstance(x, T.Op) and x.op in T.SHIFTS else "nil" if isinstance(x, T.NonNil) else None
+            if kind:
+                yield kind, *x.at[:2], x
+
+
+def problems(units, findings, words):
+    """[(file, line, column, what)]. units: [Unit]; findings(unit, tree) -> {"sites": [...], "too_large": bool}, as Adapter.findings."""
+    units, out = {u.name: u for u in units}, []
+    asked, risk = covered(units), {**RISK, **words.risk}
+    for u in units.values():
+        name = u.name
+        if u.trust or not u.body and name not in asked:
+            continue
+        say = lambda items: out.extend((u.file, *x) for x in items)
+        must = f"{u.short} {asked.get(name)}, so all of it has to be covered"
+        say(u.always)
+        if name in asked:
+            say(u.inside)
+        if u.tree is None:
+            if name in asked:
+                say(u.makes)
+                say([(u.line, 1, f"{must}, and the checker does not read: {'; '.join(sorted(u.why))}")])
+            else:
+                say((l, c, f"{what}, in a function that the checker does not read ({'; '.join(sorted(u.why))})") for l, c, what in u.makes)
+            continue
+        tree = guarded(u.tree) if name in asked else u.tree
+        if name in asked:
+            say(leaves(u, units, words))
+        places = {(kind, l, c - words.column): x for kind, l, c, x in due(tree, name in asked)}
+        if name not in asked and not places:
+            continue
+        got = findings(u, tree)
+        if got["too_large"]:
+            say([(u.line, 1, f"{u.short} is too large to check")])
+            continue
+        for s in got["sites"]:
+            places.pop((s["kind"], s["line"], s["col"]), None) if s["kind"] != "type" else None
+            if s["kind"] == "type":
+                x = places.pop(("type", s["line"], s["col"]), None)
+                if not shown(s) and x is not None:
+                    say([(s["line"], s["col"] + 1, broken(s, x.name, x.conds))])
+            elif name in asked and not shown(s):
+                but = f" (it is not if {when(s)})" if when(s) else ""
+                say([(s["line"], s["col"] + 1, f"{risk.get(s['kind'], s['kind'])}{but}. {must}")])
+        for (kind, l, c), x in places.items():
+            say([(l, c + 1, (f"not shown to be a {x.name}" if kind == "type" else risk[kind]) + ": the checker did not come to this place")])
+    return sorted(set(out))

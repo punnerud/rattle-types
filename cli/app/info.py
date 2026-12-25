@@ -20,7 +20,7 @@ EXIT_OK, EXIT_FAIL_ON, EXIT_USAGE, EXIT_INTERNAL = 0, 1, 2, 3
 # here is not in the tool, and the build fails if the tool imports one that is missing (its self-test runs).
 MANIFEST = {
     "shared": ("__init__", "assume", "borrow", "check", "demand", "formulas", "hashing", "linear", "project", "prove",
-               "refine", "templates", "tree", "types"),
+               "cover", "refine", "templates", "tree", "types"),
     "pyport": ("__init__", "check", "core", "declared", "evaluate", "front", "lang", "layout", "loose", "mapkeys", "project", "refute"),
     "index": ("__init__", "coretree", "features", "files", "query", "store", "validate"),
     "goport": ("__init__", "godump", "golower", "planted", "proposed", "rules"),
@@ -31,7 +31,8 @@ READERS = {"gosrc/dump.go": "goport/gosrc/dump.go", "gosrc/types.go": "goport/go
            "gosrc/facts.go": "goport/gosrc/facts.go", "jvm/TreeDump.java": "javaport/jvm/TreeDump.java",       # sources that native.py
            "jvm/KtDump.java": "javaport/jvm/KtDump.java"}                                                     # has compiled on the user's machine
 APP = ("__init__", "info", "source", "pyadapter", "languages", "indexio", "anttrun", "report", "selftest", "main", "native",
-       "context", "gitio", "collide", "multi", "gobuild", "gomerge")
+       "context", "gitio", "collide", "multi", "gobuild", "gomerge",
+       "typed", "pytypes", "ktypes")
 LEMMAS = ("Core.antt", "Eval.antt", "Floor.antt")          # antt/src: what a proof by AnTT is stated against
 SAMPLE = ("sample.py", "expected.json")                    # cli/sample: the fixed sample of the self-test
 RULES = ("index/coretree.py", "pyport/loose.py", "pyport/lang.py", "shared/tree.py", "shared/hashing.py")

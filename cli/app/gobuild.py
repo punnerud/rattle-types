@@ -5,7 +5,7 @@ it. Go runs that program in front of its own tools (`go build -toolexec=PATH`). 
 has or uses a type with a condition it then hands the package, as the compiler saw it, to `judge` here. Nothing in the
 compiled program changes: this is a check and no translation.
 
-What stops a build:
+What stops a build (the rule itself is shared/cover.py, the same for every language):
   - a value of such a type that is made and not shown to meet the condition, in any function;
   - in a function that HAS a Rattle type (in its signature or by name in its body) or is marked //rattle:safe, and in whatever
     it calls: anything that is not shown to end in no panic (index, slice, division, shift, nil, a store into a nil map,
@@ -14,7 +14,6 @@ What stops a build:
 Not covered: running out of memory or stack, a loop without end, a data race, and whether the result is the one that was meant.
 """
 import contextlib
-import dataclasses
 import json
 import os
 import subprocess
@@ -22,7 +21,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from shared import refine
+from shared import cover, refine
 from shared import tree as T
 
 from . import info, native, source
@@ -77,19 +76,7 @@ def cmd_go(a):
     raise SystemExit(subprocess.run([str(go), a.args[0], f"-toolexec={exe}", *a.args[1:]]).returncode)
 
 
-def words(site, name, conds):
-    need = f"{name} needs {refine.shown(conds)}"
-    r = site["local"]
-    if site["status"] == "unknown" and "by its constants" in (r.get("reason") or ""):
-        return f"this value breaks its type: {need}"
-    if site["moved_to_caller"]:
-        when = "; ".join(r.get("preconditions", ()))
-        return f"not shown to be a {name}: {need}" + (f". It is one only if {when}" if when and len(when) <= 80 else "") + ". Test the value first"
-    return f"not shown to be a {name}: {need}. Test the value first"
-
-
-RISK = {"division": "the divisor may be 0", "index": "the index may be out of range", "shift": "the shift count may be negative", "nil": "the pointer may be nil",
-        "panic": "this panic may be reached"}
+WORDS = cover.Words(trust="//rattle:trust REASON", safe="//rattle:safe", risk={"nil": "the pointer may be nil", "panic": "this panic may be reached"}, column=1)
 
 # Functions of Go's standard library that end in no panic, whatever they are given. This list is trusted: it was made by reading
 # their documentation and source. A function that panics for some argument (strings.Repeat, strconv.FormatInt, bits.Div) is not in it.
@@ -104,16 +91,6 @@ STD = {f"{p}.{n}" for p, names in {
     "unicode/utf8": "RuneCount RuneCountInString RuneLen Valid ValidRune ValidString",
     "bytes": "Compare Contains Count Equal HasPrefix HasSuffix Index IndexByte TrimSpace",
     "sort": "Ints Strings SearchInts SearchStrings"}.items() for n in names.split()}
-
-
-def shown(site):
-    """Is this obligation met with nothing left for the callers?"""
-    return site["status"] in ("planned", "proved (local)", "no obligation") and not site["moved_to_caller"]
-
-
-def when(site):
-    text = "; ".join(site["local"].get("preconditions", ()))
-    return f" (it is not if {text})" if text and len(text) <= 80 else ""
 
 
 def unit(dump, fn):
@@ -139,6 +116,9 @@ def nodes(x):
             todo += x
 
 
+PROMISE = {"std": "known"}
+
+
 def called(dump, fn):
     """{the name of a function that this one names: what its package promises, or None for the same package}."""
     out = {}
@@ -153,51 +133,13 @@ def called(dump, fn):
                     full = f"{dump['path']}.{owner.lstrip('*').rsplit('.', 1)[-1]}.{method}"
             elif o["same"]:
                 full = f"{dump['path']}.{x['Name']}"
-            out[full] = None if o["same"] else o.get("promise", "")
+            out[full] = None if o["same"] else PROMISE.get(o.get("promise", ""), o.get("promise", "")) if full not in STD or o.get("promise") != "std" else "listed"
     return out
 
 
-def covered(dump, rows):
-    """{unit: why all of it has to be covered}: every function that has a Rattle type, and whatever it calls in its package."""
-    out = {name: fn["cover"] for name, (fn, _, _) in rows.items() if fn["cover"] and not fn["trust"]}
-    todo = list(out)
-    while todo:
-        name = todo.pop()
-        for c in called(dump, rows[name][0]):
-            if c in rows and c not in out and not rows[c][0]["trust"]:
-                out[c] = f"is called by {name.removeprefix(dump['path'] + '.')}, which has to be covered"
-                todo.append(c)
-    return out
-
-
-def calls(dump, short, fn, tree, rows):
-    """The calls of a covered function that leave what is covered."""
-    said, out = called(dump, fn), []
-    for x in T.walk(tree.body):
-        if isinstance(x, T.Call) and x.fn not in rows and not (said.get(x.fn) in ("covered", "trusted") or said.get(x.fn) == "std" and x.fn in STD):
-            why = "it may panic for some arguments, or nobody has looked" if said.get(x.fn) == "std" else "it has no Rattle type and no //rattle:safe"
-            out.append((fn["path"], *x.at[:2], f"{short} calls {x.fn}, which is not covered: {why}. Put the call in a function of its own with //rattle:trust REASON, if you know that it is fine"))
-    return out
-
-
-def guarded(x):
-    """The tree with the obligation that no `panic` is reached before each one."""
-    if isinstance(x, tuple):
-        out = []
-        for y in x:
-            if isinstance(y, T.Raise):
-                out.append(T.Do(refine.Never(at=y.at), at=y.at))
-            out.append(guarded(y))
-        return tuple(out)
-    if isinstance(x, T.Loose):
-        new = {f.name: guarded(getattr(x, f.name)) for f in dataclasses.fields(x) if isinstance(getattr(x, f.name), (tuple, T.Loose))}
-        return dataclasses.replace(x, **{k: v for k, v in new.items() if v is not getattr(x, k)}) if new else x
-    return x
-
-
-def loose_ends(fn, made):
+def loose_ends(fn, made, read):
     """What the lowering has no obligation for is said as it is: a gap in it must not be a gap in the check."""
-    return [(f, l, c, what) for f, l, c, what in fn["makes"] if ("is made here" in what or " breaks " in what) and (l, c) not in made and fn["read"]
+    return [(l, c, what) for _, l, c, what in fn["makes"] if ("is made here" in what or " breaks " in what) and (l, c) not in made and read
             or "a slice that may" in what or what.startswith(("clear", "generic", "a pointer"))]
 
 
@@ -220,47 +162,14 @@ def problems(dump, antt=None):
             out.append(("", 0, 0, f"{p} cannot be read, so the conditions of its types are not known: build without -trimpath"))
     out += [(f, l, c, what) for f, l, c, what in dump["vars"]]
     language = rules.language(dump["header"])
-    rows = {unit(dump, fn): ({**fn, "read": tree is not None}, tree, why) for _, fn, tree, why in golower.functions(dump, crashes=True)}
-    asked = covered(dump, rows)
-    for name, (fn, tree, why) in rows.items():
-        if fn["trust"] or not fn["body"] and name not in asked:
-            continue
-        short, here = name.removeprefix(dump["path"] + "."), (fn["path"], fn["line"], 1)
-        made = {x.at[:2]: (x.name, x.conds) for x in T.walk(tree.body) if isinstance(x, refine.Meets)} if tree is not None else {}
-        if name in asked:
-            out += [(f, l, c, what) for f, l, c, what in fn["stores"]]
-            if tree is not None:
-                tree = guarded(tree)
-                out += calls(dump, short, fn, tree, rows)
-        elif not made:
-            out += loose_ends(fn, made)
-            if tree is None:
-                out += [(f, l, c, f"{what}, in a function that the checker does not read ({'; '.join(sorted(why))})") for f, l, c, what in fn["makes"]]
-            continue
-        if tree is None:
-            out += [(f, l, c, what) for f, l, c, what in fn["makes"]]
-            out.append((*here, f"{short} {asked[name]}, so all of it has to be covered, and the checker does not read: {'; '.join(sorted(why))}"))
-            continue
-        out += loose_ends(fn, made)
-        got = native.GO.findings(Text(language), {"qualname": name, "line": fn["line"], "tree": tree}, antt)
-        if got["too_large"]:
-            out.append((*here, f"{short} is too large to check"))
-            continue
-        for s in got["sites"]:
-            place = (fn["path"], s["line"], s["col"] + 1)
-            if shown(s):
-                continue
-            if s["kind"] == "type":
-                out.append((*place, words(s, *made[s["line"], s["col"] + 1])))
-            elif name in asked:
-                out.append((*place, f"{RISK.get(s['kind'], s['kind'])}{when(s)}. {short} {asked[name]}, so all of it has to be covered"))
-        if name in asked:                                     # an operation that the checker never came to is not one that it covered
-            seen = {({"division": "divisor"}.get(s["kind"], s["kind"]), s["line"], s["col"]) for s in got["sites"]}
-            for x in T.walk(tree.body):
-                kind = "divisor" if isinstance(x, T.Op) and x.op in T.DIVISIONS else "shift" if isinstance(x, T.Op) and x.op in T.SHIFTS else "nil" if isinstance(x, T.NonNil) else None
-                if kind and (kind, x.at[0], max(x.at[1] - 1, 0)) not in seen:
-                    out.append((fn["path"], x.at[0], x.at[1], f"{RISK[{'divisor': 'division'}.get(kind, kind)]}: the checker did not come to this place"))
-    return sorted(set(out))
+    units = []
+    for _, fn, tree, why in golower.functions(dump, crashes=True):
+        name, made = unit(dump, fn), {x.at[:2] for x in T.walk(tree.body) if isinstance(x, refine.Meets)} if tree is not None else set()
+        units.append(cover.Unit(name, name.removeprefix(dump["path"] + "."), fn["path"], fn["line"], tree, tuple(why), fn["cover"], bool(fn["trust"]), fn["body"],
+                                called(dump, fn), tuple((l, c, what) for _, l, c, what in fn["makes"]), tuple(loose_ends(fn, made, tree is not None)),
+                                tuple((l, c, what) for _, l, c, what in fn["stores"])))
+    text = Text(language)
+    return sorted(set(out + cover.problems(units, lambda u, tree: native.GO.findings(text, {"qualname": u.name, "line": u.line, "tree": tree}, antt), WORDS)))
 
 
 def shown_sites(dump, lines, antt=None):
@@ -270,7 +179,7 @@ def shown_sites(dump, lines, antt=None):
     for name, fn, tree, why in golower.functions({**dump, "funcs": [f for f in dump["funcs"] if (f["path"], f["line"]) in lines]}, crashes=True):
         if tree is not None:
             got = native.GO.findings(module, {"qualname": name, "line": fn["line"], "tree": tree}, antt)
-            out[fn["path"], fn["line"]] = [(s["kind"], s["line"], s["status"] in ("planned", "proved (local)", "no obligation") and not s["moved_to_caller"]) for s in got["sites"]]
+            out[fn["path"], fn["line"]] = [(s["kind"], s["line"], cover.shown(s)) for s in got["sites"]]
     return out
 
 
