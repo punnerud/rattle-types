@@ -1,10 +1,7 @@
 # rattle-types
 
 <p align="center">
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="src/art/logo.svg">
-  <img src="src/art/logo-light.svg" alt="rattle-types: one type system, many languages" width="420">
-</picture>
+<img src="src/art/logo.svg" alt="rattle-types: one type system, many languages" width="420">
 </p>
 
 **One type system for 29 languages.** Say in a comment what a number may be. The tool shows that the function never divides by zero, reads

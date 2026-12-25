@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="960" height="800" viewBox="0 0 960 800" role="img" aria-label="Source to AST to the shared Rattle types tree to proof, beside the bytecode made by each language's own tools">
-<rect x="2" y="2" width="956" height="796" rx="16" fill="#0f172a" stroke="#0f172a" />
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="808" viewBox="0 0 960 808" role="img" aria-label="Source to AST to the shared Rattle types tree to proof, beside the bytecode made by each language's own tools">
+<rect x="4" y="4" width="952" height="800" rx="18" fill="#0f172a" stroke="#64748b" stroke-width="6"/>
 <text x="30" y="34" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#e2e8f0" text-anchor="start" xml:space="preserve">1  Your source, with one comment</text>
 <text x="930" y="34" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#94a3b8" text-anchor="end" xml:space="preserve">the three functions are checked for real</text>
 <text x="30" y="62" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="700" fill="#60a5fa" text-anchor="start" xml:space="preserve">Python</text>
