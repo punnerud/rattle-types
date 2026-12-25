@@ -1,5 +1,7 @@
 # rattle-types
 
+<p align="center"><img src="src/art/logo.svg" alt="rattle-types: one type system, many languages" width="420"></p>
+
 **One type system for 29 languages.** Say in a comment what a number may be. The tool shows that the function never divides by zero, reads
 outside a list or overflows, before the program runs.
 
@@ -18,6 +20,27 @@ type is used more than once, in the file or, for the whole project, in `rattle.t
 type Money = 0 <= self <= 1000000             in rattle.types, for all
 strict src/money/**
 ```
+
+## How it works
+
+![From source to AST to the shared Rattle types tree to proof, in Python, Java and C, beside the bytecode of each](src/art/pipeline.svg)
+
+Each language has its own parser. From there on all languages share one small tree, with the language's own rules written into it, and one prover.
+Rattle types makes no bytecode: your program is built as before, and nothing is added at run time.
+
+## What it covers
+
+In a function with a rattle line, and in all that it calls:
+
+| Covered | Python | Java | C |
+|---|---|---|---|
+| division or `%` by 0 | yes | yes | yes |
+| reading or writing outside a list or array | yes | yes | yes, with `[int; n]` in the line |
+| a value outside its type, also from a caller | yes | yes | yes |
+| numbers too large for the language | no upper end | followed as they go round | overflow is a problem |
+
+**Not covered:** whether the result is the one you meant, loops that never end, running out of memory or stack, two threads changing the same
+thing, and text, decimals and most objects. Code that the tool cannot read, in a covered function, is an error and not a silent pass.
 
 ## Install
 
