@@ -83,7 +83,7 @@ accept each proof too.
 |---|---|---|
 | your machine | `rattle-types` | all the time: seconds |
 | Mac with Apple silicon, or x86 Linux | `rattle-types --full` | to see the proofs accepted here |
-| GitHub Actions on Linux | `full: true`, written by `rattle-types init` | a required check on every pull request |
+| GitHub Actions on Linux | `full: true`, written by `rattle-types init` | a check on every pull request |
 
 The first `--full` fetches AnTT (48 MB, pinned by its SHA-256) and its libraries. Both caches stay: an unchanged function is not checked again.
 
@@ -177,6 +177,10 @@ rattle-types claims                                   # who works on what, in al
 ```
 
 On GitHub the workflow from `init` compares each pull request with the open ones before it. Those that overlap stop, the others go through.
+
+The check reports; it does not by itself lock the merge button. To have GitHub refuse the merge, open **Settings → Branches**, add a
+rule for your main branch, turn on **Require status checks to pass before merging** and pick `types`. GitHub offers this for public
+repositories, and for private ones on a paid plan.
 
 ## Languages
 
