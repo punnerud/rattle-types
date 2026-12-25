@@ -32,7 +32,7 @@ from . import agents, cache, check, merge
 from .profiles import ALL, BY
 
 SKIP = {".git", ".hg", ".svn", "__pycache__", "node_modules", ".venv", "venv", ".tox", ".mypy_cache", "target", "build", "dist", "scratch", "vendor"}
-VALUES = ("--antt", "--rattle", "--as", "--note", "--hours", "--to", "--out")
+VALUES = ("--antt", "--rattle", "--as", "--note", "--hours", "--to", "--out", "--cost")
 
 
 class Usage(Exception):
@@ -455,10 +455,13 @@ def cmd_translate(args, opts):
     to = {"js": "javascript", "ts": "typescript", "golang": "go", "py": "python"}.get(to, to)
     if len(args) != 1 or to not in translate.TARGETS:
         raise Usage(f"rattle-types translate FILE --to {'|'.join(translate.TARGETS)} [--out PATH]")
+    order = tuple(x for x in opts.get("--cost", "").replace(" ", "").split(",") if x)
+    if set(order) - set(translate.COSTS):
+        raise Usage(f"--cost takes {','.join(translate.COSTS)}, the first counting most")
     out = opts.get("--out")
     if out and os.path.exists(out):
         raise Usage(f"{out} is there already: nothing is written over")
-    text, refused, done = translate.translate(args[0], to, Judge(opts))
+    text, refused, done = translate.translate(args[0], to, Judge(opts), order or translate.COSTS)
     for line, name, why in refused:
         print(f"not translated: {args[0]}:{line}: {name}: {why}", file=sys.stderr)
     if done:

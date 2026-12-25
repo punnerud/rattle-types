@@ -88,6 +88,57 @@ def answers(lang, text, calls, folder):
     return ["0" if g == "-0" else g for g in got]
 
 
+SHAPES = """# rattle: (a: -100 <= self <= 100, b: -100 <= self <= 100) -> int
+def f0(a, b):
+    if a < b:
+        t = a
+    else:
+        t = b
+    return max(t, a) + t
+
+# rattle: (a: -100 <= self <= 100, b: 1 <= self <= 9) -> int
+def f1(a, b):
+    if a > 0:
+        return a // b
+    else:
+        return b
+
+# rattle: (xs: [0 <= self <= 100; n], n: 0 <= self <= 50) -> int
+def f2(xs, n):
+    s = 0
+    for i in range(len(xs)):
+        if s < 100000:
+            s += xs[i]
+    return s
+"""
+
+
+def shorter():
+    """The shorter ways of writing: they must give the same answers too."""
+    rnd = random.Random(7)
+    calls = [(f, [rnd.randint(-100, 100), rnd.randint(-100, 100)]) for f in ("f0",) for _ in range(20)]
+    calls += [("f1", [rnd.randint(-100, 100), rnd.randint(1, 9)]) for _ in range(20)]
+    lists = [[rnd.randint(0, 100) for _ in range(rnd.randint(0, 6))] for _ in range(10)]
+    calls += [("f2", [xs, len(xs)]) for xs in lists]
+    with tempfile.TemporaryDirectory() as d:
+        path = os.path.join(d, "Probe.py")
+        Path(path).write_text(SHAPES)
+        want = answers("python", SHAPES, calls, os.path.join(d, "a"))
+        for to in translate.TARGETS[1:]:
+            new, refused, done = translate.translate(path, to, cli.Judge({}))
+            some = [(f, xs) for f, xs in calls if f in done]
+            try:
+                got = answers(to, new, some, os.path.join(d, to)) if some else []
+            except FileNotFoundError as e:
+                print(f"NOT RUN {to} (no {e})")
+                continue
+            except RuntimeError as e:
+                FAILED.append(f"shapes -> {to}: {e}")
+                continue
+            FAILED.extend(f"shapes -> {to}: {f}({xs}) is {g}, and was {want[calls.index((f, xs))]}" for (f, xs), g in zip(some, got) if g != want[calls.index((f, xs))])
+            print(f"     shapes -> {to}: {len(done)} of 3, {translate.cost(new, ("lines",))[0]} lines of code" + "".join(f"; not {r[1]}: {r[2][:80]}" for r in refused))
+
+
 def main():
     seed, many = int(os.environ.get("SEED", "1")), int(os.environ.get("MANY", "60"))
     for source in os.environ.get("SOURCES", " ".join(SOURCES)).split():
@@ -133,6 +184,7 @@ def main():
                 done_by[to] = f"{len(done)}/{len(again)}"
             print(f"{'FAIL' if any(x.startswith(source + ' ') for x in FAILED) else 'ok  '} {source}: of {many}, written/back again " + ", ".join(f"{k} {v}" for k, v in done_by.items())
                   + (f"; NOT RUN {', '.join(not_run)}" if not_run else ""), flush=True)
+    shorter()
     for f in FAILED[:10]:
         print("FAIL", f[:700])
     print(f"{len(FAILED)} failure(s)")

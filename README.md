@@ -100,6 +100,12 @@ follow, and so does the `rattle:` line. **Only what is safe to translate is writ
 - how a quotient and a rest round is written out where the two languages differ (`-7 // 2` is -4 in Python, `-7 / 2` is -3 in Go);
 - what is written is checked again as code of the new language, and is left out if it is not proved there too.
 
+There is often more than one right way to write a function. The tool picks the cheapest of those it knows, as an optimizer does:
+the proof is what must hold, and the cost is what is made small. By default that is fewest imports, then fewest functions, lines and
+characters; `--cost lines,characters` changes what counts first. The shorter forms are `if`/`else` as one value and a loop over the
+items instead of over their places. A form is used only if every function is still proved. Where a language has no `min` and `max`, they
+are written in the line, not as one more function.
+
 A function that cannot be translated is named, with its line and the reason, and the command ends with 1. Today that is whole numbers,
 true and false, lists of numbers, `if`, loops and calls within one file. Text, records, objects, maps, errors that are thrown and lists
 that grow are not translated, and neither is a class, a `package` or an `import`: the result is the functions, not the program.

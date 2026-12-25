@@ -30,8 +30,8 @@ class Cannot(Exception):
 class Out:
     """One function, written. `kinds` of its names: "int", "bool" or "list"."""
 
-    def __init__(self, to, source, sig, functions):
-        self.to, self.p, self.sig, self.functions = to, source, sig, functions
+    def __init__(self, to, source, sig, functions, style=()):
+        self.to, self.p, self.sig, self.functions, self.style = to, source, sig, functions, style
         self.helpers, self.kinds, self.low = set(), {}, {}
         self.sized = {name: size for name, size in sig.sizes.items() if type(size) is str}
         for name, t in sig.params:
@@ -199,6 +199,8 @@ class Out:
                 return (f"{how}({a[0]}, {b[0]})", 9, "int")
             if self.to in ("java", "javascript", "typescript"):
                 return (f"Math.{how}({a[0]}, {b[0]})", 9, "int")
+            if all(x[0] in ("var", "int") for x in args):
+                return (f"{a[0]} {'<' if how == 'min' else '>'} {b[0]} ? {a[0]} : {b[0]}", 0.5, "int")
             self.helpers.add(f"int_{how}")
             return (f"int_{how}({a[0]}, {b[0]})", 9, "int")
         if how == "abs" and len(args) == 1:
@@ -393,6 +395,86 @@ def has(body, tag):
     return any(s[0] == tag or any(isinstance(p, list) and has(p, tag) for p in s[1:-1]) for s in body)
 
 
+# ---------------------------------------------------------------- other ways to write the same, and what each costs
+
+STYLES = ("one_value", "for_each")
+COSTS = ("imports", "functions", "lines", "characters")
+
+
+def cost(text_, order=COSTS):
+    """What is cheaper is preferred: by default fewer imports, then fewer functions, fewer lines of code and fewer characters.
+    `order` names what counts first; what it leaves out comes after, in the usual order."""
+    code = [x.strip() for x in text_.splitlines() if x.strip() and not x.strip().startswith(("#", "//"))]
+    counted = {"imports": sum(x.startswith(("import ", "from ", "#include")) for x in code),
+               "functions": sum(bool(re.match(r"(def |func |function |(static )?(int|bool|boolean) \w+\()", x)) for x in code),
+               "lines": len(code), "characters": sum(map(len, code))}
+    return tuple(counted[k] for k in dict.fromkeys((*order, *COSTS)))
+
+
+def parts_of(x):
+    return [p for p in x if isinstance(p, (tuple, list))] if isinstance(x, (tuple, list)) else []
+
+
+def mentions(x, name):
+    if isinstance(x, tuple) and len(x) > 1 and x[0] == "var" and x[1] == name:
+        return True
+    return any(mentions(p, name) for p in parts_of(x))
+
+
+def one_value(body, commented):
+    """`if c: x = a else: x = b` as one value, and the same for two returns. Not where a comment would lose its place."""
+    out = []
+    for s in body:
+        s = tuple(one_value(p, commented) if isinstance(p, list) else p for p in s)
+        if s[0] == "if" and len(s[2]) == 1 and len(s[3]) == 1 and not commented(s[-1]):
+            a, b, n = s[2][0], s[3][0], s[-1]
+            if a[0] == b[0] == "set" and a[1][0] == b[1][0] == "var" and a[1][1] == b[1][1] and "if" not in (s[1][0], a[2][0], b[2][0]):
+                s = ("set", a[1], ("if", s[1], a[2], b[2], n), None, n)
+            elif a[0] == b[0] == "return" and a[1] is not None and b[1] is not None and "if" not in (s[1][0], a[1][0], b[1][0]):
+                s = ("return", ("if", s[1], a[1], b[1], n), n)
+        out.append(s)
+    return out
+
+
+def for_each(body, known, taken):
+    """`for i in 0 ..< len(xs)` where i is used only as xs[i]: a loop over the items."""
+    def item(x, i, xs, new):
+        if isinstance(x, list):
+            return [item(p, i, xs, new) for p in x]
+        if not isinstance(x, tuple):
+            return x
+        if len(x) > 3 and x[0] == "index" and x[1][0] == "var" and x[1][1] == xs and x[2][0] == "var" and x[2][1] == i:
+            return ("var", new, x[-1])
+        return tuple(item(p, i, xs, new) for p in x)
+
+    def stores(b, xs):
+        return any((s[0] in ("set", "aug") and s[1][0] == "index" and mentions(s[1], xs)) or (s[0] in ("set", "aug") and s[1][0] == "var" and s[1][1] == xs)
+                   or any(stores(p, xs) for p in s[1:-1] if isinstance(p, list)) for s in b)
+
+    out = []
+    for s in body:
+        s = tuple(for_each(p, known, taken) if isinstance(p, list) else p for p in s)
+        if s[0] == "range":
+            _, i, low, high, inside, inner, n = s
+            xs = length_of(high, known)
+            new = next((x for x in ("x", "item", "value") if x not in taken and not mentions(inner, x)), None)
+            if xs and new and not inside and low[0] == "int" and low[1] == 0 and not stores(inner, xs):
+                changed = item(inner, i, xs, new)
+                if not mentions(changed, i):
+                    s = ("each", new, ("var", xs, n), changed, n)
+        out.append(s)
+    return out
+
+
+def length_of(e, known):
+    """xs, if e is the length of xs."""
+    if e[0] == "call" and known.get(e[1]) == "len" and len(e[2]) == 1 and e[2][0][0] == "var":
+        return e[2][0][1]
+    if e[0] == "method" and known.get(e[2]) == "len" and not e[3] and e[1][0] == "var":
+        return e[1][1]
+    return None
+
+
 # ---------------------------------------------------------------- a file
 
 # A helper has a rattle line of its own, so that it is proved in the written file like everything else, and every caller has to show
@@ -470,10 +552,10 @@ def signature(to, name, o, sig, result):
     return f"func {name}({', '.join(f'{q} {type_name(to, k)}' for q, k in params)}) {type_name(to, result)} {{"
 
 
-def function(f, g, to, functions):
+def function(f, g, to, functions, style=()):
     """(lines, helpers) of one function; Cannot if it cannot be written."""
     p = f.p
-    o = Out(to, p, g.sig, functions)
+    o = Out(to, p, g.sig, functions, style)
     try:
         body = [] if g.body is None else f.syntax.body(f.syntax.named(g.body)) if g.body is g.node else f.syntax.block(g.body)
     except Refused as e:
@@ -492,6 +574,10 @@ def function(f, g, to, functions):
         if at in comments and "rattle" not in comments[at]:
             above.append(comment_text(comments[at], to))
     inside = {at: comment_text(c, to) for at, c in comments.items() if g.node.start_point[0] + 1 <= at <= g.node.end_point[0] + 1 and "rattle:" not in c}
+    if "one_value" in style and to != "go":
+        body = one_value(body, lambda n: any(place(n)[0] <= at <= n.end_point[0] + 1 for at in inside))
+    if "for_each" in style:
+        body = for_each(body, {**p.known, **p.methods}, {name for name, _ in g.sig.params} | set(assigned(body)))
     hoisted = [] if to == "python" else [name for name, depth in assigned(body).items() if depth > 0 and name not in o.kinds]
     w = Writer(o, inside, hoisted)
     for name in hoisted:
@@ -510,7 +596,7 @@ def function(f, g, to, functions):
     return out, o.helpers
 
 
-def write(f, to, proved, types_used):
+def write(f, to, proved, types_used, style=()):
     """(the text of the new file, [(line, function, why it is not there)], the names that are written)."""
     functions = {g.name: (g.name, kind_of_result(g)) for g in f.functions if g.sig and g.name in proved}
     parts, helpers, refused, done = [], set(), [], []
@@ -522,7 +608,7 @@ def write(f, to, proved, types_used):
             refused.append((g.line, g.name, "it is not proved: check the file first"))
             continue
         try:
-            lines, used = function(f, g, to, functions)
+            lines, used = function(f, g, to, functions, style)
         except Cannot as e:
             refused.append((e.line or g.line, g.name, e.why))
             continue
@@ -579,7 +665,7 @@ def proved(path, p, data, judge):
     return f, good, problems
 
 
-def translate(path, to, judge):
+def translate(path, to, judge, order=COSTS):
     """(the text, [(line, function, why not)], the names written). What is written has been proved twice: as it was, and as it is."""
     import os
     import tempfile
@@ -593,17 +679,21 @@ def translate(path, to, judge):
     f, good, _ = proved(path, strict(p), data, judge)
     types = sorted({(t[1], refine.shown(t[2])) for g in f.functions if g.sig and g.name in good for t in [*(t for _, t in g.sig.params), g.sig.result]
                     for t in ([t] if t[0] != "list" else [t[1]]) if t[0] == "must" and not re.search(r"\bself\b", t[1])})
-    refused_before = []
-    while True:
-        text_, refused, done = write(f, to, good, types)
-        if not done:
-            break
+    def prove(text_):
         with tempfile.TemporaryDirectory() as d:
             made = os.path.join(d, ("Translated" if to == "java" else "translated") + END[to])
             with open(made, "w", encoding="utf-8") as h:
                 h.write(text_)
             q = check.language_of(made, text_.encode())
             _, again, problems = proved(made, strict(q), text_.encode(), judge)
+        return again, problems
+
+    refused_before = []
+    while True:
+        text_, refused, done = write(f, to, good, types)
+        if not done:
+            break
+        again, problems = prove(text_)
         wrong = [name for name in done if name not in again]
         if not wrong:
             break
@@ -612,5 +702,11 @@ def translate(path, to, judge):
             why = next((x[3] for x in problems if re.search(rf"\b{name}\b", x[3])), "as code of the other language it is not proved")
             refused_before.append((g.line, name, f"written in {to} it is not proved: {why}"))
         good = good - set(wrong)
+    # a shorter way to write it is taken only if it is cheaper and every function is still proved
+    style = ()
+    for one in STYLES if done else ():
+        other, _, names = write(f, to, good, types, (*style, one))
+        if names == done and cost(other, order) < cost(text_, order) and set(done) <= prove(other)[0]:
+            style, text_ = (*style, one), other
     refused = sorted({*refused_before, *(r for r in refused if r[1] not in {x[1] for x in refused_before})})
     return text_, refused, done
