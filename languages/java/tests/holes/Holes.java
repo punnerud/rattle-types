@@ -3,6 +3,7 @@ package holes;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Function;
 import java.util.function.IntFunction;
 import num.Month;
 import num.Natural;
@@ -545,6 +546,12 @@ public class Holes {
     static final class Holder {
         final int size = table.length; // want
     }
+
+    static native NonZero fromOutside(); // want
+
+    static Function<NonZero, Integer> later = Holes::take; // want
+
+    static int early = take(null); // want
 
     //rattle:safe
     static int markedSafe(int[] xs) {

@@ -317,7 +317,8 @@ def units_of(w, above):
             c.clinit = J.unit_name(c.name, "<clinit>", "")
             w.clinits[c.clinit] = c
         for m in c.node["members"]:
-            if m["k"] != "METHOD" or m.get("body") is None or c.name in w.must and m["name"] == "<init>":
+            if m["k"] != "METHOD" or c.name in w.must and m["name"] == "<init>" \
+                    or m.get("body") is None and "native" not in m["sym"]["mods"]:       # an abstract one runs nothing
                 continue
             sym = m["sym"]
             unit = J.unit_name(c.name, m["name"], sym["sig"])
@@ -355,6 +356,7 @@ def units_of(w, above):
     for unit, method in w.methods.items():
         m, c, sym = method.node, method.cls, method.node["sym"]
         ctor = m["name"] == "<init>"
+        native = m.get("body") is None
         first = (m["body"]["statements"] or [None])[0] if ctor else None
         which = None
         if first and first["k"] == "EXPRESSION_STATEMENT" and first["expression"]["k"] == "METHOD_INVOCATION":
@@ -363,13 +365,16 @@ def units_of(w, above):
             which = which if which in ("this", "super") else None
         instance = parts(c)[1] if ctor and which != "this" else []
 
-        def build(low, m=m, method=method, sym=sym, ctor=ctor, which=which, instance=instance):
+        def build(low, m=m, method=method, sym=sym, ctor=ctor, which=which, instance=instance, native=native):
             low.ret = sym["ret"]
             low.must_return = sym["ret"] in w.must and not method.nullable
             if m.get("typeParameters"):
                 low.no(m, "a generic method is not read: generic code may throw ClassCastException")
 
             def body():
+                if native:
+                    low.no(m, "a native method has no code to read")
+                    return ()
                 stmts = m["body"]["statements"]
                 if not ctor:
                     return low.block(stmts)
@@ -417,7 +422,8 @@ def language():
     Java checks a number's range itself: the size of a new array."""
     import dataclasses
     from javaport import rules
-    errors = {**rules.JAVA_ERRORS, "nil": "java.lang.NullPointerException", "overflow": "java.lang.NegativeArraySizeException"}
+    errors = {**rules.JAVA_ERRORS, "nil": "java.lang.NullPointerException", "overflow": "java.lang.NegativeArraySizeException",
+              "shift": "java.lang.ArithmeticException"}    # no Java shift throws: its count is masked, which is shown
     return dataclasses.replace(rules.language("java", "21"), errors=errors)
 
 

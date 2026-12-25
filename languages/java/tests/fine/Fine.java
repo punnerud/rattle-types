@@ -330,4 +330,69 @@ public class Fine {
     static int plain(int a, int b) {
         return b == 0 ? 0 : a / b;
     }
+
+    // ---- loops that a program has
+
+    //rattle:safe
+    static int bs(int[] a, int key) {
+        if (a == null) return -1;
+        int lo = 0, hi = a.length - 1;
+        while (lo <= hi) {
+            int m = lo + (hi - lo) / 2;
+            if (m < 0 || m >= a.length) break;
+            if (a[m] < key) lo = m + 1;
+            else if (a[m] > key) hi = m - 1;
+            else return m;
+        }
+        return -1;
+    }
+    //rattle:safe
+    static int matrix(int[][] g) {
+        int s = 0;
+        if (g == null) return 0;
+        for (int i = 0; i < g.length; i++) {
+            int[] row = g[i];
+            for (int j = 0; row != null && j < row.length; j++) s += row[j];
+        }
+        return s;
+    }
+    //rattle:safe
+    static void rev(int[] a) {
+        if (a == null) return;
+        for (int i = 0, j = a.length - 1; i < j; i++, j--) { int t = a[i]; a[i] = a[j]; a[j] = t; }
+    }
+    //rattle:safe
+    static void sort(int[] a) {
+        if (a == null) return;
+        for (int i = 1; i < a.length; i++) {
+            int k = a[i], j = i - 1;
+            while (j >= 0 && a[j] > k) { a[j + 1] = a[j]; j--; }
+            a[j + 1] = k;
+        }
+    }
+    //rattle:safe
+    static int count(String s, char c) {
+        if (s == null) return 0;
+        int n = 0;
+        for (int i = 0; i < s.length(); ++i) if (s.charAt(i) == c) ++n;
+        return n;
+    }
+    //rattle:safe
+    static int parse(String s) {
+        if (s == null || s.isEmpty()) return -1;
+        int v = 0, i = s.charAt(0) == '-' ? 1 : 0;
+        for (; i < s.length(); i++) {
+            char d = s.charAt(i);
+            if (d < '0' || d > '9') return -1;
+            v = v * 10 + (d - '0');
+        }
+        return v;
+    }
+
+    //rattle:safe
+    static long shifts(long x, int y) {
+        int z = y << 3;
+        z >>>= y;
+        return (x << y) + (x >>> 32) + (1L << 40) + z;
+    }
 }

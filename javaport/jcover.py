@@ -153,6 +153,27 @@ def is_int(x):
     return isinstance(x, T.Const) and type(x.v) is int
 
 
+def as_statements(node, at):
+    """The statements that do what an expression does whose value nobody reads. A loop's invariants are found far
+    better for `lo = m + 1` than for a value that goes through a name of the lowering's own."""
+    items = [node]
+    if isinstance(node, T.Item) and isinstance(node.seq, T.Make) and isinstance(node.i, T.Const) \
+            and node.i.v == len(node.seq.items) - 1:
+        items = node.seq.items
+    out = []
+    for x in items:
+        if isinstance(x, T.Walrus):
+            last = out[-1] if out else None
+            if isinstance(x.e, T.Name) and x.e.id.startswith("~") and isinstance(last, T.Assign) \
+                    and isinstance(last.targets[0], T.Name) and last.targets[0].id == x.e.id:
+                out[-1] = T.Assign((T.Name(x.name, "local", at=x.at),), last.e, at=at)       # ~n is read nowhere else
+            else:
+                out.append(T.Assign((T.Name(x.name, "local", at=x.at),), x.e, at=at))
+        elif not isinstance(x, (T.Name, T.Const)):
+            out += [T.Do(x, at=at)] if x is node else as_statements(x, at)
+    return out
+
+
 def seq(at, *items):
     """Run all of the items in order; the value is the last one's."""
     if len(items) == 1:
@@ -493,6 +514,8 @@ class Lowering:
         e = T.Op(op, a, b, at=at)
         if op in ("add", "sub"):
             return self.step(op, a, b, t, at, e)
+        if op == "truncmod" or op == "truncdiv" and is_int(b) and b.v != -1:
+            return e                        # cannot leave the width, and a Wrap is a path more that a loop keeps apart
         return self.wrap(t, e, at) if op in WRAPS else e
 
     def step(self, op, a, b, t, at, e):
@@ -1055,8 +1078,8 @@ class Lowering:
             while target.get("k") == "PARENTHESIZED":
                 target = target["expression"]
             if e["k"] == "ASSIGNMENT" and target.get("k") == "ARRAY_ACCESS":
-                return [T.Do(self.array_store(e, target, target.get("ty"), used=False)[0], at=at)]
-            return [T.Do(self.node(e), at=at)]
+                return as_statements(self.array_store(e, target, target.get("ty"), used=False)[0], at)
+            return as_statements(self.node(e), at)
         if k == "IF":
             c = self.test(s["condition"])
             return [T.If(c, self.sub(s["thenStatement"]), self.sub(s["elseStatement"]) if s["elseStatement"] else (), at=at)]
@@ -1185,11 +1208,6 @@ class Lowering:
         st = e.get("ty") or ""
         if not st.endswith("[]"):
             self.no(s, "a for-each loop over something that is no array calls iterator(), hasNext() and next(), which are not seen")
-            target = e.get("variable") or {}
-            while target.get("k") == "PARENTHESIZED":
-                target = target["expression"]
-            if e["k"] == "ASSIGNMENT" and target.get("k") == "ARRAY_ACCESS":
-                return [T.Do(self.array_store(e, target, target.get("ty"), used=False)[0], at=at)]
             return [T.Do(self.node(e), at=at)]
         items, (node, beside) = self.hold(self.val(e), place(e))     # the array that the loop started with
         length = self.temp()
