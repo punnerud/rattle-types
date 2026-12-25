@@ -45,6 +45,7 @@ class File:
 
     def __init__(self, path, data, given=True):
         self.path, self.given, self.bad = path, given, []
+        self.times = None                                      # how often the module binds each name, counted when first asked
         self.text = data.decode("utf-8-sig")
         self.tree = ast.parse(self.text)
         self.module = loose.Module(self.tree)
@@ -99,15 +100,19 @@ class File:
 
     def once(self, name):
         """Is this name of the module bound at one place only?"""
-        count = 0
-        for n in ast.walk(self.tree):
-            if isinstance(n, ast.Global) and name in n.names:
-                return False
-            if isinstance(n, FUNCS + (ast.ClassDef,)) and n.name == name or isinstance(n, ast.Name) and n.id == name and isinstance(n.ctx, (ast.Store, ast.Del)) \
-                    or isinstance(n, ast.alias) and (n.asname or n.name.split(".")[0]) == name or isinstance(n, ast.ExceptHandler) and n.name == name \
-                    or isinstance(n, (ast.MatchAs, ast.MatchStar)) and n.name == name or isinstance(n, ast.MatchMapping) and n.rest == name:
-                count += self.scope_of(n) is self.tree and not self.in_comprehension(n)
-        return count == 1
+        if self.times is None:
+            self.times = {}
+            for n in ast.walk(self.tree):
+                if isinstance(n, ast.Global):
+                    for x in n.names:
+                        self.times[x] = self.times.get(x, 0) + 2           # a function may set it at any time
+                    continue
+                x = n.name if isinstance(n, (*FUNCS, ast.ClassDef, ast.ExceptHandler, ast.MatchAs, ast.MatchStar)) \
+                    else n.id if isinstance(n, ast.Name) and isinstance(n.ctx, (ast.Store, ast.Del)) \
+                    else n.asname or n.name.split(".")[0] if isinstance(n, ast.alias) else n.rest if isinstance(n, ast.MatchMapping) else None
+                if x and self.scope_of(n) is self.tree and not self.in_comprehension(n):
+                    self.times[x] = self.times.get(x, 0) + 1
+        return self.times.get(name) == 1
 
     def in_comprehension(self, n):
         while n in self.parents and not isinstance(n, ast.stmt):
