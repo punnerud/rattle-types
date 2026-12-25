@@ -121,7 +121,7 @@ def matches(name, pattern):
 class Function:
     def __init__(self, node, name, line):
         self.node, self.name, self.line = node, name, line
-        self.sig, self.why, self.trust, self.said = None, "", "", 0
+        self.sig, self.why, self.trust, self.said, self.weak = None, "", "", 0, False
 
 
 def leaves(n):
@@ -206,7 +206,7 @@ class File:
             if m := re.fullmatch(r"type\s+([A-Za-z_]\w*)\s*=\s*(.+)", words):
                 self.bad += one_type(m[1], m[2], place_, self.types)
                 continue
-            if self.p.name in ("go", "python", "java", "kotlin") and re.fullmatch(r"safe|weak|type\b.*", words):
+            if self.p.name in ("go", "python", "java", "kotlin") and re.fullmatch(r"safe|type\b.*", words):
                 continue                                       # said to the older reader of this language (cli/app)
             line = at + 1
             while line <= len(source) and (line in above or self.quiet(source[line - 1])):
@@ -216,17 +216,19 @@ class File:
                 self.bad.append((*place_, f"`rattle:{words[:40]}` does not stand above a function"))
             elif m := re.fullmatch(r"trust\s+(\S.*)", words):
                 f.trust = m[1]
+            elif words == "weak":
+                f.weak = True
             elif words.startswith("("):
                 if f.said:
                     self.bad.append((*place_, f"{f.name} has two rattle lines"))
                 f.said, f.text = at, words
             else:
-                self.bad.append((*place_, f"`rattle:{words[:40]}` is not understood: rattle: (name: type, ...) -> type, rattle:trust REASON or rattle:type NAME = CONDITION"))
+                self.bad.append((*place_, f"`rattle:{words[:40]}` is not understood: rattle: (name: type, ...) -> type, rattle:trust REASON, rattle:weak or rattle:type NAME = CONDITION"))
         for f in self.functions:
             if f.said:
                 self.sign(f)
-            elif f.trust and self.p.name not in ("go", "python", "java", "kotlin"):
-                self.bad.append((self.path, f.line, 1, f"{f.name} is marked rattle:trust and has no rattle line, so it promises nothing"))
+            elif (f.trust or f.weak) and self.p.name not in ("go", "python", "java", "kotlin"):
+                self.bad.append((self.path, f.line, 1, f"{f.name} is marked rattle:{'trust' if f.trust else 'weak'} and has no rattle line, so it promises nothing"))
 
     def quiet(self, line):
         s = line.strip()
@@ -418,7 +420,7 @@ class Checked:
     def unit(self, f, g):
         return f"{g.name}@{f.path}:{g.line}"
 
-    def resolver(self, f):
+    def resolver(self, f, caller=None):
         def resolve(name, n):
             got = self.by.get(name.split(".")[-1].split("::")[-1], [])
             here = [x for x in got if x[0] is f] or got
@@ -429,19 +431,28 @@ class Checked:
             (h, g), = here
             if g.sig is None or g.why:
                 raise Refused(n, f"{name}() has no rattle line" if not g.why else f"the rattle line of {name} is not understood")
+            if g.weak and not self.strict[h.path] and caller is not None and not (caller.weak and not self.strict[f.path]):
+                raise Refused(n, f"{name}() is marked rattle:weak, so only another weak function may call it")
             return self.unit(h, g), g.sig
         return resolve
 
     def run(self):
-        units, covered = [], 0
+        units, covered, weak = [], 0, 0
         for f in self.files:
             for g in f.functions:
                 if g.sig is None or g.why:
                     if self.strict[f.path] and not g.why:
                         self.out.append((f.path, g.line, 1, f"{g.name} is in a strict file and has no rattle line"))
                     continue
-                covered += not g.trust
-                units.append(self.one(f, g))
+                u = self.one(f, g)
+                if g.weak and not self.strict[f.path] and not g.trust and (u.tree is None or u.why):
+                    # said aloud, never passed over: callers in weak code go by its line, and everybody else may not call it
+                    self.warnings.append((f.path, g.line, 1, f"{g.name} is weak and NOT checked: {'; '.join(u.why) or 'the checker cannot read it'}"))
+                    u.trust, u.why = True, ()
+                    weak += 1
+                else:
+                    covered += not g.trust
+                units.append(u)
             self.outside(f)
         for f in self.quiet:
             self.outside(f, True)
@@ -452,7 +463,7 @@ class Checked:
             self.out += cover.problems(units, self.findings, words)
         finally:
             KEEP[0] = before
-        return sorted(set(self.out)), {"files": len(self.files), "covered": covered, "functions": sum(len(f.functions) for f in self.files), "warnings": sorted(set(self.warnings)),
+        return sorted(set(self.out)), {"files": len(self.files), "covered": covered, "weak": weak, "functions": sum(len(f.functions) for f in self.files), "warnings": sorted(set(self.warnings)),
                                        "trusted": [(f.path, g.line, g.name, g.trust) for f in self.files for g in f.functions if g.trust and g.sig]}
 
     def one(self, f, g):
@@ -465,11 +476,11 @@ class Checked:
             u.why = (f"line {errors[0].start_point[0] + 1}: the parser does not understand it",)
             return u
         try:
-            body = cobol.body(g, self.resolver(f)) if self.p.name == "cobol" else [] if g.body is None else f.syntax.body(f.syntax.named(g.body)) if g.body is g.node else f.syntax.block(g.body)
+            body = cobol.body(g, self.resolver(f, g)) if self.p.name == "cobol" else [] if g.body is None else f.syntax.body(f.syntax.named(g.body)) if g.body is g.node else f.syntax.block(g.body)
         except Refused as e:
             u.why = (f"line {e.at[0]}: {e.why}",)
             return u
-        low = lower.Lower(self.p, g.sig, name, g.node, self.resolver(f), g.result)
+        low = lower.Lower(self.p, g.sig, name, g.node, self.resolver(f, g), g.result)
         u.tree = low.function(body)
         u.calls = low.calls
         why = sorted(set(low.refused))

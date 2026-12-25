@@ -60,6 +60,8 @@ rattle-types            # checks
 
 - **All or nothing.** A function with a rattle line is covered whole, and so is all it calls. Start with one function and go on from there.
 - **A way out that everyone can see:** `rattle:trust REASON`.
+- **A gentle start:** above a rattle line, `rattle:weak` turns code that the tool cannot read into a warning that says the function is not checked.
+  What it can read is checked as ever. A fully covered function cannot call a weak one, and strict files do not allow it.
 - **Strict files.** There every function needs a line, and nobody may call it with something unchecked.
 - **Fast again and again.** Answers are kept by a fingerprint of the function. Only what changed is checked, also in GitHub Actions.
 - **It works alone.** No account and no server. Nothing is sent.

@@ -87,7 +87,7 @@ def run(files, kept, judge=None, project=None):
         doc["problems"] += out
         doc["warnings"] += facts["warnings"]
         doc["trusted"] += facts["trusted"]
-        if facts["covered"] or facts["trusted"] or out:
+        if facts["covered"] or facts["trusted"] or facts["weak"] or out:
             doc["languages"][p.title] = {"files": facts["files"], "covered": facts["covered"], "functions": facts["functions"]}
     doc["problems"] += project.problems
     for k in ("problems", "warnings"):

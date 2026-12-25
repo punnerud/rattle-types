@@ -155,6 +155,28 @@ def main():
             ok(f"{name}: and one that lets 0 through is stopped", code == 1 and "divisor" in out, out)
             os.remove(Path(lone.at, name))
 
+        # weak: what cannot be read is a warning, said aloud; what can be read is checked as ever
+        (d / "soft").mkdir()
+        soft = Repo(d / "soft", {"RATTLE_TYPES_CACHE": str(d / "cache")})
+        hard = "def f(total: int, seats: int):\n    print(f'{total}')\n    return total // seats\n"
+        line = "# rattle: (total: int, seats: 1 <= self <= 500) -> int\n"
+        soft.write("a.py", line + hard)
+        code, out = soft.tool()
+        ok("weak: without the mark it stops", code == 1, out)
+        soft.write("a.py", "# rattle:weak\n" + line + hard)
+        code, out = soft.tool()
+        ok("weak: with it there is a warning that says so", code == 0 and "NOT checked" in out and "0 of 1" in out, out)
+        soft.write("a.py", "# rattle:weak\n# rattle: (total: int, seats: int) -> int\ndef f(total, seats):\n    return total // seats\n")
+        code, out = soft.tool()
+        ok("weak: what can be read is still checked", code == 1 and "divisor" in out, out)
+        soft.write("a.py", "# rattle:weak\n" + line + hard + "\n# rattle: (seats: 1 <= self <= 500) -> int\ndef g(seats):\n    return f(1, seats)\n")
+        code, out = soft.tool()
+        ok("weak: a fully covered function may not call a weak one", code == 1 and "only another weak" in out, out)
+        soft.write("a.py", "# rattle:weak\n" + line + hard)
+        soft.write("rattle.types", "strict a.py\n")
+        code, out = soft.tool()
+        ok("weak: not in a strict file", code == 1, out)
+
         # merges
         r.git("config", "merge.rattle.driver", f"{shlex.quote(Path(sys.executable).as_posix())} -m rattle_types merge-file %O %A %B %P")
         r.branch("one", SHOP + new("third"))
