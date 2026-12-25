@@ -16,11 +16,19 @@ runs:
       with:
         python-version: "3.13"
         update-environment: false
+    - name: Which rattle-types is this
+      id: self
+      shell: bash
+      run: |                                    # hashFiles() does not reach outside the workspace, where an action lies
+        "${{ steps.python.outputs.python-path }}" -I -c 'import hashlib, os, pathlib
+        root = pathlib.Path(os.environ["GITHUB_ACTION_PATH"])
+        files = sorted([root / "pyproject.toml", *(root / "src").rglob("*.py")])
+        print("hash=" + hashlib.sha256(b"".join(f.read_bytes() for f in files)).hexdigest())' >> "$GITHUB_OUTPUT"
     - uses: actions/cache@v4
       id: tool
       with:
         path: ${{ runner.temp }}/rattle-types-tool
-        key: rattle-types-tool-${{ runner.os }}-${{ runner.arch }}-${{ steps.python.outputs.python-version }}-${{ hashFiles(format('{0}/pyproject.toml', github.action_path), format('{0}/src/**/*.py', github.action_path)) }}
+        key: rattle-types-tool-${{ runner.os }}-${{ runner.arch }}-${{ steps.python.outputs.python-version }}-${{ steps.self.outputs.hash }}
     - uses: actions/cache@v4
       with:                                    # the answers, by fingerprint: only functions that changed are checked again
         path: ${{ runner.temp }}/rattle-types-answers
@@ -31,14 +39,16 @@ runs:
       shell: bash
       run: |
         "${{ steps.python.outputs.python-path }}" -m venv "$RUNNER_TEMP/rattle-types-tool"
-        "$RUNNER_TEMP"/rattle-types-tool/*/pip install -q --disable-pip-version-check "$GITHUB_ACTION_PATH"
+        t="$RUNNER_TEMP/rattle-types-tool"; p="$t/bin/python"; [ -x "$p" ] || p="$t/Scripts/python"
+        "$p" -m pip install -q --disable-pip-version-check "$GITHUB_ACTION_PATH"
     - name: Check
       shell: bash
       env:
         RATTLE_TYPES_CACHE: ${{ runner.temp }}/rattle-types-answers
         WHAT: ${{ inputs.path }}
       run: |
-        "$RUNNER_TEMP"/rattle-types-tool/*/rattle-types check "$WHAT"
+        t="$RUNNER_TEMP/rattle-types-tool"; p="$t/bin/python"; [ -x "$p" ] || p="$t/Scripts/python"
+        "$p" -m rattle_types check "$WHAT"
     - name: Overlap with other pull requests
       if: always() && github.event_name == 'pull_request' && inputs.overlap == 'true'
       shell: bash
@@ -46,4 +56,5 @@ runs:
         RATTLE_TYPES_CACHE: ${{ runner.temp }}/rattle-types-answers
         GITHUB_TOKEN: ${{ github.token }}
       run: |
-        "$RUNNER_TEMP"/rattle-types-tool/*/rattle-types prs
+        t="$RUNNER_TEMP/rattle-types-tool"; p="$t/bin/python"; [ -x "$p" ] || p="$t/Scripts/python"
+        "$p" -m rattle_types prs

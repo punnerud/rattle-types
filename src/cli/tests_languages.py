@@ -162,7 +162,7 @@ def check_merges(p):
     expect("the same function", swap(arrival, b"24", b"23"), swap(arrival, b"24", b"12"), True, "both sides")
     if p.name != "pascal":                                     # there a function also stands in the interface
         expect("one new function each, at the same place", add(arrival, names[0]), add(arrival, names[1]), False)
-        expect("a narrower type, and a new caller that breaks it", swap(fare, b"off: Percent", b"off: Hour").replace(b"50)", b"20)").replace(b" 50\n", b" 20\n").replace(b"50L)", b"20L)").replace(b"MOVE 50 ", b"MOVE 20 "), add(share, names[1]), True, "Hour")
+        expect("a narrower type, and a new caller that breaks it", re.sub(rb" 50(\r?\n)", rb" 20\1", swap(fare, b"off: Percent", b"off: Hour").replace(b"50)", b"20)").replace(b"50L)", b"20L)").replace(b"MOVE 50 ", b"MOVE 20 ")), add(share, names[1]), True, "Hour")
     return out
 
 
