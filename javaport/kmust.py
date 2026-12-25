@@ -35,7 +35,12 @@ MAKERS = {"intArrayOf": "IntArray", "longArrayOf": "LongArray", "shortArrayOf": 
 # extension the files declare
 MEMBERS = {"toString", "hashCode", "equals", "compareTo", "get", "set", "plus", "minus", "times", "div", "rem", "mod", "floorDiv",
            "inc", "dec", "unaryMinus", "unaryPlus", "rangeTo", "rangeUntil", "and", "or", "xor", "inv", "shl", "shr", "ushr", "not",
-           "toByte", "toShort", "toInt", "toLong", "toChar", "toFloat", "toDouble", "size", "contains", "iterator"}
+           "toByte", "toShort", "toInt", "toLong", "toChar", "toFloat", "toDouble", "size", "contains", "iterator", "isEmpty", "indexOf",
+           "lastIndexOf", "subList", "subSequence", "listIterator", "containsAll", "add", "addAll", "remove", "removeAt", "removeAll",
+           "retainAll", "clear"}
+# Extensions of the standard library on numbers: inside a function on a number they stand before a function of the files
+ON_NUMBERS = {"coerceIn", "coerceAtLeast", "coerceAtMost", "downTo", "until", "countOneBits", "takeHighestOneBit", "takeLowestOneBit",
+              "countLeadingZeroBits", "countTrailingZeroBits", "rotateLeft", "rotateRight", "let", "run", "also", "apply", "takeIf", "takeUnless", "to"}
 LOOPS = ("FOR", "WHILE", "DO_WHILE")
 
 
@@ -139,7 +144,7 @@ class Lowering:
 
     def skip(self, n, why):
         """A subtree that is not lowered at all. Unless it can neither assign a local nor jump, the tree would be wrong."""
-        todo, locals_ = [n], self.locals()
+        todo, locals_, reads = [n], self.locals(), []
         while todo:
             x = todo.pop()
             t = x.get("t")
@@ -149,8 +154,10 @@ class Lowering:
                 target = [c for c in comps(x) if c["t"] != "OPERATION_REFERENCE"]
                 if target and simple(target[0]) in locals_:
                     self.refuse(f"{why} that assigns the local `{simple(target[0])}`", n)
+            if t == "REFERENCE_EXPRESSION" and simple(x) in locals_:
+                reads.append(name(self.local(simple(x))[0]))
             todo += comps(x)
-        return self.gap(why, (), n)
+        return self.gap(why, reads, n)
 
     def opname(self, x):
         ref = first(x, "OPERATION_REFERENCE")
@@ -177,6 +184,7 @@ class Lowering:
 
     def meets(self, cls, e, n):
         at = place(n)
+        self.holders.setdefault((cls, False), f"makes a {cls.name}")      # its class is set up first, with its companion
         self.made.add(at)
         self.touched = True
         return refine.Meets(e, cls.name, cls.conds, at=at), Ty("class", c=cls)
@@ -589,7 +597,7 @@ class Lowering:
             conds = [c for c in comps(entry) if c["t"].startswith("WHEN_CONDITION")]
             bodies = [c for c in comps(entry) if not c["t"].startswith("WHEN_CONDITION")]
             tests = [self.when_cond(c, subject, st) for c in conds]
-            if conds and len(bodies) != 1:
+            if len(bodies) != 1:
                 self.refuse("a `when` entry with a guard", entry)
             body = arm(bodies[-1]) if bodies else ()
             if not conds:
@@ -675,7 +683,8 @@ class Lowering:
             inner, k = comps(x)[0], comps(x)[-1]
             seq, el = self.sequence(inner)
             kv, _ = self.ex(k)
-            if isinstance(seq, T.Prim) and seq.op == "range" and isinstance(kv, T.Const) and type(kv.v) is int and kv.v > 0 and self.builtin_name("step"):
+            # a second `step` does not multiply the first: it is refused
+            if isinstance(seq, T.Prim) and seq.op == "range" and (len(seq.args) < 3 or abs(seq.args[2].v) == 1) and isinstance(kv, T.Const) and type(kv.v) is int and kv.v > 0 and self.builtin_name("step"):
                 a = seq.args
                 lo, hi = a[:2] if len(a) > 1 else (const(0), a[0])
                 st = a[2].v if len(a) == 3 else 1
@@ -879,7 +888,8 @@ class Lowering:
             return False
         if t.c is None:
             return t.n in PLAIN - {"Any"}
-        return (t.c.conds is not None or t.c.ckind == "enum") and "toString" not in t.c.members and not t.c.supers
+        return (t.c.conds is not None or t.c.ckind == "enum") and "toString" not in t.c.members and not t.c.supers \
+            and all(first(entry, "CLASS_BODY") is None for _, entry in t.c.entries)
 
     def binary_expr(self, x, want):
         op = self.opname(x)
@@ -993,7 +1003,8 @@ class Lowering:
         got = [d for d in self.p.lookup(c.file, supername)[0] if isinstance(d, Cls)] if supername else []
         if len(got) != 1 or got[0] in seen:
             return True
-        return n in got[0].members or any(self.inherits(got[0], s, n, (*seen, got[0])) for s in got[0].supers)
+        companion = got[0].companion
+        return n in got[0].members or companion is not None and n in companion.members or any(self.inherits(got[0], s, n, (*seen, got[0])) for s in got[0].supers)
 
     def member_or_top(self, n):
         got, inherited = self.members_around(n)
@@ -1174,6 +1185,8 @@ class Lowering:
             t = self.property_type(p)
             if t is None:
                 return self.gap(f"the type of `{n}` is not declared and not seen from its value", (o,), x), None
+            if not p.ctor and not (number(t) or t.n in ("Boolean", "Char") or t.opt) or c.supercall:
+                self.holders.setdefault((c, "instance"), f"reads {c.name}.{n}")      # null until it is set
             return self.fresh(t, (o,)), t
         seq = ot.n in ARRAYS or ot.n in LISTS
         if n == "size" and seq or n == "length" and ot.n == "String":
@@ -1242,6 +1255,8 @@ class Lowering:
                     return self.odd_call(x, f"`.{f}()` on a value of unknown type", [o])
                 if ot.c is not None:
                     found = ot.c.members.get(f, [])
+                    if not found and "data" in ot.c.words and (f == "copy" or f.startswith("component")):
+                        return self.odd_call(x, f"`.{f}()` of a data class is generated: it is not read", [o])
                     if not found:
                         if any(self.inherits(ot.c, s, f) for s in ot.c.supers) or f in ("toString", "hashCode", "equals"):
                             return self.odd_call(x, f"`.{f}()` may come from a supertype of {ot.c.name}", [o])
@@ -1280,8 +1295,10 @@ class Lowering:
                 return got, None, None if all(isinstance(d, Cls) for d in got) else True
             if any(self.inherits(r.c, s, f) for s in r.c.supers) or f in ("toString", "hashCode", "equals", "copy"):
                 return [], f"`{f}` may be a member of a supertype of {r.c.name}", None
-        elif r is not None and f in MEMBERS:
-            return [], f"`{f}()` without a receiver in a function on {shown(r)}: write `this.{f}()`", None
+        elif r is not None and (f in MEMBERS or f in ON_NUMBERS or not (number(r) or r.n == "Boolean" or r.c is not None)):
+            found = self.p.lookup(self.file, f)[0]
+            if not (len(found) == 1 and isinstance(found[0], Fun) and found[0].receiver is not None and f not in MEMBERS):
+                return [], f"`{f}()` without a receiver in a function on {shown(r)} may be a function of the standard library on it: write `this.{f}()`, or call it from a function without a receiver", None
         members, inherited = self.members_around(f)
         if inherited:
             return [], f"`{f}` may be a member of a supertype", None

@@ -284,13 +284,14 @@ class Project:
             names = f.imports[name]
             got = self.by_names(names)
             return got, None if got or names[0] == "kotlin" else f"`{name}` is imported from {'.'.join(names[:-1])}, which is not among these files"
-        got = self.top.get((f.pkg, name), [])
+        seen = lambda ds: [d for d in ds if "private" not in d.words or d.file is f]
+        got = seen(self.top.get((f.pkg, name), []))
         if got:
             return got, None
         found, outsider = [], None
         for p in f.stars:
             if p in self.packages:
-                found += self.top.get((p, name), [])
+                found += seen(self.top.get((p, name), []))
             elif not (p + ".").startswith(HARMLESS):
                 outsider = f"`import {p}.*` is of something that is not among these files, so `{name}` may come from there"
         return found, outsider if not found else None
@@ -325,6 +326,12 @@ class Project:
         if n["t"] != "USER_TYPE":
             return None
         name = identifier(first(n, "REFERENCE_EXPRESSION"))
+        c = owner
+        while c is not None:                                  # a type parameter of a class around stands before any type
+            plist = first(c.node, "TYPE_PARAMETER_LIST")
+            if plist is not None and name in [identifier(x) for x in comps(plist)]:
+                return None
+            c = c.owner
         args = first(n, "TYPE_ARGUMENT_LIST")
         args = [first(a, "TYPE_REFERENCE") for a in comps(args) if a["t"] == "TYPE_PROJECTION"] if args is not None else []
         qualifier = first(n, "USER_TYPE")

@@ -169,6 +169,7 @@ class World:
     def quiet(self, holder):
         """None if setting up this file, object or class runs nothing of the project and throws nothing, else (line, why)."""
         if id(holder) not in self.quietness:
+            self.quietness[id(holder)] = (place(holder.node)[0] if isinstance(holder, Cls) else 1, "it rests on itself")
             self.quietness[id(holder)] = self.quiet_(holder)
         return self.quietness[id(holder)]
 
@@ -179,6 +180,8 @@ class World:
                 return place(holder.inits[0])[0], "an init block"
             if holder.supercall:
                 return holder.line, "a constructor of a superclass runs"
+            if holder.seconds:
+                return place(holder.seconds[0])[0], "a second constructor"
             for name, entry in holder.entries:
                 al = first(entry, "VALUE_ARGUMENT_LIST")
                 if first(entry, "CLASS_BODY") is not None or any(not self.quiet_value(comps(v)[-1], holder, file, set()) for v in (comps(al) if al else ()) if v["t"] == "VALUE_ARGUMENT"):
@@ -214,7 +217,7 @@ class World:
                 return False
             got = self.project.lookup(file, names[0])[0]
             return len(got) == 1 and isinstance(got[0], Cls) and len(names) == 2 and (
-                got[0].ckind == "enum" and names[1] in {n for n, _ in got[0].entries}
+                got[0].ckind == "enum" and names[1] in {n for n, _ in got[0].entries} and got[0] is not holder and self.quiet(got[0]) is None
                 or any(d.kind == "prop" and d.const for d in (got[0].companion or got[0]).members.get(names[1], ())))
         if t != "CALL_EXPRESSION" or first(x, "LAMBDA_ARGUMENT") is not None:
             return False
@@ -223,7 +226,8 @@ class World:
         args = [comps(v)[-1] for v in (comps(al) if al else ()) if v["t"] == "VALUE_ARGUMENT"]
         got = self.project.lookup(file, f)[0] if f else []
         if len(got) == 1 and isinstance(got[0], Cls) and got[0].conds is not None:
-            return all(again(a) for a in args)
+            companion = got[0].companion
+            return (companion is None or companion is holder or self.quiet(companion) is None) and all(again(a) for a in args)
         if got or f in self.top_names or f in file.imports:
             return False
         if f in ("IntArray", "LongArray", "ShortArray", "ByteArray", "BooleanArray", "CharArray"):
@@ -695,7 +699,7 @@ def holders(world, u, lw):
     out = []
     for (h, constructing), how in touched.items():
         if isinstance(h, Cls):
-            if h.ckind in ("class", "interface"):
+            if h.ckind in ("class", "interface") and constructing != "instance":
                 h = h.companion
         if h is None:
             continue
