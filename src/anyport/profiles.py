@@ -55,6 +55,7 @@ class Profile:
     calls_index: bool = False        # xs(i) is an item
     text_equal: bool = True          # == compares what two texts say
     ignores_case: bool = False
+    least: int = None                # the lowest number, where it is not the one that the bits give
     level: dict = field(default_factory=lambda: dict(LEVEL))      # how tightly operators bind
     regroup: bool = False            # the parser groups operators wrongly, so only `level` counts
     hooks: dict = field(default_factory=dict)       # name -> function(syntax, node): what no table can say
@@ -104,6 +105,10 @@ class Profile:
 
 
 FLAT = {**LEVEL, "!=": 7, "==": 7}                              # all comparisons bind alike
+
+
+BITS = {"or": 1, "and": 2, **dict.fromkeys(("==", "!=", "<", "<=", ">", ">="), 3), "|": 4, "^": 5, "&": 6, "<<": 7, ">>": 7, "+": 8, "-": 8, "*": 9, "/": 9, "//": 9, "%": 9}
+#                                                                 | ^ & bind tighter than a comparison, as they do not in C
 
 
 def pair(op, *more):
@@ -664,14 +669,14 @@ C = dict(comment="//", int=I32, over="trap", over_unsigned="wrap", shift="within
 
 ALL = [
     P("javascript", "JavaScript", (".js", ".mjs", ".cjs"), "javascript", **JS),
-    P("python", "Python", (".py",), "python", "#", BIG, division={"/": "float", "//": "floor", "%": "floormod"}, index="from_end", ops={"//": "//"}, level=FLAT,
+    P("python", "Python", (".py",), "python", "#", BIG, division={"/": "float", "//": "floor", "%": "floormod"}, index="from_end", ops={"//": "//"}, level=BITS,
       known={"len": "len", "min": "min", "max": "max", "abs": "abs", "int": "same"}, methods={}, pushes=("append",),
       assigns={**C_LIKE, "//=": "//"}, hooks={"expression": python_expression, "range": python_range}),
     P("java", "Java", (".java",), "java", "//", I32, shift="mask", promote=32, known={**MATH, "Math.floorDiv": "divfloor", "Math.floorMod": "floormod", **casts({"int": I32, "long": I64})},
       native={"int": I32, "long": I64, "short": I16}, methods={"length": "len"}, text_equal=False, hooks={"expression": cast()}),
     P("php", "PHP", (".php",), "php", "//", I64, "trap", division={"/": "float", "%": "truncmod"}, known={"count": "len", "intdiv": "divtrunc", "min": "min", "max": "max", "abs": "abs"},
       ops={"===": "==", "!==": "!="}, words={"null": ("none",)}, native={"int": I64}, shift="count", hooks={"statement": php_statement}),
-    P("csharp", "C#", (".cs",), "csharp", "//", I32, shift="mask", promote=32, known={**{f"Math.{n}": n.lower() for n in ("Min", "Max", "Abs")}, **casts({"int": I32, "long": I64})},
+    P("csharp", "C#", (".cs",), "csharp", "//", I32, shift="mask", promote=32, known={"Math.Min": "min", "Math.Max": "max", "Math.Abs": "abs or stop", **casts({"int": I32, "long": I64})},
       native={"int": I32, "long": I64, "short": I16, "byte": U8, "uint": U32, "ulong": U64}, methods={"Length": "len", "Count": "len"}, pushes=("Add",), hooks={"expression": cast()}),
     P("typescript", "TypeScript", (".ts", ".mts", ".tsx"), "typescript", **JS),
     P("cpp", "C++", (".cpp", ".cc", ".cxx", ".hpp"), "cpp", known={**C_KNOWN, "std.min": "min", "std.max": "max", "std.abs": "abs"}, len=U64, methods={"size": "len"}, pushes=("push_back",),
@@ -679,13 +684,13 @@ ALL = [
     P("ruby", "Ruby", (".rb",), "ruby", "#", BIG, division={"/": "floor", "%": "floormod"}, index="from_end", methods={"length": "len", "size": "len", "abs": "abs"}, pushes=("push", "append"),
       stops=("raise",), last_value=True, words={"nil": ("none",)}, hooks={"statement": ruby_statement, "range": pair("..", "...")}),
     P("c", "C", (".c", ".h"), "c", known=C_KNOWN, hooks={"expression": c_expression}, **C),
-    P("swift", "Swift", (".swift",), "swift", "//", I64, "trap", infers=True, level=FLAT, regroup=True, known={"min": "min", "max": "max", "abs": "abs", "Int": "i64"}, native={"Int": I64, "Int32": I32, "Int64": I64},
+    P("swift", "Swift", (".swift",), "swift", "//", I64, "trap", infers=True, level={**FLAT, "|": 9, "^": 9, "&": 10, "<<": 11, ">>": 11}, regroup=True, known={"min": "min", "max": "max", "abs": "abs", "Int": "i64"}, native={"Int": I64, "Int32": I32, "Int64": I64},
       methods={"count": "len"}, pushes=("append",), stops=("fatalError", "preconditionFailure"), last_value=True, words={"nil": ("none",)},
       hooks={"expression": swift_expression, "callee": swift_callee, "statement": swift_statement, "range": pair("...", "..<")}),
     P("go", "Go", (".go",), "go", "//", I64, shift="count", level={**FLAT, "<<": 10, ">>": 10, "&": 10, "|": 9, "^": 9}, known={"len": "len", "len of": "len", "min": "min", "max": "max", **{t: w for t, w in (("int", "i64"), ("int64", "i64"), ("int32", "i32"))}},
       native={"int": I64, "int64": I64, "int32": I32, "int16": I16, "uint8": U8, "byte": U8, "uint32": U32, "uint64": U64, "uint": U64}, stops=("panic",),
       assigns={**C_LIKE, ":=": "="}, words={"nil": ("none",)}, hooks={"statement": go_statement}),
-    P("r", "R", (".r",), "r", "#", I32, "trap", division={"//": "floor", "%": "floormod", "/": "float"}, base=1, ops={"%/%": "//", "%%": "%"}, level={**FLAT, "//": 11, "%": 11}, integer=r"(-?\d+)L?", last_value=True,
+    P("r", "R", (".r",), "r", "#", I32, "trap", least=-2 ** 31 + 1, division={"//": "floor", "%": "floormod", "/": "float"}, base=1, ops={"%/%": "//", "%%": "%"}, level={**FLAT, "//": 11, "%": 11}, integer=r"(-?\d+)L?", last_value=True,
       known={"length": "len", "min": "min", "max": "max", "abs": "abs", "floor": "floor", "trunc": "trunc"}, assigns={"<-": "=", "=": "="}, words={"TRUE": ("bool", True), "FALSE": ("bool", False), "NULL": ("none",)},
       hooks={"role": r_role, "statement": r_statement, "range": r_range}),
     P("shell", "Shell", (".sh", ".bash"), "bash", "#", I64, shift="refuse", known={"#": "len"}, hooks={"expression": bash_expression, "statement": bash_statement},
@@ -700,16 +705,17 @@ ALL = [
       known={**{f"math.{n}": n for n in ("min", "max", "abs", "floor")}, "math.truncate": "trunc", "[int]": "i32", "[long]": "i64", "[int32]": "i32", "[int64]": "i64"}, native={"int": I32, "long": I64, "int32": I32, "int64": I64},
       methods={"length": "len", "count": "len"}, ops={"-eq": "==", "-ne": "!=", "-lt": "<", "-le": "<=", "-gt": ">", "-ge": ">=", "-and": "and", "-or": "or"}, level={**FLAT, "and": 1, "or": 1},
       prefix={"-": "-", "!": "!", "-not": "!"}, text_equal=False, hooks={"statement": powershell_statement, "expression": powershell_expression}),
-    P("dart", "Dart", (".dart",), "dart", "//", I64, shift="refuse", division={"/": "float", "//": "trunc", "%": "euclid"}, ops={"~/": "//"}, native={"int": I64},
+    P("dart", "Dart", (".dart",), "dart", "//", I64, shift="refuse", division={"/": "float", "//": "trunc", "%": "euclid"}, ops={"~/": "//"}, level={**BITS, "==": 2.5, "!=": 2.5}, regroup=True, native={"int": I64},
       methods={"length": "len", "abs": "abs"}, pushes=("add",), known={"min": "min", "max": "max"},
       hooks={"expression": dart_expression, "statement": dart_statement}),
     P("objc", "Objective-C", (".m",), "objc", known=C_KNOWN, hooks={"expression": c_expression}, **C),
-    P("rust", "Rust", (".rs",), "rust", "//", I32, "trap", shift="within", infers=True, len=U64, native={**{w: ("int", int(w[1:]), w[0] == "i") for w in ("i16", "i32", "i64", "u8", "u32", "u64")}, "usize": U64, "isize": I64},
+    P("rust", "Rust", (".rs",), "rust", "//", I32, "trap", shift="within", infers=True, len=U64, level=BITS, native={**{w: ("int", int(w[1:]), w[0] == "i") for w in ("i16", "i32", "i64", "u8", "u32", "u64")}, "usize": U64, "isize": I64},
       known=casts({**{w: ("int", int(w[1:]), w[0] == "i") for w in ("i32", "i64", "u32", "u64", "u8")}, "usize": U64}), methods={"len": "len", "abs": "abs", "min": "min", "max": "max",
       "rem_euclid": "floormod"}, pushes=("push",), last_value=True, words={"None": ("none",)}, hooks={"statement": rust_statement, "expression": cast(), "range": pair("..=", "..")}),
     P("sql", "SQL", (".sql",), "sql", "--", I32, "trap", base=1, ops={"=": "==", "<>": "!="}, level=FLAT, assigns={}, native={"integer": I32, "int": I32, "bigint": I64}, ignores_case=True,
       known={"abs": "abs", "cardinality": "len", "least": "min", "greatest": "max", "div": "divtrunc", "mod": "truncmod"}, hooks={"expression": sql_expression}, last_value=True),
-    P("matlab", "MATLAB", (".m",), "matlab", "%", DOUBLE, "trap", division={"/": "float"}, base=1, calls_index=True, ops={"~=": "!="}, level=FLAT, prefix={"-": "-", "~": "!"},
+    # one bit less than the numbers have: mod(a, b) goes by way of a product that may be b more than a
+    P("matlab", "MATLAB", (".m",), "matlab", "%", ("int", 53, True), "trap", division={"/": "float"}, base=1, calls_index=True, ops={"~=": "!="}, level=FLAT, prefix={"-": "-", "~": "!"},
       known={"numel": "len", "length": "len", "floor": "floor", "fix": "trunc", "min": "min", "max": "max", "abs": "abs", "mod": "floormod", "rem": "truncmod"}, stops=("error",), text_equal=False,
       hooks={"statement": matlab_statement}),
     P("perl", "Perl", (".pl", ".pm"), "perl", "#", DOUBLE, "trap", division={"/": "float", "%": "floormod"}, index="from_end", known={"int": "trunc", "scalar": "len", "abs": "abs"}, stops=("die",),
@@ -721,6 +727,6 @@ ALL = [
     P("pascal", "Object Pascal", (".pas", ".pp", ".dpr"), "pascal", "//", I32, "trap", ignores_case=True, ops={"=": "==", "<>": "!=", "div": "//", "mod": "%"}, division={"/": "float", "//": "trunc", "%": "truncmod"}, level={**dict.fromkeys(("==", "!=", "<", "<=", ">", ">="), 1), "or": 9, "+": 9, "-": 9, "and": 10, "*": 10, "/": 10, "//": 10, "%": 10},
       assigns={":=": "="}, native={"integer": I32, "longint": I32, "int64": I64, "cardinal": U32}, known={"length": "len", "high": "last", "min": "min", "max": "max", "abs": "abs"},
       hooks={"statement": pascal_statement}),
-    P("lua", "Lua", (".lua",), "lua", "--", I64, division={"/": "float", "//": "floor", "%": "floormod"}, base=1, ops={"//": "//", "~=": "!="}, level=FLAT, known={"#": "len", "math.min": "min", "math.max": "max", "math.abs": "abs"}, stops=("error",), assigns={"=": "="}, hooks={"statement": lua_statement, "expression": lua_expression}),
+    P("lua", "Lua", (".lua",), "lua", "--", I64, division={"/": "float", "//": "floor", "%": "floormod"}, base=1, ops={"//": "//", "~=": "!="}, level=BITS, known={"#": "len", "math.min": "min", "math.max": "max", "math.abs": "abs"}, stops=("error",), assigns={"=": "="}, hooks={"statement": lua_statement, "expression": lua_expression}),
 ]
 BY = {p.name: p for p in ALL}

@@ -517,6 +517,8 @@ class Lower:
         lo, hi = between(tree)
         if how == "wrap" and None not in (lo, hi) and limits(t)[0] <= lo and hi <= limits(t)[1]:
             return tree, wide                                  # its types say that it fits
+        if self.p.least is not None:                           # R: the lowest pattern of bits means NA, no number
+            tree = refine.Meets(tree, "number of the language", (("ge", self.p.least),), at=self.at(n))
         return (T.Wrap if how == "wrap" else T.Fits)(t[1], t[2], tree, at=self.at(n)), wide
 
     def e_bin(self, e, env):
@@ -647,6 +649,10 @@ class Lower:
         if how in ("min", "max") and len(args) == 2:
             (a, s), (b, t) = self.number(args[0], env), self.number(args[1], env)
             return T.Prim(how, (a, b), at=at), self.widen(s, t, n)
+        if how == "abs or stop" and len(args) == 1:            # it goes round nowhere, also where the language's own - does
+            a, t = one()
+            w = self.promote(t) if t != LIT else self.p.int
+            return T.Fits(w[1], w[2], T.Prim("abs", (a,), at=at), at=at), w
         if how == "abs" and len(args) == 1:
             a, t = one()
             return self.fit(T.Prim("abs", (a,), at=at), self.promote(t), n)

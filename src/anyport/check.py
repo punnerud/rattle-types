@@ -397,6 +397,7 @@ class Checked:
                 covered += not g.trust
                 units.append(self.one(f, g))
             self.outside(f)
+        self.units = units
         words = WORDS(self.p)
         self.out += cover.problems(units, self.findings, words)
         return sorted(set(self.out)), {"covered": covered, "functions": sum(len(f.functions) for f in self.files), "warnings": sorted(set(self.warnings)),
