@@ -1,0 +1,6 @@
+# The types of the examples in every folder below. One file for all languages.
+type Percent = 0 <= self <= 100
+type Seats   = 1 <= self <= 500
+type Money   = 0 <= self <= 1000000
+type Hour    = 0 <= self <= 23
+type Count   = 0 <= self <= 1000000

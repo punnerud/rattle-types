@@ -87,6 +87,22 @@ def make(op, a, b):
     return atom(op, a, b)
 
 
+def inside(found):
+    """These atoms and the ones in their terms, the inner ones first."""
+    out = []
+
+    def go(a):
+        for t in a[1:]:
+            if isinstance(t, Lin):
+                for x in t.atoms():
+                    go(x)
+        if a not in out:
+            out.append(a)
+    for a in found:
+        go(a)
+    return out
+
+
 def negate(f):
     """The formulas of which one holds if f does not."""
     kind, t = f
@@ -123,6 +139,59 @@ def facts(found):
                     out += [x - r, r - x]
         elif a[0] == "and":
             out += [-x, x - a[2]]
+    return out
+
+
+def products(found, cons):
+    """What is known of p * q where numbers are known that p and q lie between: the four corners. With l <= p and m <= q, for one,
+    (p - l) * (q - m) is not negative, and written out it is linear in p, q and p * q. And p // q lies between 0 and p, if p is not
+    negative and q is positive."""
+    muls = [a for a in found if a[0] == "mul" or a[0] == "quot" and a[2].parts]
+    if not muls:
+        return []
+    low, high = {}, {}
+    for c in cons:                                             # k * x + const <= 0
+        if len(c.parts) == 1:
+            (x, k), = c.parts
+            if k > 0:
+                high[x] = min(high.get(x, -c.const // k), -c.const // k)
+            else:
+                low[x] = max(low.get(x, -(-c.const // -k)), -(-c.const // -k))
+
+    def between(t):
+        lo = hi = t.const
+        for x, k in t.parts:
+            a, b = (low.get(x), high.get(x)) if k > 0 else (high.get(x), low.get(x))
+            lo = None if lo is None or a is None else lo + k * a
+            hi = None if hi is None or b is None else hi + k * b
+        return lo, hi
+
+    out = []
+    for a in muls:
+        p, q = a[1:]
+        x, (l, h), (m, n) = atom(*a), between(p), between(q)
+        if a[0] == "quot":
+            if l is not None and l >= 0 and m is not None and m >= 1:
+                out += [-x, x - p]
+                low[a] = 0
+                if h is not None:
+                    high[a] = h // m
+                    out.append(x - h // m)
+            continue
+        here = []
+        if l is not None and m is not None:
+            here.append(p * m + q * l - x - l * m)
+        if h is not None and n is not None:
+            here.append(p * n + q * h - x - h * n)
+        if l is not None and n is not None:
+            here.append(x - p * n - q * l + l * n)
+        if h is not None and m is not None:
+            here.append(x - p * m - q * h + h * m)
+        out += here
+        ends = [u * v for u in (l, h) for v in (m, n)] if None not in (l, h, m, n) else []
+        if ends:                                               # so that a product of a product has its ends too
+            low[a], high[a] = max(low.get(a, min(ends)), min(ends)), min(high.get(a, max(ends)), max(ends))
+            out += [x - max(ends), -x + min(ends)]
     return out
 
 
@@ -259,6 +328,7 @@ def clash1(fs, splits):
             odd.append(f[1])
     found = set().union(*(atoms(f) for f in fs)) if fs else set()
     cons += facts(sorted(found, key=repr))               # the order decides where the search gives up
+    cons += products(inside(found), cons)
     for again in (False, True):
         if not feasible(cons):
             return True

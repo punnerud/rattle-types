@@ -494,7 +494,7 @@ class Run:
                    frozenset(kv for kv in s.keys.items() if kv[0][1] != ENTRY), tuple(sorted(((k, id(v)) for k, v in s.attrs.items()), key=repr)))
             groups.setdefault(key, []).append(s)
         out = [self.meet(g) if len(g) > 1 else g[0] for g in groups.values()]
-        return out if len(out) <= CAP else [self.meet(out)]
+        return out if len(out) <= self.cap else [self.meet(out)]
 
     def meet(self, states):
         first, s = states[0], states[0].copy()

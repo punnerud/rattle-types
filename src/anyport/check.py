@@ -1,0 +1,475 @@
+"""Files of any language of profiles.py -> what is wrong in them, by the rule of cover (shared/cover.py).
+
+A function with a `rattle:` line is covered as a whole: what it does, and what it calls. The words, the same in every language, each on
+a comment line of its own above a function:
+
+    rattle: (total: int, off: Percent) -> int     its type
+    rattle:trust REASON                           nothing in it is checked; it still has its type
+    rattle:type Percent = 0 <= self <= 100        a type for this file; `rattle.types` holds those of the whole project
+"""
+import os
+import re
+
+from shared import cover, refine
+from shared import tree as T
+from shared.tree import Language, Sig
+
+from . import lower
+from .profiles import ALL, BY, FUNCTIONS
+from .syntax import Refused, Syntax, place, short, text, walk
+
+PACK = "tree-sitter-language-pack==0.13.0"
+NAME = r"[A-Za-z_][A-Za-z_0-9]*[?!]?"
+
+
+class NeedsParser(Exception):
+    pass
+
+
+def parser(grammar):
+    try:
+        import tree_sitter_language_pack
+    except ImportError:
+        raise NeedsParser(f"the parsers are not installed: pip install tree-sitter '{PACK}'") from None
+    return tree_sitter_language_pack.get_parser(grammar)
+
+
+def language_of(path, data=b""):
+    """The profile for a file, or None. `.m` is Objective-C or MATLAB, and the text says which."""
+    ext = os.path.splitext(path)[1].lower()
+    got = [p for p in ALL if ext in p.ext]
+    if len(got) > 1:
+        return BY["objc"] if re.search(rb"^\s*(#import|#include|@interface|@implementation|//|/\*)", data, re.M) else BY["matlab"]
+    return got[0] if got else None
+
+
+def rules(p):
+    errors = {"divisor": "a division by 0", "shift": "a shift by a count that is not allowed", "index": "an index that is not there",
+              "overflow": "a number that the language cannot hold"}
+    return Language(name=p.name, version="1", ints="wrap", index=p.index, text_mod="error", bool_is_int=False, division="trunc", errors=errors,
+                    methods={("list", "append"): Sig("none", change=("by", 1), keeps=True)}, only={})
+
+
+# ---------------------------------------------------------------- rattle.types
+
+def read_types(source, where, types, known=None):
+    """`type Percent = 0 <= self <= 100` and `strict src/**` -> the problems; `types` gets {name: conditions, or why it is not understood}."""
+    out, strict = [], []
+    for i, line in enumerate(source.splitlines(), 1):
+        s = line.split("#", 1)[0].strip()
+        if not s:
+            continue
+        if m := re.fullmatch(r"strict\s+(\S+)", s):
+            strict.append(m[1])
+        elif m := re.fullmatch(r"type\s+([A-Za-z_]\w*)\s*=\s*(.+)", s):
+            out += one_type(m[1], m[2], (where, i, 1), types)
+        else:
+            out.append((where, i, 1, f"`{s[:60]}` is not understood: type NAME = CONDITION, or strict PATTERN"))
+    return out, strict
+
+
+def one_type(name, condition, at, types):
+    if name in ("int", "bool", "text", "none", "list") or name in lower.WIDTHS:
+        return [(*at, f"{name} is a type already")]
+    if name in types and types[name] != condition:
+        return [(*at, f"the type {name} is declared twice")]
+    try:
+        types[name] = refine.parse(condition, lambda n: types.get(n) if type(types.get(n)) is int else None)
+    except refine.NotUnderstood as e:
+        types[name] = f"the condition of {name} is not understood: {e}"
+        return [(*at, types[name])]
+    return []
+
+
+class Project:
+    """The nearest rattle.types above each file."""
+
+    def __init__(self):
+        self.seen, self.problems = {}, []
+
+    def of(self, path):
+        folder = os.path.dirname(os.path.abspath(path))
+        while True:
+            p = os.path.join(folder, "rattle.types")
+            if os.path.isfile(p) or os.path.dirname(folder) == folder:
+                break
+            folder = os.path.dirname(folder)
+        if p not in self.seen:
+            types, strict = {}, []
+            if os.path.isfile(p):
+                with open(p, encoding="utf-8") as f:
+                    bad, strict = read_types(f.read(), os.path.relpath(p) if not os.path.relpath(p).startswith("..") else p, types)
+                self.problems += bad
+            self.seen[p] = types, strict, folder
+        types, strict, folder = self.seen[p]
+        name = os.path.relpath(os.path.abspath(path), folder).replace(os.sep, "/")
+        return types, any(matches(name, s) for s in strict), name
+
+
+def matches(name, pattern):
+    """`src/**` is everything below src, `*.py` a file of that name in any folder, `src/a.py` that file."""
+    r = re.escape(pattern).replace(r"\*\*/", "(?:.*/)?").replace(r"\*\*", ".*").replace(r"\*", "[^/]*")
+    return bool(re.fullmatch(r if "/" in pattern else f"(?:.*/)?{r}", name))
+
+
+# ---------------------------------------------------------------- the functions of a file
+
+class Function:
+    def __init__(self, node, name, line):
+        self.node, self.name, self.line = node, name, line
+        self.sig, self.why, self.trust, self.said = None, "", "", 0
+
+
+def leaves(n):
+    return [c for c in walk(n) if not c.children]
+
+
+class File:
+    def __init__(self, p, path, data, types):
+        self.p, self.path, self.types, self.bad = p, path, dict(types), []
+        self.syntax = Syntax(p)
+        self.tree = parser(p.grammar).parse(data).root_node
+        self.functions = []
+        self.find(self.tree)
+        self.comments()
+
+    def find(self, n):
+        named = n.is_named and n.type in FUNCTIONS and not (n.type == "function" and not n.children) \
+            and not (n.type == "function_statement" and n.parent.type == "function")
+        if named:
+            name = self.name_of(n)
+            if name:
+                self.functions.append(Function(n, name, self.top(n).start_point[0] + 1))
+        for c in n.children:
+            self.find(c)
+
+    def top(self, n):
+        """The node that a comment stands above: with its decorators, `export`, or `name <-`."""
+        while n.parent is not None and n.parent.parent is not None and (n.parent.start_point[0] == n.start_point[0] or n.parent.type == "decorated_definition"):
+            n = n.parent
+        return n
+
+    def name_of(self, n):
+        for f in ("name", "declarator", "header") if self.p.name != "r" else ():
+            c = n.child_by_field_name(f)
+            while c is not None:
+                d = next((x for x in (c.child_by_field_name(g) for g in ("declarator", "name")) if x is not None), None)
+                if d is None:
+                    break
+                c = d
+            if c is not None:
+                return self.p.fold(re.split(r"::|[.:]", text(c))[-1])
+        if n.type in ("arrow_function", "function_expression", "function_definition") and n.parent is not None:
+            k = self.syntax.kids(n.parent)
+            if len(k) >= 2 and k[-1] == n:
+                return self.syntax.name(k[0])
+        for c in n.children:
+            if c.type in ("function_statement", "subroutine_statement", "function_name", "object_reference", "simple_identifier", "function_signature", "word"):
+                return self.p.fold(text(c.child_by_field_name("name") or c))
+        return None
+
+    def comments(self):
+        above = {}
+        for c in walk(self.tree):
+            if "comment" in c.type and not c.children or c.type in ("comment", "line_comment"):
+                t = text(c)
+                for i, line in enumerate(t.splitlines()):
+                    if m := re.match(r"\W*rattle\s*:\s*(.*?)\s*(?:\*/|-->)?\s*$", line):
+                        above[c.start_point[0] + 1 + i] = m[1], c.start_point[1] + 1
+        source = self.tree.text.decode("utf-8", "replace").splitlines()
+        first = {}
+        for f in self.functions:
+            first.setdefault(f.line, f)
+        for at, (words, col) in sorted(above.items()):
+            place_ = self.path, at, col
+            if m := re.fullmatch(r"type\s+([A-Za-z_]\w*)\s*=\s*(.+)", words):
+                self.bad += one_type(m[1], m[2], place_, self.types)
+                continue
+            line = at + 1
+            while line <= len(source) and (line in above or self.quiet(source[line - 1])):
+                line += 1
+            f = first.get(line)
+            if f is None:
+                self.bad.append((*place_, f"`rattle:{words[:40]}` does not stand above a function"))
+            elif m := re.fullmatch(r"trust\s+(\S.*)", words):
+                f.trust = m[1]
+            elif words.startswith("("):
+                if f.said:
+                    self.bad.append((*place_, f"{f.name} has two rattle lines"))
+                f.said, f.text = at, words
+            else:
+                self.bad.append((*place_, f"`rattle:{words[:40]}` is not understood: rattle: (name: type, ...) -> type, rattle:trust REASON or rattle:type NAME = CONDITION"))
+        for f in self.functions:
+            if f.said:
+                self.sign(f)
+            elif f.trust:
+                self.bad.append((self.path, f.line, 1, f"{f.name} is marked rattle:trust and has no rattle line, so it promises nothing"))
+
+    def quiet(self, line):
+        s = line.strip()
+        return not s or s.startswith((self.p.comment, "/*", "*", "@", "#[", "[[", "template", "--", "'")) and not re.match(r"@(interface|implementation)", s)
+
+    def sign(self, f):
+        try:
+            f.sig = lower.Signature(f.text, self.types, self.p.int)
+        except lower.BadLine as e:
+            f.why = str(e)
+            self.bad.append((self.path, f.said, 1, f.why))
+            return
+        try:
+            self.header(f)
+        except Refused as e:
+            f.why = e.why
+            self.bad.append((self.path, max(e.at[0], 1), 1, f"{f.name}: {e.why}"))
+
+    def header(self, f):
+        """The parameters of the function against its line, their widths, and where its body and its result are."""
+        n, s, p = f.node, self.syntax, self.p
+        node = n
+        if n.type == "function_signature":                     # Dart: the body stands beside it
+            f.body = n.next_named_sibling
+            node = n
+        else:
+            f.body = n.child_by_field_name("body") or next((c for c in n.children if c.type in ("block", "function_body", "script_block", "body_statement", "compound_statement")), n if p.name == "fortran" else None)
+        f.result, names = None, [q for q, _ in f.sig.params]
+        if p.name == "shell":
+            first = next((c for c in walk(f.body) if c.type == "declaration_command"), None)
+            got = {}
+            for c in s.named(first) if first is not None else []:
+                if m := re.fullmatch(r'(\w+)=(?:"?\$\{?(\d)\}?"?|\("\$\{@:(\d)\}"\))', text(c)):
+                    got[int(m[2] or m[3])] = m[1]
+            rest = [int(m[1]) for c in s.named(first) if (m := re.search(r"@:(\d)", text(c)))] if first is not None else []
+            if rest and rest != [len(names)]:
+                raise Refused(n, "the list has to be the last parameter, and the only list")
+            if [got.get(i + 1) for i in range(len(names))] != names:
+                raise Refused(n, f"its first line must be: local {' '.join(f'{q}=${i}' for i, q in enumerate(names, 1))}")
+            return
+        if p.name == "perl":
+            m = re.search(r"my\s*\(([^)]*)\)\s*=\s*@_\s*;", text(n))
+            if names and (not m or [x.strip().lstrip("$") for x in m[1].split(",")] != names):
+                raise Refused(n, f"its first line must be: my ({', '.join('$' + q for q in names)}) = @_;")
+            return
+        params = self.parameters(n)
+        if len(params) != len(names):
+            raise Refused(n, f"its line has {len(names)} parameters and the function has {len(params)}")
+        for (q, t), x in zip(f.sig.params, params):
+            words = [text(c) for c in leaves(x) if re.fullmatch(r"[$@]?[A-Za-z_]\w*", text(c))]
+            if p.fold(q) not in [p.fold(w.lstrip("$@")) for w in words]:
+                raise Refused(x, f"the parameter {short(x)} is called {q} in its line")
+        if p.ignores_case:
+            f.sig.params = [(p.fold(q), t) for q, t in f.sig.params]
+            f.sig.sizes = {p.fold(k): p.fold(v) if type(v) is str else v for k, v in f.sig.sizes.items()}
+        for (q, t), x in zip(list(f.sig.params), params):
+            told = text(x)
+            if p.name == "fortran":
+                told = next((text(c) for c in walk(n) if c.type == "variable_declaration" and re.search(rf"\b{q}\b", text(c).split("::")[-1], re.I)), "")
+                if f.sig.sizes.get(q) is None and lower.whole(t) is False and t[0] == "list" and re.search(rf"\b{q}\s*\(\s*\w+\s*\)", told, re.I):
+                    raise Refused(x, f"{q} has a size in its declaration: write [int; n] in its line")
+            inner = t[1] if t[0] in ("opt", "list") else t
+            w = p.width([x_ for x_ in re.findall(r"[A-Za-z_]\w*", told) if p.fold(x_) != q])
+            if p.native and lower.whole(inner):
+                if w is None:
+                    if p.name not in ("php", "powershell") or inner == t:
+                        raise Refused(x, f"the type of the parameter {short(x)} is no whole number that is known here")
+                else:
+                    f.sig.native(q, w)
+        self.result_type(f, n)
+
+    def parameters(self, n):
+        for f in ("parameters",):
+            c = n.child_by_field_name(f)
+            if c is not None:
+                break
+        else:
+            c = next((c for c in walk(n) if c is not n and re.search(r"param|arguments|declArgs", c.type) and c.type != "parameter" and c.start_byte < (n.child_by_field_name("body") or n).start_byte + 10 ** 9), None)
+            if c is None and not any(x.type == "parameter" for x in n.children):
+                return []
+        k = [x for x in (c.children if c is not None else n.children) if x.is_named and "comment" not in x.type]
+        if n.type == "function_declaration" and self.p.name == "swift":
+            k = [x for x in n.children if x.type == "parameter"]
+        while len(k) == 1 and k[0].type in ("parameter_list", "formal_parameters", "parameters"):
+            k = [x for x in k[0].children if x.is_named]
+        out = []
+        for x in k:
+            names = [y for y in x.children if y.type == "identifier"]
+            if self.p.name in ("go", "pascal") and len(names) > 1 and all(y.type in ("identifier", ",") for y in x.children[:2]):
+                out += [One(x, y) for y in names]              # a, b int
+            elif x.type not in ("open", "close", "comma"):
+                out.append(x)
+        return out
+
+    def result_type(self, f, n):
+        """The width of the result, and the variable that holds it where the language has one."""
+        p = self.p
+        r = f.sig.result
+        if p.name == "matlab":
+            o = next((c for c in n.children if c.type == "function_output"), None)
+            f.result = text(o).split("=")[0].strip() if o is not None else None
+        if p.name == "fortran":
+            m = re.search(r"result\s*\(\s*(\w+)\s*\)", text(n).splitlines()[0], re.I)
+            f.result = m[1].lower() if m else f.name
+        if p.name == "pascal":
+            f.result = "result"
+        inner = r[1] if r[0] in ("opt", "list") else r
+        if not p.native or not lower.whole(inner) or p.name == "shell":
+            return
+        body = f.body.start_byte if f.body is not None else n.end_byte
+        if p.name == "fortran":
+            head = "\n".join(x for x in text(n).splitlines() if re.search(rf"\b{f.result}\b", x, re.I) and ("::" in x or "function" in x.lower()))
+            cut = b""
+        else:
+            cut = n.text[:max(0, body - n.start_byte)]
+            for a, b in sorted({(x.start_byte - n.start_byte, x.end_byte - n.start_byte) for x in self.parameters(n)}, reverse=True):
+                if a >= 0:
+                    cut = cut[:a] + b" " + cut[b:]
+        head = head if p.name == "fortran" else cut.decode("utf-8", "replace")
+        w = p.width(re.findall(r"[A-Za-z_]\w*", head))
+        if w is None:
+            if p.name in ("php", "powershell", "scala"):
+                return
+            raise Refused(n, "the type of its result is no whole number that is known here")
+        put = lambda x: ("must", *x[1:3], *w[1:]) if x[0] == "must" else w if x[0] == "int" else (x[0], put(x[1])) if x[0] in ("opt", "list") else x
+        f.sig.result = put(r)
+
+
+class One:
+    """One of the names in `a, b int`, with the words of the whole."""
+
+    def __init__(self, whole, name):
+        self.children, self.start_point, self.end_point = [name, *[c for c in whole.children if c.type not in ("identifier", ",")]], name.start_point, name.end_point
+        self.start_byte, self.end_byte = whole.start_byte, whole.end_byte
+        self.text = name.text + b" " + b" ".join(c.text for c in self.children[1:])
+
+
+# ---------------------------------------------------------------- the check
+
+WORDS = lambda p: cover.Words(trust=f"{p.comment} rattle:trust REASON", safe="rattle line", stop="fail", column=1, risk={
+    "overflow": {54: "the number may be too large to be exact"}.get(p.int[1], "the number may leave its range"), "panic": "this error may be reached",
+    "index": "the index may be out of range"})
+
+
+class Checked:
+    """The files of one language, and what is wrong in them."""
+
+    def __init__(self, p, files, project, findings):
+        self.p, self.out, self.warnings, self.files, self.findings = p, [], [], [], findings
+        self.strict = {}
+        for path, data in files:
+            types, strict, _ = project.of(path)
+            f = File(p, path, data, types)
+            if self.speaks(f) or strict:
+                self.files.append(f)
+                self.strict[path] = strict
+                self.out += f.bad
+        self.by = {}
+        for f in self.files:
+            for g in f.functions:
+                self.by.setdefault(g.name, []).append((f, g))
+
+    def speaks(self, f):
+        return any(g.said or g.trust for g in f.functions) or f.bad
+
+    def unit(self, f, g):
+        return f"{g.name}@{f.path}:{g.line}"
+
+    def resolver(self, f):
+        def resolve(name, n):
+            got = self.by.get(name.split(".")[-1].split("::")[-1], [])
+            here = [x for x in got if x[0] is f] or got
+            if not here:
+                raise Refused(n, f"{name}() is not in the files that were given, or the checker does not know what it does")
+            if len(here) > 1:
+                raise Refused(n, f"{name}() is there more than once, so nobody can tell which one is meant")
+            (h, g), = here
+            if g.sig is None or g.why:
+                raise Refused(n, f"{name}() has no rattle line" if not g.why else f"the rattle line of {name} is not understood")
+            return self.unit(h, g), g.sig
+        return resolve
+
+    def run(self):
+        units, covered = [], 0
+        for f in self.files:
+            for g in f.functions:
+                if g.sig is None or g.why:
+                    if self.strict[f.path] and not g.why:
+                        self.out.append((f.path, g.line, 1, f"{g.name} is in a strict file and has no rattle line"))
+                    continue
+                covered += not g.trust
+                units.append(self.one(f, g))
+            self.outside(f)
+        words = WORDS(self.p)
+        self.out += cover.problems(units, self.findings, words)
+        return sorted(set(self.out)), {"covered": covered, "functions": sum(len(f.functions) for f in self.files), "warnings": sorted(set(self.warnings)),
+                                       "trusted": [(f.path, g.line, g.name, g.trust) for f in self.files for g in f.functions if g.trust and g.sig]}
+
+    def one(self, f, g):
+        name = self.unit(f, g)
+        u = cover.Unit(name, g.name, f.path, g.line, None, (), "has a rattle line", bool(g.trust))
+        if g.trust:
+            return u
+        why = []
+        if errors := [c for c in walk(g.node) if c.type == "ERROR" or c.is_missing]:
+            u.why = (f"line {errors[0].start_point[0] + 1}: the parser does not understand it",)
+            return u
+        try:
+            body = [] if g.body is None else f.syntax.body(f.syntax.named(g.body)) if g.body is g.node else f.syntax.block(g.body)
+        except Refused as e:
+            u.why = (f"line {e.at[0]}: {e.why}",)
+            return u
+        low = lower.Lower(self.p, g.sig, name, g.node, self.resolver(f), g.result)
+        u.tree = low.function(body)
+        u.calls = low.calls
+        why = sorted(set(low.refused))
+        u.why = tuple(f"line {at[0]}: {what}" for at, what in why[:6]) + ((f"and {len(why) - 6} more",) if len(why) > 6 else ())
+        if u.tree is not None:
+            u.always = self.gaps(f, g, u.tree)
+        return u
+
+    def gaps(self, f, g, tree):
+        """What the text has and the tree has not: a gap in the reader must not be a gap in the check."""
+        have = {"division": set(), "index": set()}
+        for x in T.walk(tree.body):
+            if isinstance(x, T.Op) and x.op in T.DIVISIONS:
+                have["division"].add(x.at[0])
+            if isinstance(x, T.Item):
+                have["index"].add(x.at[0])
+        out, s = [], f.syntax
+        for c in walk(g.body):
+            line = c.start_point[0] + 1
+            if not c.children and s.ops.get(text(c).lower()) in ("/", "%", "//") and c.parent is not None and len(s.kids(c.parent)) >= 3 and "string" not in c.type:
+                if not any(l in have["division"] for l in range(c.parent.start_point[0] + 1, line + 1)):
+                    out.append((line, c.start_point[1] + 1, "a division that the checker did not come to: is this code ever reached?"))
+            elif s.what(c) == "index" and c.children and not text(c).endswith("[@]") and not any(l in have["index"] for l in range(line, c.end_point[0] + 2)):
+                out.append((line, c.start_point[1] + 1, "an item that the checker did not come to: is this code ever reached?"))
+        return tuple(out)
+
+    def outside(self, f):
+        """Calls of functions with a rattle line from code that has none: nobody shows that the arguments fit."""
+        inside = [(g.node.start_byte, (g.body or g.node).end_byte) for g in f.functions if g.sig and not g.why and not g.trust]
+        for c in walk(f.tree):
+            if f.syntax.what(c) != "call" or any(a <= c.start_byte < b for a, b in inside):
+                continue
+            try:
+                _, name, args = f.syntax.callee(c)
+            except (Refused, IndexError, AttributeError):
+                continue
+            got = [(h, g) for h, g in self.by.get(self.p.fold(name), []) if g.sig and not g.why]
+            if len(got) != 1 or not any(t[0] == "must" or t[0] == "opt" and t[1][0] == "must" for _, t in got[0][1].sig.params):
+                continue
+            sig, at = got[0][1].sig, place(c)
+            unknown = False
+            for (q, t), a in zip(sig.params, args):
+                t = t[1] if t[0] == "opt" else t
+                if t[0] != "must":
+                    continue
+                try:
+                    v = f.syntax.expr(a)
+                except (Refused, IndexError, AttributeError):
+                    v = ("?",)
+                if v[0] == "int":
+                    if not refine.holds(t[2], v[1]):
+                        self.out.append((f.path, at[0], at[1] + 1, f"{v[1]} is no {t[1]}: {t[1]} needs {refine.shown(t[2])}"))
+                else:
+                    unknown = True
+            if unknown:
+                (self.out if self.strict[f.path] else self.warnings).append((f.path, at[0], at[1] + 1, f"{name} is called by code without a rattle line, so nobody shows that its arguments fit"))
