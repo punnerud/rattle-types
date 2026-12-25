@@ -588,6 +588,8 @@ def function(f, g, to, functions, style=()):
         raise Cannot(None, e.why) from None
     if p.last_value:                                           # the value of the last expression is what comes out
         body = returned(body)
+    if g.sig.records:
+        raise Cannot(None, "a record is not translated")
     result = kind(g.sig.result)
     if too_wide(to, g.sig):
         raise Cannot(None, f"its line allows numbers that an int of {to} does not hold")
@@ -719,6 +721,9 @@ def network(path, judge):
     for g in f.functions:
         if g.name not in good:
             refused.append((g.line, g.name, "it is not proved: check the file first" if g.sig else "it has no rattle line that is read, so nothing is proved of it"))
+            continue
+        if g.sig.records:
+            refused.append((g.line, g.name, "a record is not made into a network"))
             continue
         try:
             made.append((g.name, *neural.compile_function(p, g, functions, body_of)))

@@ -390,6 +390,8 @@ def zig_expression(s, n):
             e = "index", e, s.expr(s.named(c)[0]), n
         elif c.type == "FieldOrFnCall" and re.sub(r"\s", "", text(c)) == ".len":
             e = "call", "len", (e,), n
+        elif c.type == "FieldOrFnCall" and re.fullmatch(r"\.\w+", re.sub(r"\s", "", text(c))):
+            e = "method", e, re.sub(r"\W", "", text(c)), (), n           # a field: of a record, or refused
         else:
             raise Refused(n, short(n))
     return e

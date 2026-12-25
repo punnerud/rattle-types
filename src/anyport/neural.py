@@ -532,9 +532,14 @@ def promise_of(sig):
     return (max(lo), min(hi)) if lo and hi else None
 
 
+# Neural networks are one "language" with several environments, as SQL is: the layers are the same for all of them, and an environment
+# is how they are written out. PyTorch is the only one so far
 def write(source, made, python):
     """made: [(name, ranges, promise, layers)]. python: the same functions in Python, to verify against."""
     out = [HEAD.replace("{source}", source), python]
     for name, ranges, promise, some in made:
         out.append(f"RANGES_{name} = {ranges!r}\nPROMISE_{name} = {promise!r}\n\n\ndef net_{name}():\n    return build({len(ranges)}, {some!r})")
     return "\n\n".join(out) + "\n"
+
+
+ENVIRONMENTS = {"pytorch": write}

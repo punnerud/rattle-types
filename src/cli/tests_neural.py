@@ -154,6 +154,12 @@ def main():
     if not tried:
         failed.append("no random function was made into a network")
     print(f"{'FAIL' if bad or not tried else 'ok  '} random functions: {len(done)} of {many} made into networks ({neurons} neurons), {tried} tried on every input")
+    # the example on the page does what the page says
+    done, refused, tried, _, bad, space, truth = check((SRC.parent / "lang" / "neural" / "examples" / "fare.py").read_text())
+    said = space["prove"](space["net_fare"](), space["RANGES_fare"], space["PROMISE_fare"])[0] if done == ["fare"] else None
+    if bad or said != "proved":
+        failed.append(f"the example: {done} {refused} {bad} {said}")
+    print(f"{'ok  ' if not bad and said == 'proved' else 'FAIL'} lang/neural/examples/fare.py: right on every input, and {said} from the weights")
     for f in failed[:8]:
         print("FAIL", f[:600])
     print(f"{len(failed)} failure(s)")

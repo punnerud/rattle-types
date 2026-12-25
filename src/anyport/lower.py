@@ -52,17 +52,29 @@ def say(t):
     return {"int": lambda: "int", "lit": lambda: "int", "must": lambda: t[1], "list": lambda: f"[{say(t[1])}]", "opt": lambda: f"{say(t[1])}?"}.get(t[0], lambda: t[0])()
 
 
+def parts(s):
+    """Split at the commas that stand outside [ ] and { }."""
+    out, depth, last = [], 0, 0
+    for i, c in enumerate(s):
+        depth += c in "[{(" and 1 or c in "]})" and -1 or 0
+        if c == "," and depth == 0:
+            out.append(s[last:i])
+            last = i + 1
+    return [*out, s[last:]]
+
+
 class Signature:
     """One `rattle:` line. params: [(name, type)]; sizes: {list parameter: the number or parameter that it has at least as many items as}."""
 
     def __init__(self, line, types, default):
-        self.line, self.sizes = line, {}
+        self.line, self.sizes, self.trusted = line, {}, False
         m = re.fullmatch(r"\((.*)\)\s*(?:->\s*(.+?))?", line.strip())
         if not m:
             raise BadLine(f"`rattle: {line}` is not understood: rattle: (name: type, ...) -> type")
         self.params = []
         given = re.sub(r"^\s*(self|this)\s*(,|$)", "", m[1])     # the object itself needs no type and gets none
-        for part in re.split(r",(?![^\[]*\])", given) if given.strip() else []:
+        self.records, self.shape_of = {}, ()                  # {parameter: its fields}, and the parameters as the function takes them
+        for part in parts(given) if given.strip() else []:
             p = re.fullmatch(r"\s*([A-Za-z_]\w*)\s*:\s*(.+?)\s*", part)
             if not p or p[1] in dict(self.params):
                 raise BadLine(f"`{part.strip()}` is not understood: name: type")
@@ -74,6 +86,19 @@ class Signature:
 
     def type(self, s, types, default, who=None):
         s = s.strip()
+        if s.startswith("{") and s.endswith("}"):
+            if who is None:
+                raise BadLine(f"`{s}`: a record is only for a parameter")
+            fields = []
+            for part in parts(s[1:-1]):
+                m = re.fullmatch(r"\s*([A-Za-z_]\w*)\s*:\s*(.+?)\s*", part)
+                if not m or "__" in m[1] or m[1] in dict(fields):
+                    raise BadLine(f"`{part.strip()}` is not understood: field: type")
+                t = self.type(m[2], types, default)
+                if t[0] not in ("int", "must", "bool", "text"):
+                    raise BadLine(f"`{part.strip()}`: a field is a whole number, a bool or a text")
+                fields.append((m[1], t))
+            return "record", tuple(fields)
         if s.endswith("?"):
             return "opt", self.type(s[:-1], types, default)
         if m := re.fullmatch(r"\[\s*(.+?)\s*(?:;\s*(\w+)\s*)?\]", s):
@@ -103,6 +128,20 @@ class Signature:
             return "must", s, conds, *default[1:]
         raise BadLine(f"the type `{s}` is not known: int, bool, text, [T], T?, a condition on self, or a type of rattle:type or rattle.types")
 
+    def flatten(self, fold):
+        """A record parameter becomes one parameter for each field, once the function's own header has been compared with the line."""
+        self.shape_of = tuple(self.params)
+        out = []
+        for p, t in self.params:
+            if t[0] != "record":
+                out.append((p, t))
+                continue
+            self.records[p] = tuple((fold(f), x) for f, x in t[1])
+            out += [(f"{p}__{f}", x) for f, x in self.records[p]]
+        if len(dict(out)) != len(out):
+            raise BadLine("two parameters of one name, when the records are written out field by field")
+        self.params = out
+
     def native(self, name, t):
         """The width that the language's own declaration gives a parameter."""
         def put(x):
@@ -111,7 +150,7 @@ class Signature:
 
     def face(self):
         """What a caller depends on."""
-        return repr((self.params, self.result, sorted(self.sizes.items()), getattr(self, "shape", None)))
+        return repr((self.params, self.result, sorted(self.sizes.items()), getattr(self, "shape", None), *([sorted(self.records.items())] if self.records else [])))
 
 
 class Claims:
@@ -122,6 +161,11 @@ class Claims:
 
     def member(self, *_):
         return None
+
+
+def bound(body, name):
+    """Is this name taken by a loop?"""
+    return any(s[0] in ("range", "each") and s[1] == name or any(bound(x, name) for x in s[1:-1] if isinstance(x, list)) for s in body)
 
 
 def assigned(body, only=None):
@@ -149,6 +193,8 @@ class Lower:
         """Is a function of the project called in it? What the tables know changes nothing and may be asked twice."""
         if not isinstance(e, tuple):
             return False
+        if e[:1] == ("method",) and e[1][0] == "var" and e[1][1] in self.sig.records and not e[3]:
+            return False                                       # a field of a record is read
         if e[:1] == ("call",) and e[1] not in self.p.known or e[:1] == ("method",) and e[2] not in self.p.methods:
             return True
         return any(self.has_call(x) for x in e)
@@ -169,6 +215,9 @@ class Lower:
             size = T.Const(n, at=here) if type(n) is int else T.Name(n, "local", at=here)
             given.append(("ge", T.Prim("len", (T.Name(p, "local", at=here),), at=here), size, ("declared", f"{p} has at least {n} items")))
         env = dict(self.sig.params)
+        for r in sorted(self.sig.records):
+            if r in assigned(body) or any(x.startswith(f"{r}__") for x in assigned(body)) or bound(body, r):
+                self.refused.append(((here[0], 0), f"the record {r} is set anew: its fields are what the line says only as long as it is not"))
         if self.p.last_value and self.sig.result != NONE and self.out is None:
             body = self.last(body)
         try:
@@ -656,6 +705,10 @@ class Lower:
 
     def e_method(self, e, env):
         _, x, name, args, n = e
+        if x[0] == "var" and x[1] in self.sig.records and not args:       # a field that the line declares, read
+            if name not in dict(self.sig.records[x[1]]):
+                raise Refused(n, f"{x[1]} has no field {name} in its line")
+            return self.e_var(("var", f"{x[1]}__{name}", n), env)
         how = self.p.methods.get(name)
         if how is None and x[0] == "var" and x[1] in env:
             raise Refused(n, f"{short(n)}: the checker does not know .{name}")
@@ -674,6 +727,21 @@ class Lower:
         if self.p.calls_index and name in env and len(args) == 1:
             return self.e_index(("index", ("var", name, n), args[0], n), env)
         unit, sig = self.resolve(name, n)
+        if sig.records:                                        # a record is handed on field by field, and each is shown to fit
+            if len(args) != len(sig.shape_of):
+                raise Refused(n, f"{name} takes {len(sig.shape_of)} arguments, and gets {len(args)}")
+            if sig.trusted:
+                raise Refused(n, f"{name}() is not checked and takes a record, whose fields it could change")
+            spread = []
+            for (p, t), a in zip(sig.shape_of, args):
+                if t[0] != "record":
+                    spread.append(a)
+                    continue
+                have = dict(self.sig.records.get(a[1], ())) if a[0] == "var" else {}
+                if not all(f in have for f, _ in sig.records[p]):
+                    raise Refused(n, f"{name}() takes a record as {p}: hand it a record parameter that has its fields")
+                spread += [("var", f"{a[1]}__{f}", a[-1]) for f, _ in sig.records[p]]
+            args = spread
         if len(args) != len(sig.params):
             raise Refused(n, f"{name} takes {len(sig.params)} arguments, and gets {len(args)}")
         reads, at = [], self.at(n)

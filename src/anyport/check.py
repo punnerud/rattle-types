@@ -256,6 +256,11 @@ class File:
             return
         try:
             self.header(f)
+            f.sig.flatten(self.p.fold if self.p.ignores_case else str)
+            f.sig.trusted = bool(f.trust or f.weak)
+        except lower.BadLine as e:
+            f.why = str(e)
+            self.bad.append((self.path, f.said, 1, f.why))
         except Refused as e:
             f.why = e.why
             self.bad.append((self.path, max(e.at[0], 1), 1, f"{f.name}: {e.why}"))
@@ -481,6 +486,11 @@ class Checked:
             self.out += cover.problems(units, self.findings, words)
         finally:
             KEEP[0] = before
+        # a field is one value in the proof, and is named as the code names it
+        fields = {f"{r}__{x}": f"{r}.{x}" for f in self.files for g in f.functions if g.sig for r, some in g.sig.records.items() for x, _ in some}
+        if fields:
+            said = re.compile("|".join(rf"\b{re.escape(k)}\b" for k in fields))
+            self.out = [(*x[:3], said.sub(lambda m: fields[m[0]], x[3])) for x in self.out]
         return sorted(set(self.out)), {"files": len(self.files), "covered": covered, "weak": weak, "functions": sum(len(f.functions) for f in self.files), "warnings": sorted(set(self.warnings)),
                                        "trusted": [(f.path, g.line, g.name, g.trust) for f in self.files for g in f.functions if g.trust and g.sig]}
 

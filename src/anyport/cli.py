@@ -10,6 +10,7 @@
     rattle-types prs                        in GitHub Actions: this pull request against the other open ones
     rattle-types merge-file O A B PATH      git's merge driver (init sets it up)
     rattle-types translate FILE --to java   write the proved functions of a file in another language (--out PATH)
+    rattle-types translate FILE --to neural write them as neural networks (environment: PyTorch)
     rattle-types languages                  the languages, and the ending of their files
     rattle-types go build ...               and every other command of the older tool: `rattle-types help-all`
 
@@ -452,9 +453,9 @@ def cmd_translate(args, opts):
     """Only what is proved, here and in the other language, is written."""
     from . import translate
     to = opts.get("--to", "").lower()
-    to = {"js": "javascript", "ts": "typescript", "golang": "go", "py": "python"}.get(to, to)
+    to = {"js": "javascript", "ts": "typescript", "golang": "go", "py": "python", "neural": "pytorch", "neural:pytorch": "pytorch", "nn": "pytorch"}.get(to, to)
     if len(args) != 1 or to not in (*translate.TARGETS, "pytorch"):
-        raise Usage(f"rattle-types translate FILE --to {'|'.join(translate.TARGETS)}|pytorch [--out PATH]")
+        raise Usage(f"rattle-types translate FILE --to {'|'.join(translate.TARGETS)}|neural [--out PATH]")
     order = tuple(x for x in opts.get("--cost", "").replace(" ", "").split(",") if x)
     if set(order) - set(translate.COSTS):
         raise Usage(f"--cost takes {','.join(translate.COSTS)}, the first counting most")

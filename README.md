@@ -114,10 +114,26 @@ that grow are not translated, and neither is a class, a `package` or an `import`
 [src/cli/tests_translate.py](src/cli/tests_translate.py) translates random functions, and translates them back, and compares the
 answers with each language's own compiler.
 
-## A function as a neural network, and back
+## Records
+
+A parameter that holds several values is described field by field in the line, and each field read is a value of its own in the proof:
 
 ```
-rattle-types translate fare.py --to pytorch --out fare_net.py
+// rattle: (seat: {price: Money, count: 1 <= self <= 10}) -> int
+```
+
+A function may only read the fields. Setting one, setting the parameter anew or calling a method of it is refused, and a record is
+handed on only to a checked function, where every field is shown to fit. A field is taken to be a plain value: if it is a property
+that runs code, the line is a promise that nothing checks. Fields are whole numbers, true or false, or text. Dart needs parentheses
+around a field in a division.
+
+## Neural networks
+
+Neural networks are treated as one more "language", with environments as SQL has: **PyTorch** is the only one so far.
+[More on its page](lang/neural/README.md).
+
+```
+rattle-types translate fare.py --to neural --out fare_net.py
 ```
 
 A proved function is written as a PyTorch network of `Linear` and `ReLU` layers **that computes it exactly**. Nothing is trained: the
@@ -168,25 +184,25 @@ caught errors, functions as values, and a place in the language's own build.
 SQL is PostgreSQL, [MySQL, MariaDB and SQLite](lang/sql/README.md#mysql-mariadb-and-sqlite).
 
 <!-- languages: written by src/anyport/progress.py -->
-1. [JavaScript](lang/javascript/README.md) 65%
-2. [Python](lang/python/README.md) 85%
-3. [Java](lang/java/README.md) 70%
-4. [PHP](lang/php/README.md) 65%
-5. [C#](lang/csharp/README.md) 65%
-6. [TypeScript](lang/typescript/README.md) 65%
-7. [C++](lang/cpp/README.md) 65%
+1. [JavaScript](lang/javascript/README.md) 70%
+2. [Python](lang/python/README.md) 90%
+3. [Java](lang/java/README.md) 75%
+4. [PHP](lang/php/README.md) 70%
+5. [C#](lang/csharp/README.md) 70%
+6. [TypeScript](lang/typescript/README.md) 70%
+7. [C++](lang/cpp/README.md) 70%
 8. [Ruby](lang/ruby/README.md) 65%
-9. [C](lang/c/README.md) 65%
-10. [Swift](lang/swift/README.md) 65%
+9. [C](lang/c/README.md) 70%
+10. [Swift](lang/swift/README.md) 70%
 11. [Go](lang/go/README.md) 80%
 12. [R](lang/r/README.md) 65%
 13. [Shell](lang/shell/README.md) 65%
-14. [Kotlin](lang/kotlin/README.md) 70%
-15. [Scala](lang/scala/README.md) 65%
+14. [Kotlin](lang/kotlin/README.md) 75%
+15. [Scala](lang/scala/README.md) 70%
 16. [PowerShell](lang/powershell/README.md) 65%
-17. [Dart](lang/dart/README.md) 65%
+17. [Dart](lang/dart/README.md) 70%
 18. [Objective-C](lang/objc/README.md) 65%
-19. [Rust](lang/rust/README.md) 65%
+19. [Rust](lang/rust/README.md) 70%
 20. [SQL](lang/sql/README.md) 65%
 21. [MATLAB](lang/matlab/README.md) 65%
 22. [Perl](lang/perl/README.md) 65%
@@ -194,9 +210,10 @@ SQL is PostgreSQL, [MySQL, MariaDB and SQLite](lang/sql/README.md#mysql-mariadb-
 24. [Object Pascal](lang/pascal/README.md) 65%
 25. [Lua](lang/lua/README.md) 65%
 26. [COBOL](lang/cobol/README.md) 60%
-27. [Julia](lang/julia/README.md) 65%
-28. [Zig](lang/zig/README.md) 65%
+27. [Julia](lang/julia/README.md) 70%
+28. [Zig](lang/zig/README.md) 70%
 29. [Ada](lang/ada/README.md) 65%
+30. [Neural networks](lang/neural/README.md) 42%
 <!-- end -->
 
 ## More

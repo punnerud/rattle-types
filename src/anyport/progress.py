@@ -13,10 +13,34 @@ from anyport.profiles import ALL                                 # noqa: E402
 SHOWN = {"own types with conditions": 6, "division and rest as the language does them": 6, "items of lists": 6, "overflow": 6, "loops": 6, "calls: all below is covered": 6,
          "strict files": 6, "merges by function": 6, "answers kept by fingerprint": 6, "run by the language's own compiler": 6}
 MORE = {"text": 5, "decimals": 5, "records or structs": 5, "maps": 5, "methods of objects": 5, "caught errors": 5, "functions as values": 5, "in the language's own build": 5}
-HAS = {"go": ("records or structs", "methods of objects", "in the language's own build", "text"), "python": ("text", "maps", "methods of objects", "functions as values", "caught errors"),
-       "java": ("methods of objects", "text"), "kotlin": ("methods of objects", "text"),
-       **{n: ("text",) for n in ("javascript", "typescript", "csharp", "scala", "swift", "dart", "ruby", "php", "lua", "julia", "perl", "c", "cpp", "objc", "rust", "r", "shell",
-                                "powershell", "zig", "fortran", "pascal", "matlab", "ada", "sql")}}
+HAS = {"ada": ('text',),
+       "c": ('records or structs', 'text'),
+       "cpp": ('records or structs', 'text'),
+       "csharp": ('records or structs', 'text'),
+       "dart": ('records or structs', 'text'),
+       "fortran": ('text',),
+       "go": ('records or structs', 'text', 'methods of objects', "in the language's own build"),
+       "java": ('records or structs', 'text', 'methods of objects'),
+       "javascript": ('records or structs', 'text'),
+       "julia": ('records or structs', 'text'),
+       "kotlin": ('records or structs', 'text', 'methods of objects'),
+       "lua": ('text',),
+       "matlab": ('text',),
+       "objc": ('text',),
+       "pascal": ('text',),
+       "perl": ('text',),
+       "php": ('records or structs', 'text'),
+       "powershell": ('text',),
+       "python": ('records or structs', 'text', 'maps', 'methods of objects', 'functions as values', 'caught errors'),
+       "r": ('text',),
+       "ruby": ('text',),
+       "rust": ('records or structs', 'text'),
+       "scala": ('records or structs', 'text'),
+       "shell": ('text',),
+       "sql": ('text',),
+       "swift": ('records or structs', 'text'),
+       "typescript": ('records or structs', 'text'),
+       "zig": ('records or structs', 'text')}
 ORDER = "javascript python java php csharp typescript cpp ruby c swift go r shell kotlin scala powershell dart objc rust sql matlab perl fortran pascal lua cobol julia zig ada".split()
 START, END = "<!-- languages: written by src/anyport/progress.py -->", "<!-- end -->"
 
@@ -28,7 +52,11 @@ def percent(p):
 def table():
     by = {p.name: p for p in ALL}
     assert sorted(by) == sorted(ORDER) and sum(SHOWN.values()) + sum(MORE.values()) == 100
-    return START + "\n" + "\n".join(f"{i}. [{by[n].title}](lang/{n}/README.md) {percent(by[n])}%" for i, n in enumerate(ORDER, 1)) + "\n" + END
+    # neural networks: a "language" that is written to and not read. Of the ten above, what holds for it
+    neural = sum(SHOWN[x] for x in ("own types with conditions", "division and rest as the language does them", "overflow", "loops", "calls: all below is covered",
+                                    "answers kept by fingerprint", "run by the language's own compiler"))
+    lines = [f"{i}. [{by[n].title}](lang/{n}/README.md) {percent(by[n])}%" for i, n in enumerate(ORDER, 1)]
+    return START + "\n" + "\n".join([*lines, f"{len(lines) + 1}. [Neural networks](lang/neural/README.md) {neural}%"]) + "\n" + END
 
 
 def main(argv):
