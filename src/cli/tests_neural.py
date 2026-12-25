@@ -96,6 +96,17 @@ def main():
         if said != "proved" or after != "wrong":
             failed.append(f"prove(): {said} {more}, and {after} {example} for a changed network")
         print(f"{'ok  ' if said == 'proved' and after == 'wrong' else 'FAIL'} prove(): {said} with {more} boxes; changed: {after} {example}")
+    # what it would not check all of, it refuses
+    refusals = 0
+    for net, ranges in ((torch.nn.Sequential(torch.nn.Linear(2, 2, dtype=torch.float64)), [(0, 1), (0, 1)]), (space["net_pick"](), [(0, 1)])):
+        try:
+            space["prove"](net, ranges, (0, 1))
+        except ValueError:
+            refusals += 1
+    if refusals != 2:
+        failed.append("prove() answered for a network with two answers, or with a range missing")
+    print(f"{'ok  ' if refusals == 2 else 'FAIL'} prove() refuses two answers, and a range too few")
+
     # the cache: the same question at once, a changed network anew, and never "proved" for a wrong one
     with tempfile.TemporaryDirectory() as d:
         net, ranges, promise = space["net_pick"](), space["RANGES_pick"], space["PROMISE_pick"]

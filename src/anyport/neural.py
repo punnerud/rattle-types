@@ -444,6 +444,9 @@ def prove(net, ranges, promise, limit=200_000, batch=None, cache=None):
     once, and one that is not settled is cut in two; a box of one input is just run. "not proved" is not "right".
     cache: a folder, or True for the one that rattle-types uses. The same weights, ranges and promise are answered from it, so whoever can write there is believed. A network of the
     same shape with other weights starts from the way the ranges were cut last time, and computes every bound anew."""
+    linear = [x for x in net if isinstance(x, torch.nn.Linear)]
+    if linear[-1].out_features != 1 or linear[0].in_features != len(ranges):
+        raise ValueError(f"prove() takes a network with one answer and a range for each of its {linear[0].in_features} inputs")
     least, greatest = promise[0] - 0.499999, promise[1] + 0.499999
     widest_layer = max(max(x.weight.shape) for x in net if isinstance(x, torch.nn.Linear))
     batch = batch or max(1, min(2048, 4_000_000 // widest_layer ** 2))
