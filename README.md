@@ -62,6 +62,7 @@ Then, in your project:
 ```sh
 rattle-types init       # writes rattle.types, a GitHub workflow, and lets git merge by function
 rattle-types            # checks
+rattle-types run -- make test     # checks, and only then builds or tests, in any language
 ```
 
 ## What you get

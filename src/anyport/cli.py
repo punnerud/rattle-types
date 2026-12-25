@@ -1,6 +1,7 @@
 """rattle-types: one type system for 29 languages.
 
     rattle-types [check] [PATH...]          check the rattle lines below these folders (default: here)
+    rattle-types run [PATH...] -- COMMAND   check, and only then run your own build or tests
     rattle-types init                       write rattle.types, the merge driver and the GitHub workflow into this repository
     rattle-types merge-check A B            would these two branches collide? By function, not by line
     rattle-types merge BRANCH               merge it, if they do not collide
@@ -478,7 +479,21 @@ def cmd_translate(args, opts):
     return 1 if refused else 0
 
 
-COMMANDS = {"translate": cmd_translate, "check": cmd_check, "init": cmd_init, "merge-check": cmd_merge_check, "merge-file": cmd_merge_file, "merge": cmd_merge, "claim": cmd_claim, "claims": cmd_claims, "release": cmd_release, "prs": cmd_prs, "languages": cmd_languages}
+def cmd_run(args, opts):
+    """`run [PATH...] -- COMMAND`: the language's own build or test, only when the check says nothing."""
+    command = opts["--then"]
+    got = cmd_check(args, opts)
+    if got:
+        print(f"not run: {command[0]}", file=sys.stderr)
+        return got
+    sys.stdout.flush()
+    try:
+        return subprocess.call(command)
+    except OSError as e:
+        raise Usage(f"{command[0]}: {e.strerror or e}")
+
+
+COMMANDS = {"run": cmd_run, "translate": cmd_translate, "check": cmd_check, "init": cmd_init, "merge-check": cmd_merge_check, "merge-file": cmd_merge_file, "merge": cmd_merge, "claim": cmd_claim, "claims": cmd_claims, "release": cmd_release, "prs": cmd_prs, "languages": cmd_languages}
 
 
 def main(argv=None):
@@ -496,6 +511,12 @@ def main(argv=None):
         return 0
     command = argv.pop(0) if argv and argv[0] in COMMANDS else "check"
     args, opts = [], {}
+    if command == "run":                                        # what stands after -- is somebody else's, options and all
+        at = argv.index("--") if "--" in argv else len(argv)
+        argv, opts["--then"] = argv[:at], argv[at + 1:]
+        if not opts["--then"] or "--json" in argv:
+            print("rattle-types: run [PATH...] -- COMMAND, for example `rattle-types run -- make`", file=sys.stderr)
+            return 2
     while argv:
         x = argv.pop(0)
         if x in VALUES:

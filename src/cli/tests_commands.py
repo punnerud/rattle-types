@@ -113,6 +113,15 @@ def main():
 
         code, out = r.tool("init")
         ok("init writes the types, the workflow and the merge line", code == 0 and all(Path(r.at, x).is_file() for x in ("rattle.types", ".github/workflows/rattle-types.yml")) and "*.py merge=rattle" in Path(r.at, ".gitattributes").read_text(), out)
+
+        say = (sys.executable, "-c", "import sys; print('built', sys.argv[1]); sys.exit(7)", "--json")
+        code, out = r.tool("run", "--", *say)
+        ok("run: when the check says nothing, the command runs, with its own options and status", code == 7 and "built --json" in out, out)
+        r.write("broken.py", "# rattle: (a: int, b: int) -> int\ndef q(a, b):\n    return a // b\n")
+        code, out = r.tool("run", "--", *say)
+        ok("run: with a problem, the command does not run", code == 1 and "built --json" not in out and "not run" in out, out)
+        Path(r.at, "broken.py").unlink()
+        ok("run: without a command it is a mistake", r.tool("run")[0] == 2)
         kept = Path(r.at, "rattle.types").read_text()
         code, again = r.tool("init")
         ok("init a second time changes nothing", code == 0 and Path(r.at, "rattle.types").read_text() == kept and Path(r.at, ".gitattributes").read_text().count("*.py") == 1, again)
