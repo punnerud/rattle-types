@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="800" viewBox="0 0 960 800" role="img" aria-label="Source to AST to the shared Rattle types tree to proof, beside the bytecode made by each language's own tools">
+<rect x="0" y="0" width="960" height="800" rx="16" fill="#eef1f6" stroke="#eef1f6" />
+<text x="30" y="34" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#0b1324" text-anchor="start" xml:space="preserve">1  Your source, with one comment</text>
+<text x="930" y="34" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#3d4a5f" text-anchor="end" xml:space="preserve">the three functions are checked for real</text>
+<text x="30" y="62" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="700" fill="#1d4ed8" text-anchor="start" xml:space="preserve">Python</text>
+<rect x="30" y="72" width="280" height="92" rx="10" fill="#fbfcfe" stroke="#8493a8" />
+<text x="44" y="96" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" font-weight="400" fill="#046c4e" text-anchor="start" xml:space="preserve"># rattle: (total: …, seats:</text>
+<text x="44" y="115" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" font-weight="400" fill="#046c4e" text-anchor="start" xml:space="preserve">#   1 &lt;= self &lt;= 500) -&gt; int</text>
+<text x="44" y="134" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" font-weight="400" fill="#0b1324" text-anchor="start" xml:space="preserve">def each(total, seats):</text>
+<text x="44" y="153" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" font-weight="400" fill="#0b1324" text-anchor="start" xml:space="preserve">    return total // seats</text>
+<path d="M170 166 L170 198" stroke="#3d4a5f" stroke-width="2" fill="none"/><path d="M165 191 L170 198 L175 191" stroke="#3d4a5f" stroke-width="2" fill="none"/>
+<text x="340" y="62" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="700" fill="#1d4ed8" text-anchor="start" xml:space="preserve">Java</text>
+<rect x="340" y="72" width="280" height="92" rx="10" fill="#fbfcfe" stroke="#8493a8" />
+<text x="354" y="96" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" font-weight="400" fill="#046c4e" text-anchor="start" xml:space="preserve">// rattle: (total: …, seats:</text>
+<text x="354" y="115" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" font-weight="400" fill="#046c4e" text-anchor="start" xml:space="preserve">//   1 &lt;= self &lt;= 500) -&gt; int</text>
+<text x="354" y="134" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" font-weight="400" fill="#0b1324" text-anchor="start" xml:space="preserve">int each(int total, int seats) {</text>
+<text x="354" y="153" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" font-weight="400" fill="#0b1324" text-anchor="start" xml:space="preserve">    return total / seats; }</text>
+<path d="M480 166 L480 198" stroke="#3d4a5f" stroke-width="2" fill="none"/><path d="M475 191 L480 198 L485 191" stroke="#3d4a5f" stroke-width="2" fill="none"/>
+<text x="650" y="62" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="700" fill="#1d4ed8" text-anchor="start" xml:space="preserve">C</text>
+<rect x="650" y="72" width="280" height="92" rx="10" fill="#fbfcfe" stroke="#8493a8" />
+<text x="664" y="96" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" font-weight="400" fill="#046c4e" text-anchor="start" xml:space="preserve">// rattle: (total: …, seats:</text>
+<text x="664" y="115" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" font-weight="400" fill="#046c4e" text-anchor="start" xml:space="preserve">//   1 &lt;= self &lt;= 500) -&gt; int</text>
+<text x="664" y="134" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" font-weight="400" fill="#0b1324" text-anchor="start" xml:space="preserve">int each(int total, int seats) {</text>
+<text x="664" y="153" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" font-weight="400" fill="#0b1324" text-anchor="start" xml:space="preserve">    return total / seats; }</text>
+<path d="M790 166 L790 198" stroke="#3d4a5f" stroke-width="2" fill="none"/><path d="M785 191 L790 198 L795 191" stroke="#3d4a5f" stroke-width="2" fill="none"/>
+<text x="30" y="220" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#0b1324" text-anchor="start" xml:space="preserve">2  AST (tree-sitter), one grammar per language</text>
+<rect x="30" y="232" width="280" height="92" rx="10" fill="#fbfcfe" stroke="#8493a8" />
+<text x="44" y="256" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" font-weight="400" fill="#0b1324" text-anchor="start" xml:space="preserve">return_statement</text>
+<text x="44" y="275" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" font-weight="400" fill="#0b1324" text-anchor="start" xml:space="preserve">└─ binary_operator  //</text>
+<text x="44" y="294" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" font-weight="400" fill="#0b1324" text-anchor="start" xml:space="preserve">   ├─ identifier  total</text>
+<text x="44" y="313" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" font-weight="400" fill="#0b1324" text-anchor="start" xml:space="preserve">   └─ identifier  seats</text>
+<path d="M170 326 L170 358" stroke="#046c4e" stroke-width="2" fill="none"/><path d="M165 351 L170 358 L175 351" stroke="#046c4e" stroke-width="2" fill="none"/>
+<rect x="340" y="232" width="280" height="92" rx="10" fill="#fbfcfe" stroke="#8493a8" />
+<text x="354" y="256" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" font-weight="400" fill="#0b1324" text-anchor="start" xml:space="preserve">return_statement</text>
+<text x="354" y="275" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" font-weight="400" fill="#0b1324" text-anchor="start" xml:space="preserve">└─ binary_expression  /</text>
+<text x="354" y="294" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" font-weight="400" fill="#0b1324" text-anchor="start" xml:space="preserve">   ├─ identifier  total</text>
+<text x="354" y="313" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" font-weight="400" fill="#0b1324" text-anchor="start" xml:space="preserve">   └─ identifier  seats</text>
+<path d="M480 326 L480 358" stroke="#046c4e" stroke-width="2" fill="none"/><path d="M475 351 L480 358 L485 351" stroke="#046c4e" stroke-width="2" fill="none"/>
+<rect x="650" y="232" width="280" height="92" rx="10" fill="#fbfcfe" stroke="#8493a8" />
+<text x="664" y="256" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" font-weight="400" fill="#0b1324" text-anchor="start" xml:space="preserve">return_statement</text>
+<text x="664" y="275" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" font-weight="400" fill="#0b1324" text-anchor="start" xml:space="preserve">└─ binary_expression  /</text>
+<text x="664" y="294" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" font-weight="400" fill="#0b1324" text-anchor="start" xml:space="preserve">   ├─ identifier  total</text>
+<text x="664" y="313" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" font-weight="400" fill="#0b1324" text-anchor="start" xml:space="preserve">   └─ identifier  seats</text>
+<path d="M790 326 L790 358" stroke="#046c4e" stroke-width="2" fill="none"/><path d="M785 351 L790 358 L795 351" stroke="#046c4e" stroke-width="2" fill="none"/>
+<text x="30" y="382" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#0b1324" text-anchor="start" xml:space="preserve">3  The Rattle types tree: the same for all languages</text>
+<text x="930" y="382" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#3d4a5f" text-anchor="end" xml:space="preserve">plays the part that MIR plays in a compiler</text>
+<rect x="30" y="394" width="900" height="108" rx="10" fill="#d8f3e5" stroke="#046c4e" />
+<text x="46" y="418" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#0b1324" text-anchor="start" xml:space="preserve">Return</text>
+<text x="46" y="439" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#0b1324" text-anchor="start" xml:space="preserve">└─ floordiv</text>
+<text x="46" y="460" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#0b1324" text-anchor="start" xml:space="preserve">   ├─ total   0 &lt;= self &lt;= 1000000</text>
+<text x="46" y="481" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#0b1324" text-anchor="start" xml:space="preserve">   └─ seats   1 &lt;= self &lt;= 500</text>
+<rect x="500" y="408" width="414" height="80" rx="10" fill="#fbfcfe" stroke="#92400e" />
+<text x="514" y="430" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#92400e" text-anchor="start" xml:space="preserve">Only C here: its rules add a branch</text>
+<text x="514" y="453" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12.5" font-weight="400" fill="#0b1324" text-anchor="start" xml:space="preserve">if seats == -1:</text>
+<text x="514" y="472" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12.5" font-weight="400" fill="#0b1324" text-anchor="start" xml:space="preserve">    -total must fit in 32 bits</text>
+<path d="M480 504 L480 534" stroke="#046c4e" stroke-width="2" fill="none"/><path d="M475 527 L480 534 L485 527" stroke="#046c4e" stroke-width="2" fill="none"/>
+<text x="30" y="556" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#0b1324" text-anchor="start" xml:space="preserve">4  Proof</text>
+<text x="930" y="556" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#3d4a5f" text-anchor="end" xml:space="preserve">own prover in seconds  ·  --full: Rattle's AnTT must agree</text>
+<rect x="30" y="568" width="900" height="56" rx="10" fill="#fbfcfe" stroke="#046c4e" />
+<text x="46" y="591" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="14" font-weight="400" fill="#046c4e" text-anchor="start" xml:space="preserve">✓ seats is never 0      ✓ the result fits</text>
+<text x="46" y="613" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#92400e" text-anchor="start" xml:space="preserve">let seats be 0 and all three are stopped:  “the divisor may be 0”, with file, line and column</text>
+<path d="M30 650 L930 650" stroke="#8493a8" stroke-dasharray="6 6"/>
+<text x="30" y="678" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#0b1324" text-anchor="start" xml:space="preserve">What runs: the same source, built by the language's own tools</text>
+<text x="930" y="678" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#3d4a5f" text-anchor="end" xml:space="preserve">Rattle types changes nothing here</text>
+<text x="30" y="702" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#3d4a5f" text-anchor="start" xml:space="preserve">CPython bytecode</text>
+<rect x="30" y="712" width="280" height="70" rx="10" fill="#fbfcfe" stroke="#8493a8" />
+<text x="44" y="736" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" font-weight="400" fill="#0b1324" text-anchor="start" xml:space="preserve">LOAD_FAST  total, seats</text>
+<text x="44" y="755" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" font-weight="400" fill="#0b1324" text-anchor="start" xml:space="preserve">BINARY_OP  //</text>
+<text x="44" y="774" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" font-weight="400" fill="#0b1324" text-anchor="start" xml:space="preserve">RETURN_VALUE</text>
+<text x="340" y="702" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#3d4a5f" text-anchor="start" xml:space="preserve">JVM bytecode</text>
+<rect x="340" y="712" width="280" height="70" rx="10" fill="#fbfcfe" stroke="#8493a8" />
+<text x="354" y="736" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" font-weight="400" fill="#0b1324" text-anchor="start" xml:space="preserve">iload_0 ; iload_1</text>
+<text x="354" y="755" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" font-weight="400" fill="#0b1324" text-anchor="start" xml:space="preserve">idiv</text>
+<text x="354" y="774" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" font-weight="400" fill="#0b1324" text-anchor="start" xml:space="preserve">ireturn</text>
+<text x="650" y="702" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#3d4a5f" text-anchor="start" xml:space="preserve">arm64 machine code</text>
+<rect x="650" y="712" width="280" height="70" rx="10" fill="#fbfcfe" stroke="#8493a8" />
+<text x="664" y="736" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" font-weight="400" fill="#0b1324" text-anchor="start" xml:space="preserve">sdiv  w0, w0, w1</text>
+<text x="664" y="755" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" font-weight="400" fill="#0b1324" text-anchor="start" xml:space="preserve">ret</text>
+</svg>

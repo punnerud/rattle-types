@@ -1,6 +1,11 @@
 # rattle-types
 
-<p align="center"><img src="src/art/logo.svg" alt="rattle-types: one type system, many languages" width="420"></p>
+<p align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="src/art/logo.svg">
+  <img src="src/art/logo-light.svg" alt="rattle-types: one type system, many languages" width="420">
+</picture>
+</p>
 
 **One type system for 29 languages.** Say in a comment what a number may be. The tool shows that the function never divides by zero, reads
 outside a list or overflows, before the program runs.
@@ -23,7 +28,10 @@ strict src/money/**
 
 ## How it works
 
-![From source to AST to the shared Rattle types tree to proof, in Python, Java and C, beside the bytecode of each](src/art/pipeline.svg)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="src/art/pipeline.svg">
+  <img src="src/art/pipeline-light.svg" alt="From source to AST to the shared Rattle types tree to proof, in Python, Java and C, beside the bytecode of each">
+</picture>
 
 Each language has its own parser. From there on all languages share one small tree, with the language's own rules written into it, and one prover.
 Rattle types makes no bytecode: your program is built as before, and nothing is added at run time.
