@@ -7,11 +7,14 @@
   - random functions, each of which is then RUN by Python on many arguments: no accepted one may raise or give a value that its
     type forbids. Many rejected ones must do so, or the test could not see it.
 """
+import multiprocessing
+import os
 import random
 import re
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
@@ -139,13 +142,14 @@ class Endless(BaseException):
 
 
 def calls(f, args, steps=3000):
-    """f(*args), stopped after so many lines: a loop without end is not covered, and it must not hang the test."""
+    """f(*args), stopped after so many lines, or when a number is huge: a loop without end is not covered, and it must
+    neither hang the test nor fill the memory (`for v in xs: xs.append(v)` does, `x = x * x` too)."""
     left = steps
 
     def step(frame, event, arg):
         nonlocal left
         left -= 1
-        if left < 0:
+        if left < 0 or any(type(v) is int and v.bit_length() > 100_000 for v in frame.f_locals.values()):
             raise Endless
         return step
 
@@ -175,6 +179,12 @@ def outcome(f, want, r, runs):
         if type(v) is not int or not HOLDS[want](v):
             return f"gave {v!r} on {given}"
     return None
+
+
+def with_parent():
+    """A worker ends when the test does, also when the test is killed."""
+    parent = multiprocessing.parent_process()
+    threading.Thread(target=lambda: (parent.join(), os._exit(1)), daemon=True).start()
 
 
 def part(seed):
@@ -225,7 +235,7 @@ def main():
     p = subprocess.run([sys.executable, "-c", "import sys; sys.path[:0] = sys.argv[1:]; import python.tests.other as o; sys.modules['other'] = o; import python.tests.fine as f; "
                         "assert f.rating(3, 4) == 75 and f.words(' A bc ', 1) == 'a, b (2 of 1)' and f.count(['a', 'a', 'b'], 1) == {'a': 4}", str(HERE.parent)], capture_output=True, text=True)
     ok(p.returncode == 0, f"Python runs that code {p.stderr[-300:]}")
-    with ProcessPoolExecutor(3) as pool:
+    with ProcessPoolExecutor(3, initializer=with_parent) as pool:
         got = list(pool.map(part, range(SEED * 100, SEED * 100 + 4)))
     accepted, broken, fails, rejected = sum(g[1] for g in got), [b for g in got for b in g[2]], sum(g[3] for g in got), sum(g[4] for g in got)
     ok(not broken, "random: no accepted function raised or gave a forbidden value" + "".join("\n" + b for b in broken[:4]))
