@@ -4,6 +4,7 @@
 // First output line: {"parser": ..., "language_version": ...}. Then per file:
 //   {"file": path, "ok": bool, "error": str|null, "errors": [..], "tree": NODE}
 // NODE: composite {"t": element type, "c": [..]}; leaf {"t": token type, "x": text, "nl": bool}.
+// A composite node has its place too, "@": [line, column, last line], from 1. It is no part of the tree.
 // Whitespace and comments (KDoc included) are left out; "nl" says that a newline came before the leaf.
 // Nothing is compiled or run: parse only.
 import com.intellij.lang.ASTNode;
@@ -59,6 +60,7 @@ public class KtDump {
                     KtFile f = factory.createFile(Path.of(line).getFileName().toString(), text);
                     errors = new ArrayList<>();
                     pendingNl = false;
+                    source = text;
                     StringBuilder t = new StringBuilder();
                     node(f.getNode(), t);
                     b.append(", \"ok\": ").append(errors.isEmpty()).append(", \"error\": null, \"errors\": [");
@@ -77,6 +79,21 @@ public class KtDump {
         }
     }
 
+    static String source;
+    static String counted;
+    static int[] starts;
+
+    /** The line, from 1, that holds this offset of `source`. */
+    static int lineOf(int offset) {
+        if (counted != source) {
+            counted = source;
+            starts = java.util.stream.IntStream.concat(java.util.stream.IntStream.of(0),
+                    java.util.stream.IntStream.range(0, source.length()).filter(i -> source.charAt(i) == '\n').map(i -> i + 1)).toArray();
+        }
+        int i = java.util.Arrays.binarySearch(starts, offset);
+        return i >= 0 ? i + 1 : -i - 1;
+    }
+
     static void node(ASTNode n, StringBuilder b) {
         if (n instanceof LeafElement) {
             b.append("{\"t\": ").append(str(n.getElementType().toString())).append(", \"x\": ").append(str(n.getText()))
@@ -85,7 +102,10 @@ public class KtDump {
             return;
         }
         if (n.getPsi() instanceof PsiErrorElement e) errors.add(e.getErrorDescription() + " at " + n.getStartOffset());
-        b.append("{\"t\": ").append(str(n.getElementType().toString())).append(", \"c\": [");
+        int from = n.getStartOffset(), to = from + n.getTextLength();
+        int bol = source.lastIndexOf('\n', from - 1);
+        b.append("{\"t\": ").append(str(n.getElementType().toString())).append(", \"@\": [").append(lineOf(from)).append(", ")
+                .append(from - bol).append(", ").append(lineOf(Math.max(from, to - 1))).append("], \"c\": [");
         boolean first = true;
         for (ASTNode c = n.getFirstChildNode(); c != null; c = c.getTreeNext()) {
             Object p = c.getPsi();

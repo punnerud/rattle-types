@@ -77,10 +77,10 @@ def provenance(source):
     """(commit, the bundled files that are not as that commit has them)."""
     code, out = git("rev-parse", "HEAD" if source == "worktree" else source)
     commit = out.decode().strip() if code == 0 else None
-    bundled = [f"{p}/{n}.py" for p, names in info.MANIFEST.items() for n in names] + [f"antt/src/{n}" for n in info.LEMMAS]
+    bundled = [f"{p}/{n}.py" for p, names in info.MANIFEST.items() for n in names] + [f"antt/src/{n}" for n in info.LEMMAS] + list(info.READERS.values())
     bundled = set() if source != "worktree" else set(bundled)
     bundled |= {f"cli/app/{n}.py" for n in info.APP} | {f"cli/sample/{n}" for n in info.SAMPLE}
-    code, out = git("status", "--porcelain", "-z", "--untracked-files=all", "--", "shared", "pyport", "index", "antt", "cli")
+    code, out = git("status", "--porcelain", "-z", "--untracked-files=all", "--", "shared", "pyport", "index", "antt", "goport", "javaport", "cport", "cli")
     changed = {e[3:] for e in out.decode("utf-8", "replace").split("\0") if e} if code == 0 else set()
     return commit, (sorted(bundled & changed) if code == 0 else None)
 

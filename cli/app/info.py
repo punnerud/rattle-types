@@ -20,12 +20,18 @@ EXIT_OK, EXIT_FAIL_ON, EXIT_USAGE, EXIT_INTERNAL = 0, 1, 2, 3
 # here is not in the tool, and the build fails if the tool imports one that is missing (its self-test runs).
 MANIFEST = {
     "shared": ("__init__", "assume", "borrow", "check", "demand", "formulas", "hashing", "linear", "project", "prove",
-               "templates", "tree", "types"),
+               "refine", "templates", "tree", "types"),
     "pyport": ("__init__", "check", "core", "declared", "evaluate", "front", "lang", "layout", "loose", "mapkeys", "project", "refute"),
     "index": ("__init__", "coretree", "features", "files", "query", "store", "validate"),
+    "goport": ("__init__", "godump", "golower", "planted", "proposed", "rules"),
+    "javaport": ("__init__", "jlower", "jvm_run", "klower", "ktdump", "planted", "proposed", "resolve", "rules"),
+    "cport": ("__init__", "cdump", "clower", "planted", "proposed", "rules"),
 }
-APP = ("__init__", "info", "source", "pyadapter", "languages", "indexio", "anttrun", "report", "selftest", "main",
-       "context", "gitio", "collide", "multi")
+READERS = {"gosrc/dump.go": "goport/gosrc/dump.go", "gosrc/types.go": "goport/gosrc/types.go",
+           "gosrc/facts.go": "goport/gosrc/facts.go", "jvm/TreeDump.java": "javaport/jvm/TreeDump.java",       # sources that native.py
+           "jvm/KtDump.java": "javaport/jvm/KtDump.java"}                                                     # has compiled on the user's machine
+APP = ("__init__", "info", "source", "pyadapter", "languages", "indexio", "anttrun", "report", "selftest", "main", "native",
+       "context", "gitio", "collide", "multi", "gobuild", "gomerge")
 LEMMAS = ("Core.antt", "Eval.antt", "Floor.antt")          # antt/src: what a proof by AnTT is stated against
 SAMPLE = ("sample.py", "expected.json")                    # cli/sample: the fixed sample of the self-test
 RULES = ("index/coretree.py", "pyport/loose.py", "pyport/lang.py", "shared/tree.py", "shared/hashing.py")
@@ -61,6 +67,7 @@ def source_entries(read_repo, read_cli):
         out += [(f"{package}/{n}.py", read_repo(f"{package}/{n}.py")) for n in names]
     out += [(f"app/{n}.py", read_cli(f"app/{n}.py")) for n in APP]
     out += [(f"app/data/antt/{n}", read_repo(f"antt/src/{n}")) for n in LEMMAS]
+    out += [(f"app/data/readers/{n}", read_repo(p)) for n, p in READERS.items()]
     out += [(f"app/data/sample/{n}", read_cli(f"sample/{n}")) for n in SAMPLE]
     return out
 
@@ -95,12 +102,14 @@ def build_info():
 
 
 def data(name):
-    """The bytes of a data file of the tool: antt/NAME (the lemmas) or sample/NAME."""
+    """The bytes of a data file of the tool: antt/NAME (the lemmas), readers/NAME or sample/NAME."""
     if build_info()["built"]:
         import importlib.resources
         return importlib.resources.files(__package__).joinpath("data", *name.split("/")).read_bytes()
     kind, _, rest = name.partition("/")
     cli = os.path.dirname(HERE)
+    if kind == "readers":
+        return _disk(os.path.dirname(cli))(READERS[rest])
     root = os.path.join(os.path.dirname(cli), "antt", "src") if kind == "antt" else os.path.join(cli, "sample")
     with open(os.path.join(root, rest), "rb") as f:
         return f.read().replace(b"\r\n", b"\n")

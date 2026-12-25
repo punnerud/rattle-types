@@ -1,6 +1,7 @@
 # rtcheck: a local check, an index lookup, and collision control for agents that work on one code base
 
-`rtcheck` (a working name; it will change) reads Python files, a folder or a git diff. For every function it gives:
+`rtcheck` (a working name; it will change) reads Python, Go, Java, Kotlin and C files, a folder or a git diff. What each
+language has is in [languages/](../languages/README.md); the examples below are Python's. For every function it gives:
 
 1. its **identity**: path, lines, the SHA-256 of its text (anchor) and the hash of its checking tree (core-tree hash);
 2. what a **validated-code index** holds for exactly that hash: a checker's result and the grade of the assumptions it
@@ -18,7 +19,7 @@ run. It is one file, needs Python 3.12 or later and nothing else, and is private
 
 > **State.** Built and tested on macOS: `cli/tests.py` ran under Python 3.15.3 and 3.12; the self-test and the
 > build (the same bytes) also under 3.13 and 3.14. **Windows and Linux have not run it yet**: the workflow in
-> `cli/ci/cli.yml` is written and not installed. Python is the only language in this build.
+> `cli/ci/cli.yml` is written and not installed. Go, Java, Kotlin and C need their own tool on the machine; without it their files say `language tool missing`.
 
 ## Install
 
@@ -52,6 +53,7 @@ rtcheck release ID... | --all [--agent LABEL] [--delete] [--json]
 rtcheck claims [--all] [--no-refs] [--json]
 rtcheck merge-check BASE A B | --into TARGET [BRANCH]  [--fail-on conflict|cannot-tell]... [--json]
 rtcheck guard [--agent LABEL] [--no-refs] [--json]
+rtcheck go [--antt PATH --rattle DIR] setup | build ... | test ... | run ...       # Rattle types in Go: languages/go
 rtcheck hook install|show|uninstall [--agent LABEL] [--tool PATH] [--python NAME] [--force]
 ```
 
@@ -671,6 +673,7 @@ and removes it afterwards. `proved (local)` is about the function alone in its m
 ```sh
 python3 -I cli/tests.py                   # 24 checks and 25 planted faults; needs git; 35 minutes on the efficiency cores of a busy machine
 python3 -I cli/tests.py --only agents     # the build and the six checks of the multi-agent commands, with their 13 faults
+python3 -I cli/tests_go.py                # Rattle types in Go, go build and merge-check for Go; needs Go; half a minute
 python3 -I cli/tests.py --update-golden   # after a change of the output that is meant: review cli/golden
 ```
 

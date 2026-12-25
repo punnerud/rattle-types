@@ -12,7 +12,7 @@ made under it, and whatever is proved from it carries it.
 """
 from dataclasses import dataclass, field
 from . import tree as T
-from . import formulas, templates
+from . import formulas, refine, templates
 from .assume import GUESSED
 from .linear import Lin, Meter, Work, atom, follows, lin, make
 
@@ -359,6 +359,8 @@ class Run:
         self.mute, self.steps, self.depth, self.shared, self.entry = 0, 0, 0, f.shared, set()
         self.cache, self.loops, self.dyn = {}, 0, set()
         self.entry_of, self.entry_obj, self.entry_key = {}, {}, {}      # the border, project.py
+        self.refined = any(isinstance(x, (refine.Meets, refine.Known)) for x in T.walk(f.body))       # does it have values of a type with a condition?
+        self.cap = 4 * CAP if self.refined else CAP                    # inside one expression: every fixed-width operator makes three paths
         self.seen_by = set()                        # the local names that a nested function made so far reads: it sees whatever
                                                    # the name is bound to when it runs, also a value that is stored later
 
@@ -408,11 +410,11 @@ class Run:
         """A fact at entry that a declaration claims (Function.given). It is a hypothesis under its assumption."""
         got = self.many(s, (l, r))
         nums = [got[0][0].number(v) if v.kind in ("int", "bool") else None for v in got[0][1]] if len(got) == 1 else [None]
-        if len(got) != 1 or got[0][0] is not s or None in nums or op not in ("le", "lt", "ge", "gt", "eq"):
+        if len(got) != 1 or got[0][0] is not s or None in nums or op not in ("le", "lt", "ge", "gt", "eq", "ne"):
             raise T.Unsupported("a given fact that is no comparison of two numbers known at entry")
         tags = frozenset({Tag(*assume)}).union(*(v.tags for v in got[0][1]))
         t = nums[0] - nums[1]
-        kind, t = {"le": ("le", t), "lt": ("le", t + 1), "ge": ("le", -t), "gt": ("le", -t + 1), "eq": ("eq", t)}[op]
+        kind, t = {"le": ("le", t), "lt": ("le", t + 1), "ge": ("le", -t), "gt": ("le", -t + 1), "eq": ("eq", t), "ne": ("ne", t)}[op]
         s.add(kind, t, tags, "given")
 
     def declared(self, s, ty, tags, name, fresh=False):
@@ -1125,7 +1127,7 @@ class Run:
         out = [(s, ())]
         for e in es:
             out = [(b, vs + (v,)) for a, vs in out for b, v in self.ev(a, e)]
-            if len(out) > CAP:
+            if len(out) > self.cap:
                 out = self.merge(out)
         return out
 
@@ -1140,7 +1142,7 @@ class Run:
     def ev(self, s, e):
         self.step()
         out = self.ev1(s, e)
-        return out if len(out) <= CAP else self.merge(out)
+        return out if len(out) <= self.cap else self.merge(out)
 
     def ev1(self, s, e):
         match e:
@@ -1187,6 +1189,12 @@ class Run:
                 return [y for a, v in self.ev(s, e.e) for y in self.wrap(a, e, v)]
             case T.Fits():
                 return [(a, self.fits(a, e, v)) for a, v in self.ev(s, e.e)]
+            case refine.Meets():
+                return [(a, self.meets(a, e, v)) for a, v in self.ev(s, e.e)]
+            case refine.Never():
+                return [(s, self.never(s, e))]
+            case refine.Known():
+                return [(a, self.as_declared(a, e, v)) for a, v in self.ev(s, e.e)]
             case T.Cut(seq=x, parts=ps):
                 return [y for a, vs in self.many(s, (x, *(p for p in ps if p))) for y in self.cut(a, ps, vs)]
             case T.Reslice(seq=x, lo=lo, hi=hi, max=top):
@@ -1720,6 +1728,20 @@ class Run:
         if p is None or q is None or op in ("truediv", "matmul"):
             return [(s, s.any("the result of an operator"))]
         ints = {a.kind, b.kind} <= {"int", "bool"}
+        if op in ("truncdiv", "truncmod") and self.refined and ints and not q.parts and q.const > 0:
+            if follows(s.hyps, ("le", -p)):        # known to be zero or more: one path, and that it is so is judged with the divisor
+                self.site("divisor", e).goals.append(Goal((("le", -p),), s.hyps, frozenset(tags), s.typed))
+                return [(s, V("int", tags, self.arith(s, op.replace("trunc", "floor"), p, q), name=f"the result of {op}"))]
+            out = []                               # by a positive constant: from zero up it is the division that rounds down,
+            for c, up in self.split(s, p, tags):   # and below zero the result lies from the dividend up to zero
+                t = self.arith(c, op.replace("trunc", "floor"), p, q) if up else c.fresh("z", self.tags(p) | tags, f"the result of {op}")
+                if not up:
+                    c.add("le", p - t, tags)
+                    c.add("le", t, tags)
+                    if op == "truncmod":
+                        c.add("le", Lin(1) - q - t, tags)
+                out.append((c, V("int", tags, t, name=f"the result of {op}")))
+            return out
         t = self.arith(s, op, p, q)
         if t is None:
             t = s.fresh("z", self.tags(p) | self.tags(q) | tags, f"the result of {op}")
@@ -1786,19 +1808,23 @@ class Run:
         if n is not None:
             for a, above in self.split(s, n - Lin(lo), v.tags):            # n >= lo ?
                 if not above:
-                    out.append((a, None))
+                    out.append((a, "under"))
                     continue
                 for b, below in self.split(a, Lin(hi) - n, v.tags):        # n <= hi ?
-                    out.append((b, v if below else None))
+                    out.append((b, v if below else "over"))
         else:
             self.operator(s, v)
             out.append((s, None))
         done = []
         for a, w in out:
-            if w is None:
+            if not isinstance(w, V):
                 t = a.fresh("z", v.tags, f"{v.name}, wrapped to {e.bits} bits")
                 a.add("le", Lin(lo) - t, v.tags)
                 a.add("le", t - Lin(hi), v.tags)
+                if n is not None and self.refined:
+                    # the sum of two facts of this path. It names both numbers, so that a path which cannot be taken is seen
+                    # to be one in a goal about the new number (linear.relevant looks only at facts that share a number)
+                    a.add("le", n + t - Lin(lo + hi - 1) if w == "under" else Lin(lo + hi + 1) - n - t, v.tags)
                 w = V("int", v.tags, t, name=f"{v.name}, wrapped")
             done.append((a, w))
         return done
@@ -1814,6 +1840,39 @@ class Run:
             self.site(e.kind, e).stuck.append("the value is no number")
             return v
         self.goal(s, e.kind, e, [("le", Lin(lo) - n), ("le", n - Lin(hi))], v.tags)
+        return v
+
+    def meets(self, s, e, v):
+        """Obligation of kind type: v meets the condition of its declared type. Nothing stops if it does not, so what
+        follows from it later rests on the declaration."""
+        n = s.number(v) if v.kind in ("int", "bool") else None
+        site = self.site("type", e)
+        if n is None:
+            self.operator(s, v)
+            site.stuck.append("the value is no number")
+            return v
+        site.goals.append(Goal(tuple(refine.formula(op, n, Lin(c)) for op, c in e.conds), s.hyps, frozenset(v.tags), s.typed))
+        return self.as_declared(s, e, v)
+
+    def never(self, s, e):
+        """Obligation of kind panic: this path cannot be taken. The goal is the opposite of one of the path's own facts,
+        which follows only if they contradict each other."""
+        no = {"le": lambda t: ("le", Lin(1) - t), "eq": lambda t: ("ne", t), "ne": lambda t: ("eq", t)}
+        goals = [no[k](t) for (k, t), *_ in reversed(s.hyps) if k in no]
+        goal = next((g for g in goals if follows(s.hyps, g)), None)
+        if goal is None:
+            self.site("panic", e).stuck.append("this place can be reached")
+        else:
+            self.site("panic", e).goals.append(Goal((goal,), s.hyps, frozenset(), s.typed))
+        return V("none")
+
+    def as_declared(self, s, e, v):
+        """v is of a declared type with a condition. What rests on that carries the declaration as an assumption."""
+        n = s.number(v) if v.kind in ("int", "bool") else None
+        if n is not None:
+            tags = frozenset(v.tags) | {Tag(*refine.claim(e.name, e.conds, v.name or "a value"))}
+            for op, c in e.conds:
+                s.add(*refine.formula(op, n, Lin(c)), tags, "type")
         return v
 
     def shift(self, s, e, a, b):

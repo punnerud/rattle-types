@@ -1,0 +1,20 @@
+# Languages
+
+One folder for each language that rattle-types reads. Start in the folder of your language: it says what is checked, how to
+turn it on, and what is not covered.
+
+| Language | Ready types and types of your own | Stops the ordinary build | What is checked | `merge-check` |
+|---|---|---|---|---|
+| [Go](go/README.md) | **yes** | **yes, plain `go build`** | index, slice, division, shift, nil, `panic`, and everything a typed function calls | **yes** |
+| [Python](python/README.md) | reads your annotations | no | index, division, shift | yes |
+| [Java](java/README.md) | not yet | no | index, division | no |
+| [Kotlin](kotlin/README.md) | not yet | no | index, division | no |
+| [C](c/README.md) | not yet | no | index, division, shift, overflow, null | no |
+| [SQL](sql/README.md) | no | no | the rewrite rules of query plans, not the queries | no |
+| Rust, C++, C# | no adapter yet | | | |
+
+**The rule for every language, Go first:** a function that has a Rattle type is covered as a whole, and so is whatever it calls.
+What cannot be covered is an error and never a silent gap; the only way past it is a comment with a reason that anyone can search for.
+
+A new language needs its own parser's syntax tree, an adapter to `shared/tree.py`, and tests against the real language.
+`goport/` and `cport/` are the newest examples, and DESIGN.md 14 has the whole path to Rattle's MIR.

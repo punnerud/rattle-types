@@ -2,7 +2,7 @@
 //
 // stdin: one path per line. stdout: a header line, then one line per file:
 //   {"file": path, "ok": bool, "errors": [..], "tree": NODE}
-// A NODE is {"k": Tree.Kind name, "@": [line, column], field: value, ..}. The fields are the getters of the kind's own
+// A NODE is {"k": Tree.Kind name, "@": [line, column, last line], field: value, ..}. The fields are the getters of the kind's own
 // interface (com.sun.source.tree), found by reflection and sorted by name, so a getter that a newer javac adds shows
 // up as a new field. Values: a node, a list of nodes, a name or string, an enum name, a boolean, a set of modifiers, or
 // a literal {"lit": type, "v": text}. Positions ("@") are not part of the tree and are left out of every comparison.
@@ -108,7 +108,9 @@ public class TreeDump {
         sb.append("{\"k\": ").append(str(t.getKind().name()));
         if (withPos) {
             long p = positions.getStartPosition(unit, t);
-            if (p >= 0) sb.append(", \"@\": [").append(lines.getLineNumber(p)).append(", ").append(lines.getColumnNumber(p)).append("]");
+            if (p >= 0) sb.append(", \"@\": [").append(lines.getLineNumber(p)).append(", ").append(lines.getColumnNumber(p));
+            long q = p >= 0 ? positions.getEndPosition(unit, t) : -1;
+            if (p >= 0) sb.append(q >= 0 ? ", " + lines.getLineNumber(q) : "").append("]");
         }
         for (Method m : getters(t)) {
             Object v;

@@ -107,13 +107,40 @@ def assumption(cls, text):
     return {"class": cls, "grade": A.grade([cls]), "text": text, "means": A.TEXT.get(cls, "an assumption of a class that this tool does not know: counted as guessed")}
 
 
-def plan(d, context=None, tree=None):
-    """(run, planner, {site key: Result}) of one function: what the local helper plans. No kernel is asked.
-    context, tree: the project around it (shared/project.py's Context and the tree with its calls resolved), or
-    None: the function alone in its module."""
-    run = K.check(d["tree"] if tree is None else tree, PYTHON, context)
-    planner = P.Planner(run)
-    return run, planner, {key: planner.plan(site) for key, site in run.sites.items()}
+def plans_of(d, language, antt=None, context=None, tree=None):
+    """(run, planner, {site key: Result}) of one function of any language: the helper's plans, or, with a kernel, what
+    it accepted of them."""
+    f = d["tree"] if tree is None else tree
+    if antt is None:
+        run = K.check(f, language, context)
+        planner = P.Planner(run)
+        return run, planner, {key: planner.plan(site) for key, site in run.sites.items()}
+    plans, run, planner, _ = demand.results(f, language, antt, antt.module_name(d), context, unit=d["qualname"])
+    return run, planner, plans
+
+
+def judge_words(r, antt, planner, detail):
+    """The words of one result, the same in every language: status, grade, guessed, moved_to_caller, local."""
+    grade = A.grade(r.assumptions)
+    local = {"status": LOCAL.get(r.status, r.status), "grade": grade if r.status in ("proved", "moved", "none") else None,
+             "assumptions": [assumption(c, t) for c, t in r.assumptions]}
+    if antt is not None and r.status in ("proved", "moved"):
+        local["status"] = "proved (local)"
+        local["judged_by"] = "AnTT " + str(getattr(antt, "build", "") or "")
+    if r.status == "moved":
+        local["moved_to_caller"] = True
+        local["preconditions"] = list(r.preconditions)
+        if r.example:
+            local["satisfiable_by"] = r.example       # arguments that meet the precondition: it can be met at all
+    if r.status in ("unknown", "not tried") or r.status == "none" and r.reason:
+        local["reason"] = r.reason
+    if r.trivial:
+        local["trivial"] = True
+    if detail and r.theorems:
+        texts = [planner.texts[t] for t in r.theorems]
+        local["plan"] = {"theorems": len(texts), "sha256": hashlib.sha256("\n".join(texts).encode()).hexdigest()}
+    settled = local["status"] in ("planned", "proved (local)", "no obligation")
+    return dict(status=local["status"], grade=local["grade"], guessed=settled and grade == "guessed", moved_to_caller=r.status == "moved", local=local)
 
 
 def findings(module, d, antt=None, detail=False, context=None, tree=None):
@@ -122,12 +149,7 @@ def findings(module, d, antt=None, detail=False, context=None, tree=None):
     detail: also the proof plan's size and hash (for `explain`)."""
     if not d["unit"]:
         return None
-    if antt is None:
-        run, planner, plans = plan(d, context, tree)
-        judged = False
-    else:
-        plans, run, planner, _ = demand.results(d["tree"] if tree is None else tree, PYTHON, antt, antt.module_name(d), context, unit=d["qualname"])
-        judged = True
+    run, planner, plans = plans_of(d, PYTHON, antt, context, tree)
     _, lines = module.text()
     out = []
     places = syntactic_sites(d["def"])
@@ -142,27 +164,7 @@ def findings(module, d, antt=None, detail=False, context=None, tree=None):
                         local={"status": status, "reason": reason, "assumptions": [], "grade": None})
             out.append(site)
             continue
-        grade = A.grade(r.assumptions)
-        local = {"status": LOCAL.get(r.status, r.status), "grade": grade if r.status in ("proved", "moved", "none") else None,
-                 "assumptions": [assumption(c, t) for c, t in r.assumptions]}
-        if judged and r.status in ("proved", "moved"):
-            local["status"] = "proved (local)"
-            local["judged_by"] = "AnTT " + str(getattr(antt, "build", "") or "")
-        if r.status == "moved":
-            local["moved_to_caller"] = True
-            local["preconditions"] = list(r.preconditions)
-            if r.example:
-                local["satisfiable_by"] = r.example       # arguments that meet the precondition: it can be met at all
-        if r.status in ("unknown", "not tried") or r.status == "none" and r.reason:
-            local["reason"] = r.reason
-        if r.trivial:
-            local["trivial"] = True
-        if detail and r.theorems:
-            texts = [planner.texts[t] for t in r.theorems]
-            local["plan"] = {"theorems": len(texts), "sha256": hashlib.sha256("\n".join(texts).encode()).hexdigest()}
-        settled = local["status"] in ("planned", "proved (local)", "no obligation")
-        site.update(status=local["status"], grade=local["grade"], guessed=settled and grade == "guessed",
-                    moved_to_caller=r.status == "moved", local=local)
+        site.update(judge_words(r, antt, planner, detail))
         out.append(site)
     return {"sites": out, "too_large": bool(getattr(run, "too_large", False)), "other_checker_sites": len(set(plans) - set(keys))}
 

@@ -39,6 +39,7 @@ and `truncmod`; a shift count is not masked; an index counts from the start; a s
 import collections
 import copy
 
+from shared import refine
 from shared import tree as T
 from shared.types import Ty
 from .planted import ACTIVE
@@ -80,6 +81,16 @@ class Claims:
 
     def __repr__(self):                          # by content: hashing.exact prints it, and must not print an address
         return f"Claims({sorted(self.params.items())!r})"
+
+
+class Must(tuple):
+    """A lowered integer type with a condition on its values (`//rattle:type`). It equals the type under it: Go's
+    rules are the same. `name` and `conds` say what every value of it must meet."""
+
+
+def holds(t, v):
+    """Does the number v meet the condition of type t?"""
+    return all({"lt": v < c, "le": v <= c, "gt": v > c, "ge": v >= c, "eq": v == c, "ne": v != c}[op] for op, c in t.conds)
 
 
 class Types:
@@ -130,7 +141,15 @@ class Types:
             if under is not None and under["k"] == "struct":     # a named struct: its fields are read when they are used
                 self.structs[t["n"]] = under["fields"]
                 return ("struct", t["n"])
-            return self.get(t["u"])
+            got = self.get(t["u"])
+            if t.get("mustnot"):
+                return ("bad", f"the condition of type {t['n'].rsplit('.', 1)[-1]} is not understood: {t['mustnot']}")
+            if t.get("must"):
+                if got[0] != "int":
+                    return ("bad", f"type {t['n'].rsplit('.', 1)[-1]} has a condition and is no integer type")
+                got = Must(got)
+                got.name, got.conds = t["n"].rsplit(".", 1)[-1], tuple((op, int(c)) for op, c in t["must"])
+            return got
         if k == "ptr":                            # the pointee may be outside the subset: then the pointer is only passed on
             return ("ptr", self.get(t["e"]))
         if k == "struct":
@@ -435,6 +454,16 @@ class Lowering:
             return e
         return Wrap(t[1], t[2] or "unsigned as signed" in ACTIVE, e, at=self.at(x))
 
+    def made(self, t, e, x):
+        """e, a value of type t that is made here. If the type has a condition, it must be met."""
+        if not isinstance(t, Must) or isinstance(e, refine.Meets) or "condition unchecked" in ACTIVE:
+            return e
+        return refine.Meets(e, t.name, t.conds, at=self.at(x))
+
+    def operand(self, x):
+        """A part of a larger operation: only the whole is a value of the type, x + 200 - 150 as x - 150 is."""
+        return self.ex(x, part=True)
+
     def temp(self):
         self.temps += 1
         return f"$t{self.temps}"
@@ -452,7 +481,8 @@ class Lowering:
         """The zero value of a type, as a new value. x: the Go node, or a place."""
         at = x if isinstance(x, tuple) else self.at(x)
         if t[0] == "int":
-            return T.Const(0, at=at)
+            zero = T.Const(0, at=at)
+            return refine.Meets(zero, t.name, t.conds, at=at) if isinstance(t, Must) and not holds(t, 0) else zero
         if t[0] == "bool":
             return T.Const(False, at=at)
         if t[0] == "string":
@@ -589,7 +619,10 @@ class Lowering:
             self.no("generics")
         if sig["variadic"]:
             self.no("variadic parameters")
-        params, claims, entry = [], {}, []
+        params, claims, entry, given = [], {}, [], []
+        stored = self.stores(d["Body"]["List"]) if fn["body"] else set()
+        self.fixed_params = {i["o"]["id"] for part in (d["Recv"], d["Type"]["Params"]) if part for f in part["List"] for i in f["Names"] or ()
+                             if i.get("o") and i["o"]["id"] not in stored and i["o"]["id"] not in self.boxed}
 
         def take(fields, types, how):
             """The names of a field list, with the types that the signature gives them, in order."""
@@ -610,6 +643,8 @@ class Lowering:
                     elif how == "parameter":
                         params.append((n, kind_of(t), "plain"))
                         claims[n] = (ty_of(t), ())
+                        if isinstance(t, Must):
+                            given.extend((op, here, T.Const(c, at=here.at), refine.claim(t.name, t.conds, n)) for op, c in t.conds)
                         if box:                    # its address is taken: from here on the parameter lives in a box
                             entry.append(T.Assign((here,), self.box(T.Name(n, "local", at=self.at(f)), t, self.at(f)), at=self.at(f)))
                         elif t[0] == "struct" and ident is not None and ident.get("o") and ident["o"]["id"] in self.boxed:
@@ -635,7 +670,7 @@ class Lowering:
             self.no(EXPR_ORDER)
         if self.why:
             return None
-        f = T.Function(f"{self.pkg}.{name}", tuple(params), body, False, frozenset(), {}, at=self.at(d), claims=Claims(claims))
+        f = T.Function(f"{self.pkg}.{name}", tuple(params), body, False, frozenset(), {}, at=self.at(d), claims=Claims(claims), given=tuple(given))
         return number_sites(f)
 
     def addressed(self, d):
@@ -957,7 +992,7 @@ class Lowering:
         if v["k"] in ("SelectorExpr", "StarExpr") and (v["k"] == "StarExpr" or v.get("sel") == "field"):
             if strict and not self.leaf(v["X"], scalar=False):
                 return self.no(CALL_ORDER)
-            place, t = self.ex(v)
+            place, t = self.ex_(v)
             if t is BAD:
                 return T.Const(None), BAD
             if t[0] == "array":
@@ -989,7 +1024,7 @@ class Lowering:
             return []
         old, _ = self.ex(v)
         self.calls_ok = any(find(r, is_call)) and self.tame(r)
-        e, et = self.ex(r)
+        e, et = self.operand(r)
         self.calls_ok = False
         if et is BAD:
             return []
@@ -998,7 +1033,7 @@ class Lowering:
         if tt[0] != "int":
             self.no(f"{op}= on a value that is no integer or string")
             return []
-        return [T.Assign((target,), self.binary(op, old, tt, e, et, s), at=at)]
+        return [T.Assign((target,), self.made(tt, self.binary(op, old, tt, e, et, s), s), at=at)]
 
     def return_(self, s):
         at, rs = self.at(s), s["Results"]
@@ -1091,7 +1126,7 @@ class Lowering:
             return None
         i = init["Lhs"][0]
         t = self.types.get(i["o"]["t"]) if i.get("o") else BAD
-        if t[0] != "int":
+        if t[0] != "int" or isinstance(t, Must):       # i++ makes a value of the type: it must stay in the tree
             return None
         cond = unparen(cond)
         if cond["k"] != "BinaryExpr" or cond["Op"] not in ("<", "<=", ">", ">="):
@@ -1159,6 +1194,8 @@ class Lowering:
                 return None
             return target
         k, v = name(key), name(value)
+        if isinstance(xt, Must):
+            self.no("a range over a number whose type has a condition")
         if xt[0] in ("int", "const"):
             return [T.For(k or T.Name(self.temp(), "local", at=at), T.Prim("range", (seq,), at=at), self.block(body), (), at=at)]
         if v is None:                            # the keys only: the length is read once, as Go does
@@ -1208,7 +1245,7 @@ class Lowering:
                 if tag is None:
                     tests.append(self.test(v))
                 else:
-                    e, et = self.ex(v)
+                    e, et = self.operand(v)
                     if et is not BAD and et[0] == "nil":
                         self.no(NIL_SLICE)
                     again = T.Const(tag.v, at=at) if isinstance(tag, T.Const) else T.Name(tag.id, "local", at=at)
@@ -1335,10 +1372,25 @@ class Lowering:
             return T.Const(bytes.fromhex(v), at=at), t
         return self.no("floating point")
 
-    def ex(self, x):
+    def ex(self, x, part=False):
+        """An expression, lowered: (node, type). part: it is an operand, so it need not meet its type's condition."""
+        x = unparen(x)
+        e, t = self.ex_(x)
+        if not isinstance(t, Must):
+            return e, t
+        fun = unparen(x["Fun"]) if x["k"] == "CallExpr" else {}
+        if fun.get("mode") == "type":                # T(e): always checked, unless e has the type already
+            arg = self.types.get(x["Args"][0].get("t"))
+            return (e if isinstance(arg, Must) and arg.name == t.name and x["Args"][0].get("v") is None else self.made(t, e, x)), t
+        makes = x.get("v") is not None or x["k"] in ("BinaryExpr", "UnaryExpr")
+        if makes:
+            return (e if part else self.made(t, e, x)), t
+        if isinstance(e, T.Name) and x["k"] == "Ident" and x["o"]["id"] in self.fixed_params or isinstance(e, (refine.Meets, refine.Known)):
+            return e, t                              # a parameter that keeps its value: Function.given says it once
+        return refine.Known(e, t.name, t.conds, at=self.at(x)), t
+
+    def ex_(self, x):
         k, at = x["k"], self.at(x)
-        if k == "ParenExpr":
-            return self.ex(x["X"])
         if k == "FuncLit":
             return self.no("function literal")
         t = self.type(x)
@@ -1365,8 +1417,8 @@ class Lowering:
             return T.Name(self.local(x), "local", at=at), t
         if k == "BinaryExpr":
             op = x["Op"]
-            a, ta = self.ex(x["X"])
-            b, tb = self.ex(x["Y"])
+            a, ta = self.operand(x["X"])
+            b, tb = self.operand(x["Y"])
             if ta is BAD or tb is BAD:
                 return T.Const(None), BAD
             if op in ("&&", "||"):
@@ -1403,7 +1455,7 @@ class Lowering:
                     return T.Ref(e if te[0] == "struct" else self.box(e, te, at), at=at), t
                 ref = self.address(y, at)
                 return (ref, t) if ref is not None else (T.Const(None), BAD)
-            e, te = self.ex(x["X"])
+            e, te = self.operand(x["X"])
             if te is BAD:
                 return T.Const(None), BAD
             if op == "!":
@@ -1587,6 +1639,8 @@ class Lowering:
                 return T.Prim("copy", (e,), "list", at=at), t
             if t[0] == "string":
                 return self.no("conversion to a string")
+            if t[0] == "ptr" and getattr(t[1], "name", None) != getattr(et[1], "name", None):
+                return self.no("a pointer made to point to a type with a condition, or away from one")
             if t[0] == et[0] and t[1:] == et[1:]:
                 return e, t
             return self.no("conversion between types that are no integers")
@@ -1686,7 +1740,10 @@ class Lowering:
         if len(known) < len(bad):                # a constant size is checked by Go's compiler
             test = bad[0] if len(bad) == 1 else T.Logic("or_value", tuple(bad), at=at)
             self.pre.append(T.If(test, (T.Raise((T.Const("size", at=at),), at=at),), (), at=at))
-        made = T.Op("mul", T.Make("list", (self.zero(t[1], x),), at=at), c, at=at)
+        zero = self.zero(t[1], x)
+        if isinstance(zero, refine.Meets) and isinstance(c, T.Const) and c.v == 0:
+            return T.Make("list", (), at=at), t      # no item is made, so none has to meet the type's condition
+        made = T.Op("mul", T.Make("list", (zero,), at=at), c, at=at)
         if len(sizes) == 2:
             made = Reslice(made, None, n, None, at=at)
         return made, t

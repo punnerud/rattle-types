@@ -9,6 +9,8 @@ round down; shl, shr, ushr mask the count; an index counts from the start; Char 
 so a parameter of a non-null type gets its kind, and one of a nullable type gets none.
 `?.` is a choice on null, `?:` evaluates its left side once, `!!` throws NullPointerException on null.
 """
+import dataclasses
+
 from shared import tree as T
 from .proposed import Wrap, number_sites
 from .planted import ACTIVE
@@ -150,6 +152,24 @@ def char_literal(s):
     return ord(body)
 
 
+def mark(n, at):
+    """Give a tree node its place in the source, unless it has one already."""
+    if isinstance(n, T.Loose) and tuple(n.at) == (0, 0):
+        n.at = at
+
+
+def settle(x, at):
+    """A node that the lowering made on the way has no place of its own: it gets that of the node around it."""
+    if isinstance(x, tuple):
+        for y in x:
+            settle(y, at)
+    elif isinstance(x, T.Loose):
+        mark(x, at)
+        for f in dataclasses.fields(x):
+            if f.name != "at":
+                settle(getattr(x, f.name), tuple(x.at)[:2])
+
+
 class Lowering:
     def __init__(self, props=None, owner=""):
         self.props = props or {}                 # name -> (type, constant value or None) of the class or file
@@ -158,7 +178,7 @@ class Lowering:
         self.report = []
 
     def at(self, n):
-        return (0, 0)
+        return tuple(n["@"][:2]) if "@" in n else (0, 0)
 
     def unknown(self, reads, why, shown="a value"):
         self.report.append(("unknown", why))
@@ -209,7 +229,8 @@ class Lowering:
             code = ()
             if eq and eq[-1] + 1 < len(kids(fn)):
                 code = (T.Return(self.ex(kids(fn)[eq[-1] + 1])[0]),)
-        return T.Function(name, tuple(params), code, False, frozenset(), constants)
+        settle(code, self.at(fn))
+        return T.Function(name, tuple(params), code, False, frozenset(), constants, at=tuple(fn.get("@", (0, 0))))
 
     def block(self, b):
         out = []
@@ -294,6 +315,12 @@ class Lowering:
 
     # ---- statements
     def stmt(self, s):
+        out = self.stmt_(s)
+        for x in out:
+            mark(x, self.at(s))
+        return out
+
+    def stmt_(self, s):
         t = s["t"]
         if t == "PROPERTY":
             return self.prop(s)
@@ -553,6 +580,11 @@ class Lowering:
         return T.Prim("truth", (e,))
 
     def ex(self, x):
+        e, t = self.ex_(x)
+        mark(e, self.at(x))
+        return e, t
+
+    def ex_(self, x):
         t = x["t"]
         if t == "PARENTHESIZED":
             return self.ex(comps(x)[0])

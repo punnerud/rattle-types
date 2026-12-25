@@ -207,11 +207,14 @@ class Index:
             return None, {"status": "index error", "detail": f"a file of the index could not be read: {type(e).__name__}: {e}"}
 
     # ---- validations: by the exact hash, and by nothing else
-    def lookup(self, h, find=V.lookup):
-        """The block `index` of one function. h: the core-tree hash, 32 bytes. find: the tests' planted faults."""
+    def lookup(self, h, find=V.lookup, language=None):
+        """The block `index` of one function. h: the core-tree hash, 32 bytes. find: the tests' planted faults.
+        language: only rows about this language: the same tree in another one has other rules, so it is another claim."""
         rows, bad = self._ask(lambda: V.checked(h, find(self.store, h)))
         if bad:
             return bad
+        if language is not None:
+            rows = [v for v in rows if language_of(v) == language]
         return block(rows)
 
     def similar(self, d, top):
@@ -221,7 +224,9 @@ class Index:
             return [], bad
         out = []
         for r, score, relation in got["similar"]:
-            if r["hash"] == d["hash"]:
+            if r["hash"] == d["hash"] and r["language"] != d.get("language", "python"):
+                relation = "the same checking tree in another language: no result about yours"
+            elif r["hash"] == d["hash"]:
                 relation = "the same checking tree: the index knows this code and holds no validation of it"
             out.append({"marker": SIMILAR, "name": r["qualname"], "path": r["path"], "line": r["line"], "end_line": r["end_line"],
                         "score": round(score, 2), "relation": relation, "hash": r["hash"].hex(),
@@ -247,6 +252,11 @@ class Index:
             keys |= {bytes.fromhex(r["hash"]) for r in json.loads(self.store._file(S.valid_name(pad)))}
             return sorted(h for h in keys if h.hex().startswith(prefix))
         return self._ask(go)
+
+
+def language_of(v):
+    """The language that a row is about. A row that names none is from before the others: Python."""
+    return (v.get("detail") or {}).get("language") or (v.get("context_what") or {}).get("language") or "python"
 
 
 def row(v):

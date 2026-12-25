@@ -18,6 +18,7 @@ CLASSES = ROOT / "scratch" / "javaport" / "classes" / "kt"
 SOURCE = Path(__file__).resolve().parent / "jvm" / "KtDump.java"
 TMP = "/Volumes/StorSSD/cache/jvm-tmp"
 HOME = ROOT / "scratch" / "javaport" / "kt" / "home"       # the compiler must not write to the user's home folder
+LOW = ["/usr/sbin/taskpolicy", "-b"] if os.path.exists("/usr/sbin/taskpolicy") else []
 JARS = [LIB / n for n in ("kotlin-compiler.jar", "kotlin-stdlib.jar", "kotlin-reflect.jar", "kotlinx-coroutines-core-jvm.jar",
                           "annotations-13.0.jar")]
 
@@ -42,13 +43,13 @@ def build():
     if out.exists() and out.stat().st_mtime >= SOURCE.stat().st_mtime:
         return
     CLASSES.mkdir(parents=True, exist_ok=True)
-    subprocess.run(["taskpolicy", "-b", f"{java_home()}/bin/javac", f"-J-Djava.io.tmpdir={TMP}", "-J-XX:ActiveProcessorCount=2",
+    subprocess.run([*LOW, f"{java_home()}/bin/javac", f"-J-Djava.io.tmpdir={TMP}", "-J-XX:ActiveProcessorCount=2",
                     "-J-Xmx1g", "-nowarn", "-cp", classpath(), "-d", str(CLASSES), str(SOURCE)], check=True, env=env())
 
 
 def command():
     HOME.mkdir(parents=True, exist_ok=True)
-    return ["taskpolicy", "-b", f"{java_home()}/bin/java", "-Xmx2g", "-XX:ActiveProcessorCount=2", f"-Djava.io.tmpdir={TMP}",
+    return [*LOW, f"{java_home()}/bin/java", "-Xmx2g", "-XX:ActiveProcessorCount=2", f"-Djava.io.tmpdir={TMP}",
             f"-Duser.home={HOME}", f"-Didea.home.path={HOME}", "-Didea.io.use.nio2=true", "-Djava.awt.headless=true",
             "-cp", classpath(), "KtDump"]
 

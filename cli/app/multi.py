@@ -6,7 +6,7 @@ records cannot resolve is reported as `cannot tell`, never left out and never co
 import os
 import sys
 
-from . import collide, context, gitio, info, source
+from . import collide, context, gitio, gobuild, gomerge, info, source
 from .source import UsageError
 
 SEES = (
@@ -303,13 +303,18 @@ def cmd_merge_check(a):
     doc = new_doc("merge-check")
     doc["commits"] = {"base": base, "a": x, "b": y, "names": names}
     doc.update(merge_check(repo, cache, base, x, y))
+    with gobuild.kernel(a) as antt:
+        got = gomerge.check(repo, cache, base, x, y, antt)
+    if got is not None:
+        doc["go"] = got
     doc["limits"] = limits()
     doc["cache"] = cache.report()
     s, on = doc["summary"], a.fail_on or []
     reasons = {}
     if "conflict" in on:
         reasons.update({"write conflicts": s["write"], "dependency conflicts": s["dependency"], "semantic conflicts": s["semantic"],
-                        "Python files that git cannot merge as text (no semantic check)": int(s["semantic_state"] != "checked")})
+                        "Python files that git cannot merge as text (no semantic check)": int(s["semantic_state"] != "checked"),
+                        "Go": doc.get("go", {}).get("conflicts", 0)})
     if "cannot-tell" in on:
         reasons["edges that the records cannot resolve"] = s["cannot_tell"]
     doc["exit"] = {"code": info.EXIT_FAIL_ON if any(reasons.values()) else info.EXIT_OK, "fail_on": list(on), "reasons": reasons}
@@ -772,6 +777,8 @@ def human(doc):
         for d in doc["cannot_tell"][:12]:
             out.append(f"  CANNOT TELL {d['changed_by']} changed {d['interface']} ({'; '.join(d['change'])}); {_fn(d['reader'])} of {d['reader_side']}: {d['how']}")
         out += _more(doc["cannot_tell"], 12)
+        if doc.get("go"):
+            out += gomerge.human(doc["go"])
         out += _cache_line(doc) + _limits_line()
     elif cmd == "deps":
         f, h = doc["function"], doc["function"]["hashes"]

@@ -35,8 +35,8 @@
  },
  "files": [
   {
-   "path": "Other.java",
-   "language": "java",
+   "path": "Other.h",
+   "language": "c",
    "status": "language not supported in this build",
    "functions": []
   },

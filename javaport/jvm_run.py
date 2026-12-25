@@ -14,6 +14,7 @@ SCRATCH = ROOT / "scratch" / "javaport"
 CLASSES = SCRATCH / "classes"
 TMP = "/Volumes/StorSSD/cache/jvm-tmp"
 JDK27 = "/opt/homebrew/opt/openjdk"
+LOW = ["/usr/sbin/taskpolicy", "-b"] if os.path.exists("/usr/sbin/taskpolicy") else []
 FLAGS = ["-Xmx2g", "-XX:ActiveProcessorCount=2", f"-Djava.io.tmpdir={TMP}", "-Xss16m",
          "--add-exports", "jdk.compiler/com.sun.tools.javac.tree=ALL-UNNAMED",
          "--add-exports", "jdk.compiler/com.sun.tools.javac.code=ALL-UNNAMED"]
@@ -42,7 +43,7 @@ def compile_java(sources, out, classpath=None, home=None):
         return out
     out.mkdir(parents=True, exist_ok=True)
     home = home or jdk21()
-    cmd = ["taskpolicy", "-b", f"{home}/bin/javac", f"-J-Djava.io.tmpdir={TMP}", "-J-XX:ActiveProcessorCount=2",
+    cmd = [*LOW, f"{home}/bin/javac", f"-J-Djava.io.tmpdir={TMP}", "-J-XX:ActiveProcessorCount=2",
            "-encoding", "UTF-8", "-d", str(out)]
     if classpath:
         cmd += ["-cp", classpath]
@@ -55,7 +56,7 @@ def dump_java(paths, version=21, source=None, pos=True):
     """The javac tree of each file, as (header, iterator of records). One JVM for all of them."""
     classes = compile_java([HERE / "jvm" / "TreeDump.java"], CLASSES / "dump")
     home = jdk(version)
-    cmd = ["taskpolicy", "-b", f"{home}/bin/java", *FLAGS, "-cp", str(classes), "TreeDump"]
+    cmd = [*LOW, f"{home}/bin/java", *FLAGS, "-cp", str(classes), "TreeDump"]
     if source:
         cmd += ["-source", str(source)]
     if not pos:

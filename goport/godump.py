@@ -47,7 +47,7 @@ def build(sources, out):
 
 
 def dumper():
-    return build([HERE / "gosrc" / "dump.go"], BIN / "dump")
+    return build([HERE / "gosrc" / "dump.go", HERE / "gosrc" / "types.go", HERE / "gosrc" / "facts.go"], BIN / "dump")
 
 
 def run_dump(args, lines=False):
@@ -61,6 +61,20 @@ def run_dump(args, lines=False):
 def dump_files(paths):
     """One package of these files: {"header", "path", "errors", "types", "funcs"}."""
     return run_dump(["files", *paths])
+
+
+def dump_in(path, others):
+    """dump_files for one file, with the other files of its package read around it."""
+    return run_dump(["in", path, *others])
+
+
+def facts(roots):
+    """What each version of a code base declares and reads (gosrc/facts.go)."""
+    return run_dump(["facts", *roots], lines=True)
+
+
+def packs(root, paths):
+    return run_dump(["packs", root, *paths], lines=True)
 
 
 def dump_list():

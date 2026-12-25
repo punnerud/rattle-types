@@ -15,7 +15,7 @@ name: cli
 
 on:
   push:
-    paths: ["cli/**", ".github/workflows/cli.yml"]
+    paths: ["cli/**", "goport/**", "languages/go/**", ".github/workflows/cli.yml"]
   workflow_dispatch:
 
 permissions:
@@ -85,6 +85,9 @@ jobs:
           PY
       - name: Tests, with their planted faults
         run: python -I cli/tests.py
+      - name: Rattle types in Go (the runner's own Go; the file says so if there is none)
+        if: matrix.os == 'ubuntu-latest'
+        run: python -I cli/tests_go.py dist/rtcheck.pyz
       - uses: actions/upload-artifact@v4
         with:
           name: sample-hash-${{ matrix.os }}-${{ matrix.python }}

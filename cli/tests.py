@@ -287,16 +287,16 @@ def make_fixtures(stage):
     write(os.path.join(fx["plain"], "sample.py"), SAMPLE)
     write(os.path.join(fx["plain"], "edited.py"), edited)
     write(os.path.join(fx["plain"], "words.py"), "def del_på(å, b):\n    return å / b  # «π»\n")
-    write(os.path.join(fx["plain"], "Other.java"), "class Other {}\n")
+    write(os.path.join(fx["plain"], "Other.h"), "class Other {}\n")
     fx["bad"] = os.path.join(WORK, "fx", "bad")
     write(os.path.join(fx["bad"], "broken.py"), "def f(:\n")
-    write(os.path.join(fx["bad"], "Other.java"), "class Other {}\n")
+    write(os.path.join(fx["bad"], "Other.h"), "class Other {}\n")
     # a repository with two versions of one module
     repo = fx["repo"]
     write(os.path.join(repo, "pkg", "m.py"), MOD_1)
     write(os.path.join(repo, "old_name.py"), "def stays(a: int, b: int) -> int:\n    return a // b\n")
     write(os.path.join(repo, "dead.py"), "def last(xs: list):\n    return xs[-1]\n")
-    write(os.path.join(repo, "A.java"), "class A {}\n")
+    write(os.path.join(repo, "A.h"), "class A {}\n")
     write(os.path.join(repo, "notes.txt"), "one\n")
     git(repo, "init", "-q", ".")
     git(repo, "config", "core.autocrlf", "false")
@@ -306,7 +306,7 @@ def make_fixtures(stage):
     git(repo, "mv", "old_name.py", "new_name.py")
     git(repo, "rm", "-q", "dead.py")
     write(os.path.join(repo, "fresh.py"), "def fresh(a, b):\n    return a / b\n")
-    write(os.path.join(repo, "A.java"), "class A { }\n")
+    write(os.path.join(repo, "A.h"), "class A { }\n")
     write(os.path.join(repo, "notes.txt"), "two\n")
     # line ends: a repository that stores LF and has CR LF in the working tree, and a folder that git does not convert
     eol = fx["eol"]
@@ -371,7 +371,7 @@ def check_schema(t, fx):
     if not (doc.get("schema") == info.SCHEMA and len(str((doc.get("tool") or {}).get("tool_hash"))) == 32 and len(str((doc.get("tool") or {}).get("rules_hash"))) == 32):
         out.append("version: no schema number, tool hash or rules hash")
     for name, argv in (("check-sample.json", ["check", "sample.py"]),
-                       ("check-index.json", ["check", "sample.py", "edited.py", "words.py", "Other.java", "--index", fx["index"]]),
+                       ("check-index.json", ["check", "sample.py", "edited.py", "words.py", "Other.h", "--index", fx["index"]]),
                        ("check-brief.json", ["check", ".", "--brief", "--similar", "0", "--index", fx["index"]]),
                        ("explain.json", ["explain", "sample.py::ratio", "--index", fx["index"]]),
                        ("explain-unknown.json", ["explain", "sample.py::Ring.at"]),
@@ -413,8 +413,8 @@ def check_diff(t, fx):
         out.append("--diff: a renamed file with the same functions must be compared with its old name and report none")
     if (files.get("dead.py") or {}).get("status") != "deleted" or (files.get("dead.py") or {}).get("diff", {}).get("removed") != ["last"]:
         out.append("--diff: a deleted file must be listed with its functions as removed")
-    if (files.get("A.java") or {}).get("status") != "language not supported in this build" or "notes.txt" in files:
-        out.append("--diff: a changed Java file must say `language not supported in this build`, and a text file must not be listed")
+    if (files.get("A.h") or {}).get("status") != "language not supported in this build" or "notes.txt" in files:
+        out.append("--diff: a changed C header must say `language not supported in this build`, and a text file must not be listed")
     if fns.get(("pkg/m.py", "scale"), {}).get("sites", [{}])[0].get("status") != "unknown":
         out.append("--diff: scale divides by N = 0 now and must not have a plan")
     code, doc = t.json(["check", "--staged"], cwd=repo)             # staged so far: the rename and the deletion only
@@ -613,7 +613,7 @@ def check_exit(t, fx):
             (["check", "words.py", "--fail-on", "unvalidated"], 1), (["check", "words.py", "--fail-on", "guessed"], 1),
             (["check", "../bad/broken.py"], 0), (["check", "../bad/broken.py", "--fail-on", "unvalidated"], 1), (["check", "../bad/broken.py", "--fail-on", "unknown"], 0),
             (["check", "nothing-here.py"], 2), (["check"], 2), (["frobnicate"], 2), (["check", "sample.py", "--fail-on", "sometimes"], 2),
-            (["explain", "sample.py"], 2), (["lookup", "xyz"], 2), (["check", "Other.java"], 0)]
+            (["explain", "sample.py"], 2), (["lookup", "xyz"], 2), (["check", "Other.h"], 0)]
     for argv, want in runs:
         code, doc = t.json(argv, cwd=plain)
         if code != want:
@@ -624,7 +624,7 @@ def check_exit(t, fx):
             out.append(f"{' '.join(argv)}: the document's exit code is {(doc.get('exit') or {}).get('code')}")
     code, doc = t.json(["check", "."], cwd=fx["bad"])
     got = {f["path"]: f["status"] for f in doc.get("files", ())}
-    if got != {"broken.py": "syntax error", "Other.java": "language not supported in this build"}:
+    if got != {"broken.py": "syntax error", "Other.h": "language not supported in this build"}:
         out.append(f"file statuses: {got}")
     return out
 
@@ -686,7 +686,7 @@ def check_build(fault=None):
         names = [i.filename for i in infos]
         if names != sorted(names) or any(i.date_time != (1980, 1, 1, 0, 0, 0) or i.compress_type != zipfile.ZIP_STORED or i.create_system != 3 for i in infos):
             out.append("the zipapp's entries are not sorted, stored and dated 1980-01-01")
-        extra = [n for n in names if not n.startswith(("app/", "shared/", "pyport/", "index/")) and n != "__main__.py"]
+        extra = [n for n in names if not n.startswith(("app/", "shared/", "pyport/", "index/", "goport/", "javaport/", "cport/")) and n != "__main__.py"]
         if extra or any(n.endswith((".pyc", ".DS_Store")) for n in names):
             out.append(f"the zipapp holds files that are not listed: {extra[:4]}")
     return out

@@ -26,14 +26,17 @@ automatically where possible, and recheck only what changed. Porting single func
 
 `source -> the language's own AST -> core tree -> Rattle -> MIR -> verdict`
 
+Each language has its own page with what is checked, how to turn it on and what is missing: **[languages/](languages/README.md)**.
+Go is the furthest: types with conditions, ready ones and your own, that stop an ordinary `go build`.
+
 | Language | AST to core tree | Obligations checked with AnTT | Core tree to MIR (`compile/`) |
 |---|---|---|---|
-| Python | `pyport/` | yes, the most complete | integers and lists |
-| Java | `javaport/` | yes | integers and arrays |
-| Kotlin | `javaport/` | yes | not tried; its rules are Java's |
-| Go | `goport/` | yes, with structs and pointers | integers and slices |
-| C | `cport/` | yes, with structs and pointers | integers and arrays; closest to Rattle's own rules |
-| SQL | `sqlport/` | the rewrite rules for query plans, not the queries | no |
+| [Python](languages/python/README.md) | `pyport/` | yes, the most complete | integers and lists |
+| [Java](languages/java/README.md) | `javaport/` | yes | integers and arrays |
+| [Kotlin](languages/kotlin/README.md) | `javaport/` | yes | not tried; its rules are Java's |
+| [Go](languages/go/README.md) | `goport/` | yes, with structs and pointers | integers and slices |
+| [C](languages/c/README.md) | `cport/` | yes, with structs and pointers | integers and arrays; closest to Rattle's own rules |
+| [SQL](languages/sql/README.md) | `sqlport/` | the rewrite rules for query plans, not the queries | no |
 | Rust, C++, C# | no adapter yet | no | no |
 
 The step to MIR is a study with a small corpus, not a product. **Ownership and borrowing are not checked for any of these

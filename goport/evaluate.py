@@ -22,6 +22,7 @@ that the uncertain sharing could make visible elsewhere all end the run as "open
 import json
 import weakref
 
+from shared import refine
 from shared import tree as T
 from .planted import ACTIVE
 from .proposed import Reslice, Wrap
@@ -286,6 +287,8 @@ class Run:
                 x, n = self.ex(l, env), self.ex(r, env)
                 self.obligation("shift", inner.at, n >= 0)
                 return shl(x, n, b, s)
+            case refine.Meets(e=x) | refine.Known(e=x):                  # a condition of a type stops nothing: the value is x
+                return self.ex(x, env)
             case Wrap(bits=b, signed=s, e=x):
                 return wrap(self.ex(x, env), b, s)
             case T.Op(op=op, l=l, r=r):

@@ -11,7 +11,7 @@ import sys
 import time
 import traceback
 
-from . import info, languages, report, source
+from . import gobuild, info, languages, report, source
 from .source import UsageError
 
 FAIL_ON = ("unknown", "unvalidated", "guessed")
@@ -37,15 +37,15 @@ def analyse(item, antt=None, detail=False, only=None, keep=False, project=None):
     if item.get("note"):
         rec["note"] = item["note"]
     try:
-        m = a.Module(data)
+        m = languages.module(a, data, path)
     except a.SourceError as e:
-        rec.update(status="syntax error", detail=str(e), functions=[])
+        rec.update(status=getattr(e, "status", "syntax error"), detail=str(e), functions=[])
         return rec, None
     rec["encoding"] = m.text()[0]
     picked = m.functions
     old = None
     if item.get("diff"):
-        old = old_side(a, item.get("old"))
+        old = old_side(a, item.get("old"), path)
         picked = [d for d in m.functions if changed(d, old)]
         now = {d["hash"] for d in m.functions}
         names = {d["qualname"] for d in m.functions}
@@ -57,6 +57,10 @@ def analyse(item, antt=None, detail=False, only=None, keep=False, project=None):
     rec["functions"] = []
     if m.failed:
         rec["not_lowered"] = list(m.failed)
+    if getattr(m, "refused", None):
+        rec["refused"] = dict(m.refused)
+    if getattr(m, "notes", None):
+        rec["notes"] = list(m.notes)
     for d in picked:
         f = {**a.identity(d), "index": None}
         if old is not None:
@@ -87,7 +91,9 @@ def in_context(a, m, d, antt, detail, project, blob):
     state, rel = project
     fid = f"{rel}::{d['qualname']}"
     why = None
-    if rel is None or rel not in state.blobs:
+    if a is not languages.pyadapter:
+        why = "a project around a function is read for Python only"
+    elif rel is None or rel not in state.blobs:
         why = "the file is not below the project's folder"
     elif state.blobs[rel] != blob:
         why = "these bytes are not the working tree's (a staged or an old version): the project is read from the working tree"
@@ -111,14 +117,14 @@ def changed(d, old):
     return d["hash"] not in old["hashes"]
 
 
-def old_side(a, data):
+def old_side(a, data, path):
     """What the old version of a file says: the hashes, names and anchors of its functions. Every function of both
     versions is hashed; the text diff decided only which files were opened."""
     out = {"hashes": set(), "names": {}, "anchors": set(), "state": "none: the file is new"}
     if data is None:
         return out
     try:
-        m = a.Module(data)
+        m = languages.module(a, data, path)
     except a.SourceError:
         out["state"] = "not parsed: every function of the new version is reported"
         return out
@@ -201,7 +207,7 @@ def diff_items(paths, rev, staged, git):
             continue
         old = git.blob(f"{base}:{old_path}") if st not in "A" else None
         if st == "D":
-            m = old_side(a, old)
+            m = old_side(a, old, shown)
             others.append({"path": shown, "language": a.LANGUAGE, "status": "deleted", "functions": [],
                            "diff": {"old": m["state"], "functions": 0, "reported": 0, "unchanged": 0, "removed": sorted(m["names"])}})
             continue
@@ -247,7 +253,7 @@ def index_block(ix, f, lookup=None):
     if ix is None:
         return {"status": "no index configured"}
     from . import indexio
-    blk = ix.lookup(bytes.fromhex(f["hash"]), **({"find": lookup} if lookup else {}))
+    blk = ix.lookup(bytes.fromhex(f["hash"]), language=f.get("language", "python"), **({"find": lookup} if lookup else {}))
     if blk.get("validations") and f.get("sites"):
         indexio.merge(f["sites"], f["line"], blk)
     return blk
@@ -257,7 +263,7 @@ def add_similar(ix, blk, adapter, module, name, top):
     if ix is None or top <= 0 or blk.get("status") != "not found" or module is None:
         return
     d = next(d for d in module.functions if d["qualname"] == name)
-    got, bad = ix.similar({"hash": d["hash"], "shape": d["shape"], "feats": adapter.features(d), "nodes": d["nodes"]}, top)
+    got, bad = ix.similar({"hash": d["hash"], "shape": d["shape"], "feats": adapter.features(d), "nodes": d["nodes"], "language": adapter.LANGUAGE}, top)
     blk["similar"] = got
     if bad:
         blk["similar_failed"] = bad
@@ -346,13 +352,15 @@ def cmd_check(a):
     antt = make_antt(a)
     ix = open_index(a)
     try:
-        jobs = 1 if antt is not None or state is not None else max(1, min(a.jobs, len(items), os.cpu_count() or 1))
+        slow = [it for it in items if languages.adapter_for(it["path"]) is not languages.pyadapter]       # read here, many files to a start
+        languages.prepare(slow)
+        jobs = 1 if antt is not None or state is not None else max(1, min(a.jobs, len(items) - len(slow), os.cpu_count() or 1))
         modules = {}
         if jobs > 1:
             import concurrent.futures
             import multiprocessing
             with concurrent.futures.ProcessPoolExecutor(jobs, mp_context=multiprocessing.get_context("spawn")) as pool:
-                recs = list(pool.map(_work, items))
+                recs = list(pool.map(_work, [it for it in items if it not in slow])) + [analyse(it)[0] for it in slow]
         else:
             recs = []
             for it in items:
@@ -366,7 +374,7 @@ def cmd_check(a):
                 f["index"] = index_block(ix, f)
                 if f["index"].get("status") == "not found" and a.similar > 0 and ix is not None:
                     if m is None:                         # the file was read in a worker: parse it once more here
-                        m = modules[rec["path"]] = languages.adapter_for(rec["path"]).Module(by_path[rec["path"]]["data"])
+                        m = modules[rec["path"]] = languages.module(languages.adapter_for(rec["path"]), by_path[rec["path"]]["data"], rec["path"])
                     add_similar(ix, f["index"], languages.adapter_for(rec["path"]), m, f["name"], a.similar)
         files = sorted(recs + others, key=lambda r: r["path"])
         if a.brief:
@@ -444,7 +452,7 @@ def target(spec, git):
     got = source.load(path, git)
     item = {"path": source.shown(path), "data": got.data, "eol": got.eol, "note": got.note}
     try:
-        m = a.Module(got.data)
+        m = languages.module(a, got.data, path)
     except a.SourceError as e:
         raise UsageError(f"{path}: {e}") from None
     found = m.find(name)
@@ -550,8 +558,8 @@ def cmd_similar(a):
     if ix is None:
         doc["index"] = {"status": "no index configured", "similar": []}
         return doc, info.EXIT_OK
-    blk = ix.lookup(d["hash"])
-    got, bad = ix.similar({"hash": d["hash"], "shape": d["shape"], "feats": adapter.features(d), "nodes": d["nodes"]}, a.top)
+    blk = ix.lookup(d["hash"], language=adapter.LANGUAGE)
+    got, bad = ix.similar({"hash": d["hash"], "shape": d["shape"], "feats": adapter.features(d), "nodes": d["nodes"], "language": adapter.LANGUAGE}, a.top)
     if bad:
         blk = {**bad, "similar": []}
     else:
@@ -594,7 +602,7 @@ def parser():
                       help="check with the project around each function: the Python files below ROOT (without ROOT: the nearest folder above with a "
                            "pyproject.toml, setup.py or setup.cfg, else the top of the git repository). Default: each function alone in its module")
     proj.add_argument("--typeshed", metavar="DIR", help=f"with --project: a checkout of typeshed whose stubs are read as claims (default: ${info.ENV_TYPESHED}; none. Not bundled)")
-    p = Parser(prog=info.NAME, description="Check Python functions against a validated-code index and with a local helper, and keep several agents "
+    p = Parser(prog=info.NAME, description="Check functions (Python, Go, Java, Kotlin, C) against a validated-code index and with a local helper, and keep several agents "
                "that work on one code base from colliding (deps, impact, claim, merge-check, guard). Nothing is run or imported: files are parsed only.")
     sub = p.add_subparsers(dest="command", parser_class=Parser, metavar="COMMAND")
     c = sub.add_parser("check", parents=[common, ixs, kern, proj], help="files, folders or a git diff: identity, index lookup and local findings per function")
@@ -637,7 +645,7 @@ def parser():
     i.add_argument("--worktree", action="store_true", help="the working tree against HEAD (the default)")
     i.add_argument("--fail-on", action="append", choices=("worse", "readers", "cannot-tell"), help="exit 1 if the condition holds; may be given more than once")
     i.set_defaults(run=multi.cmd_impact)
-    mc = sub.add_parser("merge-check", parents=[common, nc], help="write, dependency and semantic conflicts between two changes of one base, without touching the working tree", **more)
+    mc = sub.add_parser("merge-check", parents=[common, nc, kern], help="write, dependency and semantic conflicts between two changes of one base, without touching the working tree", **more)
     mc.add_argument("revs", nargs="*", metavar="REV", help="BASE A B; or with --into: the branch to merge (default HEAD)")
     mc.add_argument("--into", metavar="TARGET", help="my branch against TARGET: the base is their merge base")
     mc.add_argument("--fail-on", action="append", choices=("conflict", "cannot-tell"), help="exit 1 if the condition holds; may be given more than once")
@@ -660,6 +668,11 @@ def parser():
     cs.set_defaults(run=multi.cmd_claims)
     g = sub.add_parser("guard", parents=[common, nc, who], help="for a pre-commit hook or CI: the staged change against the claims of others and against its own old results; exit 1 if blocked", **more)
     g.set_defaults(run=multi.cmd_guard)
+    go = sub.add_parser("go", parents=[kern], help="go build (test, run, install) where a value that is not shown to meet its Rattle type stops the build; `go setup`: for plain `go build`")
+    go.add_argument("args", nargs=argparse.REMAINDER, metavar="setup | build ...")
+    go.set_defaults(run=gobuild.cmd_go)
+    gj = sub.add_parser("go-judge", parents=[kern])        # what rattle-go calls: a package on standard input
+    gj.set_defaults(run=gobuild.cmd_judge)
     hk = sub.add_parser("hook", parents=[common], help="install, show or uninstall a git pre-commit hook that runs `guard` (nothing is installed unless asked)")
     hk.add_argument("action", choices=("install", "show", "uninstall"))
     hk.add_argument("--agent", metavar="LABEL", help="bake this agent label into the hook")

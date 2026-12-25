@@ -171,6 +171,9 @@ def human(doc):
     elif cmd == "self-test":
         out = [tool_line(doc)] + [f"  {'ok  ' if c['ok'] else 'FAIL'} {c['name']}" + (f": {c['detail']}" if c.get("detail") else "") for c in doc["checks"]]
         out += [f"sample-hash: {doc['sample_sha256']}", f"self-test: {'ok' if doc['ok'] else 'FAILED'} (python {doc['tool']['python']} on {doc['tool']['platform']})"]
+    elif cmd == "go":
+        out = ["# plain `go build`, `go test` and `go run` now check Rattle types in this shell; put the line in the project's own set-up to keep it",
+               f"export GOFLAGS='{doc['goflags']}'"]
     elif cmd == "check":
         out = header_lines(doc)
         for file in doc["files"]:
@@ -184,6 +187,10 @@ def human(doc):
             elif file.get("detail"):
                 head += f": {file['detail']}"
             out += [head] + shown
+            out += [f"    {x}" for x in file.get("notes", ())]
+            if file.get("refused"):
+                out.append(f"    not read, outside what the checker knows of {file['language']}: {len(file['refused'])} function(s)")
+                out += [f"      {name}: {why}" for name, why in sorted(file["refused"].items())]
         s = doc["summary"]
         out.append(f"summary: {s['files']} file(s), {s['functions']} function(s), {s['sites']} site(s): "
                    + (", ".join(f"{n} {k}" for k, n in s["by_status"].items()) or "none")

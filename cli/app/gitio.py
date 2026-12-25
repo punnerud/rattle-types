@@ -150,10 +150,9 @@ class Repo:
         return self.state_of("the working tree", blobs, cache, disk)
 
     # ---- a merge in memory
-    def merged(self, base, a, b, cache, label="the merge result"):
-        """(state or None, [paths that git's text merge cannot merge], [paths that both sides changed]) for three
-        commits. Every file counts for the text merge, whatever its language; the state holds the Python files.
-        None if a Python file has a text conflict: then there is no merge result to check."""
+    def merged_files(self, base, a, b, cache):
+        """({path: blob hash}, {path: bytes} of what is merged and not in git's store, [paths that git's text merge
+        cannot merge], [paths that both sides changed]) of three commits."""
         tb, ta, tc = self.tree(base), self.tree(a), self.tree(b)
         blobs, disk, conflicts, both = {}, {}, [], []
         for p in sorted(set(tb) | set(ta) | set(tc)):
@@ -191,10 +190,17 @@ class Repo:
                         blobs[p] = source.blob_hash(out)
             finally:
                 shutil.rmtree(tmp, ignore_errors=True)
+        return blobs, disk, sorted(conflicts), both
+
+    def merged(self, base, a, b, cache, label="the merge result"):
+        """(state or None, [paths that git's text merge cannot merge], [paths that both sides changed]) for three
+        commits. Every file counts for the text merge, whatever its language; the state holds the Python files.
+        None if a Python file has a text conflict: then there is no merge result to check."""
+        blobs, disk, conflicts, both = self.merged_files(base, a, b, cache)
         if any(python(p) for p in conflicts):
-            return None, sorted(conflicts), both
-        return self.state_of(label, blobs, cache, {p: d for p, d in disk.items() if python(p)}), sorted(conflicts), both
+            return None, conflicts, both
+        return self.state_of(label, blobs, cache, {p: d for p, d in disk.items() if python(p)}), conflicts, both
 
 
 def python(path):
-    return languages.adapter_for(path) is not None
+    return languages.adapter_for(path) is languages.pyadapter       # the project's records are Python's only

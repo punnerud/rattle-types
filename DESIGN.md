@@ -1553,3 +1553,28 @@ empty for languages without them, so that today's hashes do not change. (4) C++ 
 
 **Rattle comes from GitHub.** `tools/rattle.json` pins `punnerud/rattle-mpe`, Rattle for Apple silicon, by commit, and AnTT's
 binaries by hash, so no local build is needed.
+
+## 15. Rattle types with conditions, and the rule of cover
+
+Built for Go first; `shared/refine.py` holds the parts that belong to no language.
+
+- **`Meets`**: a value of a type with a condition is made here. An obligation of kind `type`.
+- **`Known`**: a value is read from a place that has such a type. Its condition is an assumption (`declared`), which holds because
+  every place that makes one was checked.
+- **`Never`**: no run may reach this place. An obligation of kind `panic`; the proof is that the facts on the path contradict
+  each other.
+
+**The rule of cover.** A function that has a Rattle type, and every function of its package that it calls, is covered as a whole:
+each obligation must be shown with nothing moved to the caller, code that the adapter cannot read is an error, and so is a call
+that leaves what is covered. Go's packages are built one at a time, so a call into another package rests on what that package
+says at the declaration (a Rattle type in the signature, or `//rattle:safe`), and its own build checks that. The list of standard
+library functions that never panic is trusted, as is every `//rattle:trust`.
+
+**A gap in the adapter must not be a gap in the check.** `goport/gosrc/types.go` lists, from go/types alone, every place where Go
+can make a value of such a type. What the lowering has no obligation for is reported and not passed over.
+
+**Merging.** What was checked of a declaration on one side holds in the merge if its text, whether it is covered, and the
+interface of everything it reads are the same there. The rest is checked again in the merged code. A side is taken to be free of
+errors of its own.
+
+For the next language, the adapter must give the same three nodes and an independent list of the places that make a value.

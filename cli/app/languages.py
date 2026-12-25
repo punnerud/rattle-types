@@ -6,14 +6,15 @@
                  SourceError if the bytes are not that language
     identity(d), findings(module, d, antt, detail), features(d)
 
-This build holds Python only. The repository's adapters for Java, Kotlin, Go, C and SQL need those languages' own
-tools (a JDK, the Go toolchain, a C compiler's parser), which one standard-library zipapp cannot carry. A file
-of one of them gets the status `language not supported in this build`, never silence.
+Python is read by the interpreter that runs the tool (pyadapter.py). Go, Java, Kotlin and C are read with those
+languages' own tools, which must be on the machine (native.py says which, and what is said without them). SQL has an adapter
+in the repository that is not in this build: such a file gets the status `language not supported in this build`,
+never silence. So does a C header by itself.
 """
-from . import pyadapter
+from . import native, pyadapter
 
-ADAPTERS = (pyadapter,)
-OTHER = {".java": "java", ".kt": "kotlin", ".kts": "kotlin", ".go": "go", ".c": "c", ".h": "c", ".sql": "sql"}
+ADAPTERS = (pyadapter, *native.ADAPTERS)
+OTHER = {".h": "c", ".sql": "sql"}
 UNSUPPORTED = "language not supported in this build"
 
 
@@ -30,3 +31,16 @@ def other_language(path):
 
 def all_extensions():
     return tuple(e for a in ADAPTERS for e in a.EXTENSIONS) + tuple(OTHER)
+
+
+def module(adapter, data, path):
+    """One parsed file. Python needs its bytes only; the others also its name, and C its folder."""
+    return adapter.Module(data) if adapter is pyadapter else adapter.Module(data, path)
+
+
+def prepare(items):
+    """Read ahead the files whose tool starts slowly, many at a time. items: as main.analyse takes them."""
+    for a in native.ADAPTERS:
+        todo = [(d, it["path"]) for it in items if adapter_for(it["path"]) is a for d in (it["data"], it.get("old")) if d]
+        if todo:
+            a.prepare(todo)

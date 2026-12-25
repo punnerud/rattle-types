@@ -39,8 +39,8 @@
  },
  "files": [
   {
-   "path": "A.java",
-   "language": "java",
+   "path": "A.h",
+   "language": "c",
    "status": "language not supported in this build",
    "functions": []
   },

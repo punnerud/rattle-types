@@ -37,6 +37,11 @@ var (
 )
 
 type dumper struct {
+	must  map[types.Object]string      // the conditions that //rattle:type gives
+	far   map[string]map[string]string // the same of other packages' files: file -> type name -> condition
+	said  map[string]string            // what comments of other packages promise of a function: file:line -> covered | trusted
+	blind map[string]bool              // files of other packages that could not be read
+	conds map[types.Type]bounds
 	fset  *token.FileSet
 	info  *types.Info
 	pkg   *types.Package
@@ -65,6 +70,9 @@ func (d *dumper) typ(t types.Type) int {
 			name = p.Path() + "." + name
 		}
 		m = M{"k": "named", "n": name, "u": d.typ(t.Underlying()), "methods": t.NumMethods(), "targs": t.TypeArgs().Len() > 0 || t.TypeParams().Len() > 0}
+		if b := d.bounds(t); b.text != "" {
+			m["must"], m["mustnot"] = b.conds, b.why
+		}
 	case *types.Alias:
 		m = M{"k": "alias", "u": d.typ(types.Unalias(t))}
 	case *types.Pointer:
@@ -113,6 +121,107 @@ func (d *dumper) typ(t types.Type) int {
 	return id
 }
 
+// condition reads the text after //rattle:type: comparisons of `self` with constant expressions, joined by &&. Returns
+// them as [operator, number], or the reason why the text is something else.
+func (d *dumper) condition(text string, pkg *types.Package) ([]any, string) {
+	e, err := parser.ParseExpr(text)
+	if err != nil {
+		return nil, "it is no Go expression"
+	}
+	var out []any
+	flip := map[token.Token]token.Token{token.LSS: token.GTR, token.LEQ: token.GEQ, token.GTR: token.LSS, token.GEQ: token.LEQ, token.EQL: token.EQL, token.NEQ: token.NEQ}
+	word := map[token.Token]string{token.LSS: "lt", token.LEQ: "le", token.GTR: "gt", token.GEQ: "ge", token.EQL: "eq", token.NEQ: "ne"}
+	var read func(e ast.Expr) string
+	read = func(e ast.Expr) string {
+		if p, ok := e.(*ast.ParenExpr); ok {
+			return read(p.X)
+		}
+		b, ok := e.(*ast.BinaryExpr)
+		if !ok {
+			return "only comparisons joined by && are read"
+		}
+		if b.Op == token.LAND {
+			if why := read(b.X); why != "" {
+				return why
+			}
+			return read(b.Y)
+		}
+		self := func(e ast.Expr) bool { i, ok := e.(*ast.Ident); return ok && i.Name == "self" }
+		op, other := b.Op, b.Y
+		if !self(b.X) {
+			op, other = flip[b.Op], b.X
+		}
+		if word[op] == "" || self(b.X) == self(b.Y) {
+			return "each part must compare self with a constant, by < <= > >= == or !="
+		}
+		tv, err := types.Eval(d.fset, pkg, token.NoPos, types.ExprString(other))
+		if err != nil || tv.Value == nil {
+			return "`" + types.ExprString(other) + "` is no constant that can be read here (a constant of another package must be exported)"
+		}
+		v := constant.ToInt(tv.Value)
+		if v.Kind() != constant.Int {
+			return "`" + types.ExprString(other) + "` is no integer"
+		}
+		out = append(out, []any{word[op], v.ExactString()})
+		return ""
+	}
+	if why := read(e); why != "" {
+		return nil, why
+	}
+	return out, ""
+}
+
+const directive = "//rattle:"
+
+// directives finds `//rattle:type CONDITION` above the type declarations of a file, and every other //rattle: comment,
+// which nobody reads and which must therefore be reported.
+func directives(fset *token.FileSet, f *ast.File, found func(name *ast.Ident, text string)) []string {
+	used := map[*ast.Comment]bool{}
+	take := func(g *ast.CommentGroup, name *ast.Ident) {
+		if g == nil {
+			return
+		}
+		for _, c := range g.List {
+			if text, ok := strings.CutPrefix(c.Text, directive+"type "); ok {
+				used[c] = true
+				found(name, strings.TrimSpace(text))
+			}
+		}
+	}
+	ast.Inspect(f, func(n ast.Node) bool {
+		if g, ok := n.(*ast.GenDecl); ok && g.Tok == token.TYPE {
+			for _, s := range g.Specs {
+				s := s.(*ast.TypeSpec)
+				if len(g.Specs) == 1 {
+					take(g.Doc, s.Name)
+				}
+				take(s.Doc, s.Name)
+			}
+		}
+		if fd, ok := n.(*ast.FuncDecl); ok && trusted(fd) != "" {
+			for _, c := range fd.Doc.List {
+				used[c] = used[c] || strings.HasPrefix(c.Text, directive+"trust ")
+			}
+		}
+		if fd, ok := n.(*ast.FuncDecl); ok && safe(fd.Doc) {
+			for _, c := range fd.Doc.List {
+				used[c] = used[c] || strings.TrimSpace(c.Text) == directive+"safe"
+			}
+		}
+		return true
+	})
+	var stray []string
+	for _, g := range f.Comments {
+		for _, c := range g.List {
+			if strings.HasPrefix(c.Text, directive) && !used[c] {
+				p := fset.Position(c.Pos())
+				stray = append(stray, fmt.Sprintf("%s:%d:%d: %s", p.Filename, p.Line, p.Column, c.Text))
+			}
+		}
+	}
+	return stray
+}
+
 func (d *dumper) object(id *ast.Ident) M {
 	obj := d.info.Uses[id]
 	def := false
@@ -153,6 +262,9 @@ func (d *dumper) object(id *ast.Ident) M {
 		sig := o.Type().(*types.Signature)
 		m["method"] = sig.Recv() != nil
 		m["same"] = o.Pkg() == d.pkg
+		if o.Pkg() != d.pkg {
+			m["promise"] = d.promise(o)
+		}
 		m["variadic"] = sig.Variadic()
 		m["generic"] = sig.TypeParams().Len() > 0
 	case *types.TypeName:
@@ -276,7 +388,7 @@ func (d *dumper) node(v reflect.Value) any {
 }
 
 func (d *dumper) function(fd *ast.FuncDecl, file string) M {
-	out := M{"name": fd.Name.Name, "file": file, "line": d.fset.Position(fd.Pos()).Line, "body": fd.Body != nil}
+	out := M{"name": fd.Name.Name, "file": file, "line": d.fset.Position(fd.Pos()).Line, "end": d.fset.Position(fd.End()).Line, "body": fd.Body != nil}
 	if fn, ok := d.info.Defs[fd.Name].(*types.Func); ok {
 		sig := fn.Type().(*types.Signature)
 		ps, rs := []int{}, []int{}
@@ -293,12 +405,15 @@ func (d *dumper) function(fd *ast.FuncDecl, file string) M {
 		out["sig"] = s
 	}
 	out["decl"] = d.node(reflect.ValueOf(fd))
+	out["path"], out["makes"], out["trust"] = d.fset.Position(fd.Pos()).Filename, d.makes(fd), trusted(fd)
+	out["cover"], out["stores"] = d.cover(fd), d.stores(fd)
 	return out
 }
 
 type checker struct {
-	fset *token.FileSet
-	imp  types.Importer
+	fset  *token.FileSet
+	imp   types.Importer
+	whole bool // every file is asked about, and not the first only
 }
 
 // check type-checks the files as one package and dumps the declarations that want() accepts.
@@ -306,7 +421,7 @@ func (c *checker) check(path string, names []string, want func(file string, line
 	var files []*ast.File
 	var errs []string
 	for _, n := range names {
-		f, err := parser.ParseFile(c.fset, n, nil, parser.SkipObjectResolution)
+		f, err := parser.ParseFile(c.fset, n, nil, parser.SkipObjectResolution|parser.ParseComments)
 		if err != nil {
 			errs = append(errs, err.Error())
 		}
@@ -322,17 +437,40 @@ func (c *checker) check(path string, names []string, want func(file string, line
 		}
 	}}
 	pkg, _ := conf.Check(path, c.fset, files, info)
-	d := &dumper{fset: c.fset, info: info, pkg: pkg, tid: map[types.Type]int{}, oid: map[types.Object]int{}}
-	funcs := []any{}
+	must, stray := map[types.Object]string{}, []string{}
+	for i, f := range files {
+		got := directives(c.fset, f, func(name *ast.Ident, text string) { join(must, info.Defs[name], text) })
+		if i == 0 || c.whole {
+			stray = append(stray, got...)
+		}
+	}
+	d := &dumper{fset: c.fset, info: info, pkg: pkg, must: must, far: map[string]map[string]string{}, blind: map[string]bool{}, said: map[string]string{}, conds: map[types.Type]bounds{}, tid: map[types.Type]int{}, oid: map[types.Object]int{}}
+	funcs, vars := []any{}, []any{}
 	for _, f := range files {
 		file := filepath.Base(c.fset.Position(f.Pos()).Filename)
 		for _, decl := range f.Decls {
 			if fd, ok := decl.(*ast.FuncDecl); ok && want(file, c.fset.Position(fd.Pos()).Line) {
 				funcs = append(funcs, d.function(fd, file))
 			}
+			if gd, ok := decl.(*ast.GenDecl); ok && gd.Tok != token.IMPORT && want(file, 0) {
+				vars = append(vars, d.makes(gd)...)
+			}
 		}
 	}
-	return M{"path": path, "errors": errs, "types": d.types, "funcs": funcs}
+	if c.whole { // a type that no function uses yet may still have a condition that nobody understands
+		var own []types.Object
+		for o := range must {
+			own = append(own, o)
+		}
+		sort.Slice(own, func(i, j int) bool { return own[i].Pos() < own[j].Pos() })
+		for _, o := range own {
+			d.typ(o.Type())
+		}
+	}
+	if d.types == nil {
+		d.types = []any{}
+	}
+	return M{"path": path, "errors": errs, "types": d.types, "funcs": funcs, "stray": stray, "vars": vars, "blind": keys(d.blind)}
 }
 
 func header() M {
@@ -401,6 +539,9 @@ func recvName(fd *ast.FuncDecl) string {
 }
 
 func main() {
+	if strings.HasPrefix(filepath.Base(os.Args[0]), "rattle-go") { // go build -toolexec: the arguments are a tool of Go and its own
+		os.Exit(toolexec(os.Args[1:]))
+	}
 	flag.Parse()
 	if *goroot != "" {
 		build.Default.GOROOT = *goroot
@@ -418,10 +559,39 @@ func main() {
 	switch args[0] {
 	case "files":
 		fset := token.NewFileSet()
-		c := &checker{fset, importer.ForCompiler(fset, "source", nil)}
+		c := &checker{fset, importer.ForCompiler(fset, "source", nil), false}
 		out := c.check("main", args[1:], func(string, int) bool { return true })
 		out["header"] = header()
 		enc.Encode(out)
+	case "in": // the functions of the first file, with the other files of its package around it
+		fset := token.NewFileSet()
+		clause := func(n string) string {
+			f, err := parser.ParseFile(token.NewFileSet(), n, nil, parser.PackageClauseOnly)
+			if err != nil || f == nil {
+				return ""
+			}
+			return f.Name.Name
+		}
+		names := args[1:2]
+		for _, n := range args[2:] {
+			ok, err := build.Default.MatchFile(filepath.Dir(n), filepath.Base(n))
+			if err == nil && ok && clause(n) == clause(names[0]) {
+				names = append(names, n)
+			}
+		}
+		c := &checker{fset, importer.ForCompiler(fset, "source", nil), false}
+		out := c.check("main", names, func(file string, _ int) bool { return file == filepath.Base(names[0]) })
+		out["header"] = header()
+		enc.Encode(out)
+	case "facts":
+		for _, v := range versions(args[1:]) {
+			enc.Encode(v.facts())
+		}
+	case "packs":
+		v := versions(args[1:2])[0]
+		for _, p := range args[2:] {
+			enc.Encode(v.pack(p))
+		}
 	case "list":
 		enc.Encode(M{"header": header()})
 		for _, rel := range stdDirs(src) {
@@ -461,7 +631,7 @@ func main() {
 		}
 		sort.Strings(paths)
 		fset := token.NewFileSet()
-		c := &checker{fset, importer.ForCompiler(fset, "source", nil)}
+		c := &checker{fset, importer.ForCompiler(fset, "source", nil), false}
 		enc.Encode(M{"header": header()})
 		for _, p := range paths {
 			wanted := map[string]bool{}
