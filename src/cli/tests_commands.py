@@ -177,6 +177,32 @@ def main():
         code, out = soft.tool()
         ok("weak: not in a strict file", code == 1, out)
 
+        # everyday forms: values put into a text are still checked, short functions are read, and `self` needs no type
+        (d / "every").mkdir()
+        every = Repo(d / "every", {"RATTLE_TYPES_CACHE": str(d / "cache")})
+        n = "0 <= self <= 9"
+        for name, code in (
+                ("a.py", '# rattle: (n: int, d: D) -> text\ndef f(n, d):\n    return f"x {n // d}"\n'),
+                ("a.js", "// rattle: (n: N, d: D) -> text\nfunction f(n, d) {\n  return `x ${Math.trunc(n / d)}`;\n}\n"),
+                ("b.js", "// rattle: (n: N, d: D) -> int\nconst f = (n, d) => Math.trunc(n / d);\n"),
+                ("a.ts", '// rattle: (n: N, d: D) -> text\nfunction f(n: number, d: number): string {\n  return "x " + Math.trunc(n / d);\n}\n'),
+                ("A.cs", 'class A {\n    // rattle: (n: N, d: D) -> text\n    static string F(int n, int d) {\n        return $"x {n / d}";\n    }\n}\n'),
+                ("B.cs", "class A {\n    // rattle: (n: N, d: D) -> int\n    static int F(int n, int d) => n / d;\n}\n"),
+                ("A.java", 'class A {\n    // rattle: (n: N, d: D) -> text\n    static String f(int n, int d) {\n        return "x " + n / d;\n    }\n}\n'),
+                ("a.kt", '// rattle: (n: N, d: D) -> text\nfun f(n: Int, d: Int): String {\n    return "x ${n / d} $n"\n}\n'),
+                ("a.scala", 'object A {\n  // rattle: (n: N, d: D) -> text\n  def f(n: Int, d: Int): String = s"x ${n / d}"\n}\n'),
+                ("a.swift", '// rattle: (n: N, d: D) -> text\nfunc f(n: Int, d: Int) -> String {\n    return "x \\(n / d)"\n}\n'),
+                ("a.dart", '// rattle: (n: N, d: D) -> text\nString f(int n, int d) {\n  return "x ${n ~/ d}";\n}\n'),
+                ("a.rb", '# rattle: (n: int, d: D) -> text\ndef f(n, d)\n  "x #{n / d}"\nend\n'),
+                ("a.jl", '# rattle: (n: N, d: D) -> text\nfunction f(n::Int, d::Int)\n    return "x $(n ÷ d)"\nend\n'),
+                ("m.py", "class A:\n    # rattle: (self, n: int, d: D) -> int\n    def f(self, n, d):\n        return n // d\n")):
+            seen = []
+            for low in ("1", "0"):
+                every.write(name, code.replace("D)", f"{low} <= self <= 9)").replace("n: N", f"n: {n}"))
+                seen.append(every.tool())
+            ok(f"{name}: the everyday form passes, and is stopped where 0 gets in", seen[0][0] == 0 and seen[1][0] == 1 and "divisor" in seen[1][1], seen)
+            os.remove(Path(every.at, name))
+
         # merges
         r.git("config", "merge.rattle.driver", f"{shlex.quote(Path(sys.executable).as_posix())} -m rattle_types merge-file %O %A %B %P")
         r.branch("one", SHOP + new("third"))

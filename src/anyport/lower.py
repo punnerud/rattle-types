@@ -17,6 +17,7 @@ from shared.types import Ty
 from .syntax import Refused, place, short
 
 BOOL, TEXT, FLOAT, NONE, LIT = ("bool",), ("text",), ("float",), ("none",), ("lit",)
+JOINS = ("javascript", "typescript", "java", "csharp", "kotlin", "scala")      # "a" + 1 is a text there
 KINDS = {"int": "int", "must": "int", "lit": "int", "bool": "bool", "text": "text", "float": "float", "none": "none", "list": "list"}
 WIDTHS = {f"{c}{b}": ("int", b, c == "i") for c in "iu" for b in (8, 16, 32, 64)}
 LONGEST = 2 ** 31 - 1              # taken for granted, and written down in languages/README.md: no list has more items
@@ -60,7 +61,8 @@ class Signature:
         if not m:
             raise BadLine(f"`rattle: {line}` is not understood: rattle: (name: type, ...) -> type")
         self.params = []
-        for part in re.split(r",(?![^\[]*\])", m[1]) if m[1].strip() else []:
+        given = re.sub(r"^\s*(self|this)\s*(,|$)", "", m[1])     # the object itself needs no type and gets none
+        for part in re.split(r",(?![^\[]*\])", given) if given.strip() else []:
             p = re.fullmatch(r"\s*([A-Za-z_]\w*)\s*:\s*(.+?)\s*", part)
             if not p or p[1] in dict(self.params):
                 raise BadLine(f"`{part.strip()}` is not understood: name: type")
@@ -437,6 +439,15 @@ class Lower:
     def e_text(self, e, env):
         return T.Const(e[1], at=self.at(e[-1])), TEXT
 
+    def e_format(self, e, env):
+        parts = []
+        for x in e[1]:
+            v, t = self.ex(x, env)
+            if not (whole(t) or t in (BOOL, TEXT)):            # an object's own way of being written may fail
+                raise Refused(e[-1], f"{short(e[-1])}: {say(t)} put into a text")
+            parts.append(v)
+        return T.Make("text", tuple(parts), at=self.at(e[-1])), TEXT
+
     def e_none(self, e, env):
         return T.Const(None, at=self.at(e[-1])), NONE
 
@@ -553,6 +564,13 @@ class Lower:
             elif not (s == t == BOOL or s == t == TEXT and self.p.text_equal) or op not in ("==", "!="):
                 raise Refused(n, f"{short(n)}: {say(s)} and {say(t)}" + (" may be missing: test it first" if "opt" in (s[0], t[0]) else ""))
             return T.Cmp(a, (BACK[op],), (b,), at=at), BOOL
+        if op == "+":
+            (a, s), (b, t) = self.ex(l, env), self.ex(r, env)
+            if TEXT in (s, t):                                 # joined; with a number too, where the language writes it out by itself
+                other = t if s == TEXT else s
+                if other != TEXT and not (self.p.name in JOINS and (whole(other) or other == BOOL)):
+                    raise Refused(n, f"{short(n)}: {say(s)} and {say(t)}")
+                return T.Make("text", (a, b), at=at), TEXT
         (a, s), (b, t) = self.number(l, env), self.number(r, env)
         if op in ("+", "-", "*"):
             if s == t == LIT and isinstance(a, T.Const) and isinstance(b, T.Const):

@@ -57,7 +57,7 @@ ROLES = {
             "type_identifier command_name",
     "int": "number integer integer_literal number_literal int_literal decimal_integer_literal literalNumber hex_integer_literal hex_literal decimal_literal",
     "text": "string string_literal interpreted_string_literal string_content encapsed_string line_string_literal literalString character string_value "
-            "interpolated_string_literal",
+            "interpolated_string_literal template_string interpolated_string_expression",
     "true": "true True kTrue TRUE", "false": "false False kFalse FALSE",
     "none": "null nil none null_literal nullptr NULL",
 }
@@ -245,10 +245,23 @@ class Syntax:
 
     def string(self, n):
         s = text(n)
-        if any(c.type in ("interpolation", "template_substitution", "string_interpolation", "simple_expansion", "expansion", "command_substitution", "scalar",
-                          "variable_name", "line_str_text_expr", "interpolated_expression", "variable") for c in walk(n)):
-            raise Refused(n, "a text with values put into it")
-        return "text", s, n
+        holes = [c for c in walk(n) if c.type in ("interpolation", "template_substitution", "string_interpolation", "simple_expansion", "expansion", "command_substitution", "scalar",
+                                                  "variable_name", "line_str_text_expr", "interpolated_expression", "interpolated_identifier", "variable")]
+        if not holes:
+            return "text", s, n
+        parts = []
+        for c in holes:
+            if any(o is not c and o.start_byte <= c.start_byte and c.end_byte <= o.end_byte and (o.start_byte, o.end_byte) != (c.start_byte, c.end_byte) for o in holes):
+                continue                                       # part of another one, and read with it
+            if c.type == "interpolated_identifier":            # Kotlin's $name
+                parts.append(("var", self.p.fold(text(c)), c))
+                continue
+            k = [x for x in self.named(c) if x.type != "interpolation_brace"]
+            # only `{value}` alone: a format such as {x:02d} can fail by itself, and a bare $name has other rules in each shell
+            if c.type not in ("interpolation", "template_substitution", "string_interpolation", "interpolated_expression") or len(k) != 1:
+                raise Refused(n, "a text with values put into it")
+            parts.append(self.expr(k[0]))
+        return "format", tuple(parts), n
 
     def items(self, n):
         k = self.named(n)
@@ -332,6 +345,10 @@ class Syntax:
     # ---- statements
     def block(self, n):
         out = []
+        short_body = n.type == "arrow_expression_clause" or n.parent is not None and n.parent.type == "arrow_function" and n.type != "statement_block" and n.parent.child_by_field_name("body") == n
+        if short_body:                                         # (a, b) => a * b
+            e = n if n.type != "arrow_expression_clause" else self.named(n)[-1]
+            return [("return", self.expr(e), e)]
         if n.children and n.children[0].type == "=":           # fun f(x: Int): Int = x + 1
             e = self.named(n)[-1]
             return [("return", self.expr(e), e)]

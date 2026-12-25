@@ -39,8 +39,11 @@ In a function with a rattle line, and in all that it calls:
 | a value outside its type, also from a caller | yes | yes | yes |
 | numbers too large for the language | no upper end | followed as they go round | overflow is a problem |
 
+Everyday forms are read too: short functions (`=>`), methods with `self`, and in most of the languages values put into a text (f-strings,
+templates, `$"…"`, `+`), where a division inside is checked like any other.
+
 **Not covered:** whether the result is the one you meant, loops that never end, running out of memory or stack, two threads changing the same
-thing, and text, decimals and most objects. Code that the tool cannot read, in a covered function, is an error and not a silent pass.
+thing, and what a text holds, decimals and most objects. Code that the tool cannot read, in a covered function, is an error and not a silent pass.
 
 ## Install
 

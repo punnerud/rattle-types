@@ -277,6 +277,8 @@ class File:
                 raise Refused(n, f"its first line must be: my ({', '.join('$' + q for q in names)}) = @_;")
             return
         params = self.parameters(n)
+        if p.name in ("python", "rust") and params and re.fullmatch(r"self|cls|&\s*(mut\s+)?self", text(params[0])):
+            params = params[1:]                                # the object itself is not among the types
         if len(params) != len(names):
             raise Refused(n, f"its line has {len(names)} parameters and the function has {len(params)}")
         for (q, t), x in zip(f.sig.params, params):
