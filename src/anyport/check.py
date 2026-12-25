@@ -9,6 +9,7 @@ a comment line of its own above a function:
 """
 import os
 import re
+from pathlib import Path
 
 from shared import cover, refine
 from shared import tree as T
@@ -443,9 +444,33 @@ class Checked:
     def unit(self, f, g):
         return f"{g.name}@{f.path}:{g.line}"
 
+    def places(self, f, g):
+        """The names that a function may be called by from outside: its classes and modules, its file, its folder."""
+        out, n = [], g.node
+        while (n := n.parent) is not None:
+            c = n.child_by_field_name("name") or (n.child_by_field_name("type") if "impl" in n.type else None)
+            if c is not None and "function" not in n.type and "method" not in n.type:
+                out.append(text(c))
+        path = Path(f.path).resolve()
+        out += [path.stem, path.parent.name]
+        source = f.data.decode("utf-8", "replace")
+        for m in re.finditer(r"(?im)^\s*(?:package|module|namespace|unit|defmodule|(?:pub\s+)?mod|package\s+body)\s+([\w.:\\]+)", source):
+            out += re.split(r"[.:\\]+", m[1])
+        for line in source.splitlines()[g.node.start_point[0]:g.node.start_point[0] + 3]:      # `function M.fare`, `int Rules::fare`
+            if m := re.search(rf"(?i)\b{re.escape(g.name)}\b", line):
+                out += re.findall(r"(\w+)\s*(?:\.|::|:)\s*$", line[:m.start()])
+                break
+        return {self.p.fold(x) for x in out}
+
     def resolver(self, f, caller=None):
         def resolve(name, n):
-            got = self.by.get(name.split(".")[-1].split("::")[-1], [])
+            *before, last = re.split(r"\.|::", name)
+            got = self.by.get(last, [])
+            if before:                                          # `Rules.fare`: only the fare that lies in something called Rules
+                q = self.p.fold(before[-1])
+                got = [x for x in got if (x[0] is f if q in ("this", "self", "me") else q in self.places(*x))]
+                if not got:
+                    raise Refused(n, f"{name}() is not in the files that were given: no {last} of theirs lies in a class, module or file called {before[-1]}")
             here = [x for x in got if x[0] is f] or got
             if not here:
                 raise Refused(n, f"{name}() is not in the files that were given, or the checker does not know what it does")

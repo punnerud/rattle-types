@@ -159,9 +159,12 @@ class Ada(Words):
         if not re.fullmatch(r"[a-z]\w*", t) or t in ("not", "null", "new", "if", "case", "for"):
             raise Refused(self.here(), f"`{text(self.here())[:30]}` is not read in an expression")
         n = self.next()
-        while self.take("."):                                  # a package before the name
-            t = self.peek()
-            n = self.next()
+        if self.take("."):                                     # a field of a record; what a package holds is not read here
+            field = self.peek()
+            self.next()
+            if self.peek() in (".", "(", "'"):
+                raise Refused(n, f"{text(n)}.{field}: a name with a package before it is not read")
+            return "method", ("var", t, n), field, (), self.span(start)
         if self.take("'"):
             what = self.peek()
             self.next()

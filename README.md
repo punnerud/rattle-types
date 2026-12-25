@@ -116,7 +116,7 @@ answers with each language's own compiler.
 
 ## Records
 
-A parameter that holds several values is described field by field in the line, and each field read is a value of its own in the proof:
+Works in 21 languages: each has a `records` file in its `lang/<name>/examples/`. A parameter that holds several values is described field by field in the line, and each field read is a value of its own in the proof:
 
 ```
 // rattle: (seat: {price: Money, count: 1 <= self <= 10}) -> int
@@ -126,6 +126,9 @@ A function may only read the fields. Setting one, setting the parameter anew or 
 handed on only to a checked function, where every field is shown to fit. A field is taken to be a plain value: if it is a property
 that runs code, the line is a promise that nothing checks. Fields are whole numbers, true or false, or text. Dart needs parentheses
 around a field in a division.
+
+A name before a function, as in `Rules.fare(x)`, has to be where `fare` lies: its class, module, file or folder. An alias of
+an import is not followed, and such a call is refused.
 
 ## Neural networks
 

@@ -48,7 +48,7 @@ ROLES = {
             "function_call_expression ambiguous_function_call_expression exprCall member_call_expression scoped_call_expression method_call_expression invokation_expression",
     "index": "subscript_expression element_access_expression element_reference index_expression bracket_index_expression subset array_element_expression "
              "indexing_expression exprSubscript element_access array_access subscript",
-    "member": "member_expression member_access_expression field_expression navigation_expression selector_expression member_access exprDot dot_index_expression "
+    "member": "member_expression member_access_expression field_expression navigation_expression selector_expression member_access exprDot dot_index_expression selected_component "
               "field_access attribute scoped_identifier qualified_identifier class_constant_access_expression",
     "choose": "ternary_expression conditional_expression conditional",
     "list": "array array_literal list_literal array_creation_expression collection_literal matrix table_constructor array_expression initializer_list "
@@ -334,7 +334,7 @@ class Syntax:
         return "index", self.expr(a), self.expr(i[0]), n
 
     def member(self, n):
-        k = [c for c in self.kids(n) if c.is_named]
+        k = [c for c in self.kids(n) if c.is_named and c.type != "kDot"]      # Pascal names its dot
         if len(k) != 2:
             raise Refused(n, f"{short(n)}")
         whole = text(n).replace("::", ".").replace(" ", "")

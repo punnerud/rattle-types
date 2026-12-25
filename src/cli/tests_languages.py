@@ -245,6 +245,18 @@ def check_declarations():
     return out
 
 
+def check_qualified():
+    """`Other.fa(a)` is not the fa of this file, and `Q.fa(a)` is."""
+    p, out = BY["java"], []
+    source = (b"class Q {\n    // rattle: (a: 1 <= self <= 10) -> 1 <= self <= 10\n    static int fa(int a) { return a; }\n"
+              b"    // rattle: (a: 1 <= self <= 10) -> 1 <= self <= 10\n    static int fb(int a) { int r = WHO.fa(a); return r; }\n}\n")
+    for who, fine in ((b"Q", True), (b"Other", False)):
+        got = problems({"Q.java": source.replace(b"WHO", who)})
+        if bool(got) == fine:
+            out.append(f"{who.decode()}.fa: {got or 'accepted'}")
+    return out
+
+
 def problems_with(types, files):
     return cli.run(sorted(files.items()), cache.Off(), None, cli.Tree({"rattle.types": types.encode(), **files}))["problems"]
 
@@ -269,6 +281,9 @@ def main(argv):
         bad = check_declarations()
         failed += len(bad)
         print(f"{'FAIL' if bad else 'ok  '}  declarations of new functions" + "".join("\n    " + x for x in bad))
+        bad = check_qualified()
+        failed += len(bad)
+        print(f"{'FAIL' if bad else 'ok  '}  a function called by the name of another module" + "".join("\n    " + x for x in bad))
     print(f"{failed} failure(s)")
     return 1 if failed else 0
 

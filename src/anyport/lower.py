@@ -713,7 +713,13 @@ class Lower:
         if how is None and x[0] == "var" and x[1] in env:
             raise Refused(n, f"{short(n)}: the checker does not know .{name}")
         if how is None:                                        # a module or a class before a function's name
-            return self.e_call(("call", name, args, n), env)
+            def path(y):                                        # which module or class: the resolver sees that the function lies there
+                if y[0] == "var":
+                    return y[1]
+                if y[0] == "method" and not y[3]:
+                    return f"{path(y[1])}.{y[2]}"
+                raise Refused(n, f"{short(n)}: a call on a value, and the checker does not know .{name} of it")
+            return self.e_call(("call", f"{path(x)}.{name}", args, n), env)
         return self.built(how, (x, *args), n, env)
 
     def e_call(self, e, env):
