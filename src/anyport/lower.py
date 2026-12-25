@@ -554,6 +554,8 @@ class Lower:
     def e_bin(self, e, env):
         _, op, l, r, n = e
         at = self.at(n)
+        if op in ("==", "!=") and l[0] == "call" and self.p.known.get(l[1]) == "compare3" and len(l[2]) == 2 and r[0] == "int" and r[1] == 0:
+            return self.e_bin(("bin", "same" if op == "==" else "differs", *l[2], n), env)          # strcmp(a, b) == 0
         if op in ("same", "differs", "join") or op == "*" and self.p.name == "julia":
             (a, s), (b, t) = self.ex(l, env), self.ex(r, env)
             if op in ("same", "differs"):
@@ -663,6 +665,10 @@ class Lower:
 
     def e_call(self, e, env):
         _, name, args, n = e
+        if self.p.known.get(name) == "sametext" and len(args) >= 2:          # strcmp of MATLAB; std.mem.eql of Zig, after the type
+            return self.e_bin(("bin", "same", *args[-2:], n), env)
+        if self.p.known.get(name) == "jointext" and len(args) == 2:
+            return self.e_bin(("bin", "join", *args, n), env)
         if name in self.p.known:
             return self.built(self.p.known[name], args, n, env)
         if self.p.calls_index and name in env and len(args) == 1:

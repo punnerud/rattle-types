@@ -18,7 +18,7 @@ class Span:
 
 class Words:
     """One pass over words with precedence climbing. A subclass says what stands between operators."""
-    level, binary = {}, {}
+    level, binary, joins = {}, {}, ()
     comparisons = {"=": "==", "<": "<", "<=": "<=", ">": ">", ">=": ">="}
     minus = 0                                                  # how tightly a sign in front binds: 0 as + does, 1 tighter than all
 
@@ -88,8 +88,11 @@ class Words:
         e = self.product()
         if sign == "-":
             e = self.negative(e, start)
-        while self.peek() in ("+", "-"):
+        while self.peek() in ("+", "-") or self.peek() in self.joins:
             op = text(self.next())
+            if op in self.joins:
+                e = "bin", "join", e, self.product(), self.span(start)
+                continue
             e = "bin", op, e, self.product(), self.span(start)
         return e
 
@@ -114,6 +117,7 @@ class Words:
 # ---------------------------------------------------------------- Ada
 
 class Ada(Words):
+    joins = ("&",)
     binary = {"*": "*", "/": "/", "mod": "mod", "rem": "rem"}
 
     def is_or(self):
@@ -135,6 +139,8 @@ class Ada(Words):
         start, t = self.i, self.peek()
         if t[:1].isdigit():
             return self.number()
+        if t[:1] == '"' and len(t) > 1:
+            return "text", t, self.next()
         if self.take("abs"):
             return "call", "abs", (self.one(),), self.span(start)
         if self.take("("):

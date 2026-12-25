@@ -893,6 +893,73 @@ for _name, _ops in (("php", {".": "join"}), ("lua", {"..": "join"}), ("perl", {"
     _p = next(x for x in ALL if x.name == _name)
     _p.ops = {**_p.ops, **_ops}
     _p.level = {**_p.level, "join": _p.level["+"] - (0 if _name == "perl" else 0.5), "same": _p.level["=="], "differs": _p.level["!="]}
+def also(name, hook):
+    """One more reading of an expression in a language, asked before the one it has."""
+    p = next(x for x in ALL if x.name == name)
+    old = p.hooks.get("expression")
+    p.hooks = {**p.hooks, "expression": lambda s, n: hook(s, n) or (old(s, n) if old else None)}
+
+
+def rust_format(s, n):
+    """format!("seat {}", name): a text with names put into it, and nothing else in the braces."""
+    if n.type == "macro_invocation" and (m := re.fullmatch(r'format!\(\s*"(?:[^"{}\\]|\{\})*"((?:\s*,\s*[A-Za-z_]\w*)*)\s*\)', text(n))):
+        names = re.findall(r"[A-Za-z_]\w*", m[1])
+        if text(n).count("{}") == len(names):
+            return ("format", tuple(("var", x, n) for x in names), n) if names else ("text", text(n), n)
+
+
+def objc_text(s, n):
+    if n.type == "message_expression" and (m := re.fullmatch(r'\[\s*(\w+|@"[^"\\]*")\s+(isEqualToString|stringByAppendingString):\s*(\w+|@"[^"\\]*")\s*\]', text(n))):
+        a, b = (("text", x, n) if x.startswith("@") else ("var", x, n) for x in (m[1], m[3]))
+        return "bin", "same" if m[2] == "isEqualToString" else "join", a, b, n
+
+
+def cpp_text(s, n):
+    """== of a std::string compares what it says; of a char pointer it does not, and stays unread."""
+    if n.type != "binary_expression" or len(k := s.kids(n)) != 3 or text(k[1]) not in ("==", "!="):
+        return None
+    top = n
+    while top.parent is not None and top.type != "function_definition":
+        top = top.parent
+    head = text(top).split("{")[0]
+    if any(x.type == "identifier" and re.search(rf"std::w?string(_view)?\s*(const\s*)?&*\s*{re.escape(text(x))}\s*[,)]", head) for x in (k[0], k[2])):
+        return "bin", "same" if text(k[1]) == "==" else "differs", s.expr(k[0]), s.expr(k[2]), n
+
+
+def powershell_text(s, n):
+    if n.type == "expandable_string_literal" and "$" not in text(n) and "`" not in text(n):
+        return "text", text(n), n
+
+
+def zig_text(s, n):
+    if n.type == "SuffixExpr" and (m := re.fullmatch(r'std\.mem\.eql\(\s*u8\s*,\s*(\w+|"[^"\\]*")\s*,\s*(\w+|"[^"\\]*")\s*\)', text(n))):
+        return "bin", "same", *(("text", x, n) if x.startswith('"') else ("var", x, n) for x in m.groups()), n
+
+
+def bash_text(s, n):
+    """[[ $a == "word" ]] (quoted, so that it is no pattern), and "seat $name": in double quotes a value stands as it is."""
+    if n.type == "test_command" and (m := re.fullmatch(r'\[\[\s*\$(\w+)\s*(==|!=)\s*"([^"$`\\]*)"\s*\]\]', text(n))):
+        return "bin", "same" if m[2] == "==" else "differs", ("var", m[1], n), ("text", m[3], n), n
+    if n.type == "string" and (m := re.fullmatch(r'"((?:[^"$`\\]|\$[A-Za-z_]\w*)*)"', text(n))) and not re.fullmatch(r"\$\w+", m[1]):
+        names = re.findall(r"\$([A-Za-z_]\w*)", m[1])
+        return ("format", tuple(("var", x, n) for x in names), n) if names else ("text", text(n), n)
+
+
+also("shell", bash_text)
+also("zig", zig_text)
+also("rust", rust_format)
+also("objc", objc_text)
+also("cpp", cpp_text)
+also("powershell", powershell_text)
+for _name, _ops in (("powershell", {"-ceq": "same", "-cne": "differs"}), ("fortran", {"//": "join"}), ("sql", {"||": "join"})):
+    _p = next(x for x in ALL if x.name == _name)
+    _p.ops = {**_p.ops, **_ops}
+    _p.level = {**_p.level, "join": _p.level["+"], "same": _p.level["=="], "differs": _p.level["!="]}
+# functions of the library that compare two texts, or join them
+for _name, _known in (("c", {"strcmp": "compare3"}), ("cpp", {"strcmp": "compare3"}), ("objc", {"strcmp": "compare3"}), ("matlab", {"strcmp": "sametext"}),
+                      ("zig", {"std.mem.eql": "sametext"}), ("r", {"paste0": "jointext"})):
+    _p = next(x for x in ALL if x.name == _name)
+    _p.known = {**_p.known, **_known}
 for _p in ALL:                                                  # by the language's rules, or by what an x86 processor does with it
     _p.edge = {"csharp": "/%", "julia": "/", **dict.fromkeys(("c", "cpp", "objc", "swift", "rust", "fortran", "pascal", "zig"), "%")}.get(_p.name, "")
 BY = {p.name: p for p in ALL}

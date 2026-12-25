@@ -174,29 +174,29 @@ SQL is PostgreSQL, [MySQL, MariaDB and SQLite](lang/sql/README.md#mysql-mariadb-
 4. [PHP](lang/php/README.md) 65%
 5. [C#](lang/csharp/README.md) 65%
 6. [TypeScript](lang/typescript/README.md) 65%
-7. [C++](lang/cpp/README.md) 60%
+7. [C++](lang/cpp/README.md) 65%
 8. [Ruby](lang/ruby/README.md) 65%
-9. [C](lang/c/README.md) 60%
+9. [C](lang/c/README.md) 65%
 10. [Swift](lang/swift/README.md) 65%
 11. [Go](lang/go/README.md) 80%
-12. [R](lang/r/README.md) 60%
-13. [Shell](lang/shell/README.md) 60%
+12. [R](lang/r/README.md) 65%
+13. [Shell](lang/shell/README.md) 65%
 14. [Kotlin](lang/kotlin/README.md) 70%
 15. [Scala](lang/scala/README.md) 65%
-16. [PowerShell](lang/powershell/README.md) 60%
+16. [PowerShell](lang/powershell/README.md) 65%
 17. [Dart](lang/dart/README.md) 65%
-18. [Objective-C](lang/objc/README.md) 60%
-19. [Rust](lang/rust/README.md) 60%
-20. [SQL](lang/sql/README.md) 60%
-21. [MATLAB](lang/matlab/README.md) 60%
+18. [Objective-C](lang/objc/README.md) 65%
+19. [Rust](lang/rust/README.md) 65%
+20. [SQL](lang/sql/README.md) 65%
+21. [MATLAB](lang/matlab/README.md) 65%
 22. [Perl](lang/perl/README.md) 65%
-23. [Fortran](lang/fortran/README.md) 60%
-24. [Object Pascal](lang/pascal/README.md) 60%
+23. [Fortran](lang/fortran/README.md) 65%
+24. [Object Pascal](lang/pascal/README.md) 65%
 25. [Lua](lang/lua/README.md) 65%
 26. [COBOL](lang/cobol/README.md) 60%
 27. [Julia](lang/julia/README.md) 65%
-28. [Zig](lang/zig/README.md) 60%
-29. [Ada](lang/ada/README.md) 60%
+28. [Zig](lang/zig/README.md) 65%
+29. [Ada](lang/ada/README.md) 65%
 <!-- end -->
 
 ## More

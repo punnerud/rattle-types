@@ -15,7 +15,8 @@ SHOWN = {"own types with conditions": 6, "division and rest as the language does
 MORE = {"text": 5, "decimals": 5, "records or structs": 5, "maps": 5, "methods of objects": 5, "caught errors": 5, "functions as values": 5, "in the language's own build": 5}
 HAS = {"go": ("records or structs", "methods of objects", "in the language's own build", "text"), "python": ("text", "maps", "methods of objects", "functions as values", "caught errors"),
        "java": ("methods of objects", "text"), "kotlin": ("methods of objects", "text"),
-       **{n: ("text",) for n in ("javascript", "typescript", "csharp", "scala", "swift", "dart", "ruby", "php", "lua", "julia", "perl")}}
+       **{n: ("text",) for n in ("javascript", "typescript", "csharp", "scala", "swift", "dart", "ruby", "php", "lua", "julia", "perl", "c", "cpp", "objc", "rust", "r", "shell",
+                                "powershell", "zig", "fortran", "pascal", "matlab", "ada", "sql")}}
 ORDER = "javascript python java php csharp typescript cpp ruby c swift go r shell kotlin scala powershell dart objc rust sql matlab perl fortran pascal lua cobol julia zig ada".split()
 START, END = "<!-- languages: written by src/anyport/progress.py -->", "<!-- end -->"
 
