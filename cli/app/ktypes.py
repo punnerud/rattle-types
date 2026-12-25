@@ -580,6 +580,14 @@ def checked(files, antt, language):
             carriers.add(d.name)
         elif d.kind == "prop" and mentions(world.property_type(d)):
             carriers.add(d.name)
+    # a type that is not written is inferred: `val all = listOf<NonZero>()` holds them as much as a declared list does
+    inferred = [d for d in project.all if d.kind == "prop" or d.kind == "fun" and d.expr is not None]
+    words = {d.name: {simple(x) for x in walk(d.node) if x["t"] == "REFERENCE_EXPRESSION"} for d in inferred}
+    while True:
+        more = {d.name for d in inferred if d.name not in carriers and words[d.name] & carriers}
+        if not more:
+            break
+        carriers |= more
     functions_named = {}
     for u in world.units:
         if u.kind == "function" and (u.decl.body is not None or u.decl.expr is not None):

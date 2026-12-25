@@ -204,3 +204,11 @@ fun look(e: Early) {}
 
 @JvmName("shareFromJava") // want
 fun javaShare(total: Int, n: NonZero) = total / n.v
+
+val handedOut = listOf<NonZero>() // want
+fun inferredCarrier() = 1 / 0 + handedOut.size // want
+fun twoSteps(n: NonZero): Int { var s = n.v; for (i in 0 until 10 step 3 step 1) s += 1; return s } // want
+fun generated(a: Pairing, n: NonZero) = a.copy() // want
+class Tally { fun countOneBits() = 1; }
+fun coerceAtMost(x: Int) = x
+fun Int.onNumber(n: NonZero) = coerceAtMost(n.v) // want
