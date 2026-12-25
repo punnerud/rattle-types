@@ -1,0 +1,118 @@
+# The tool of cli/ on Linux, Windows and macOS.
+#
+# NOT INSTALLED: this file lies in cli/ci/, where GitHub does not read workflows. To use it, copy it to
+# .github/workflows/cli.yml. Until it has run, Windows and Linux are untested.
+#
+# What it does:
+#   1. builds the zipapp once (Ubuntu, Python 3.12);
+#   2. on ubuntu-latest, windows-latest and macos-latest, each with Python 3.12 and the newest stable Python:
+#      runs `rtcheck self-test` from that one file, builds the zipapp again from the platform's own checkout and
+#      compares its SHA-256 with the first build's, and runs cli/tests.py;
+#   3. fails if the platforms did not all print the same hash for the fixed sample.
+#
+# It uses nothing but the repository and the runners' Python and git. Nothing is published.
+name: cli
+
+on:
+  push:
+    paths: ["src/cli/**", "src/goport/**", "src/javaport/**", "lang/**", "src/shared/**", "src/pyport/**", "src/index/**", "src/antt/src/**"]
+  pull_request:
+    paths: ["src/cli/**", "src/shared/**", "src/pyport/**", "src/index/**", "src/antt/src/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build the zipapp
+        run: python3 -I src/cli/build.py --out dist/rtcheck.pyz
+      - name: Its SHA-256
+        run: sha256sum dist/rtcheck.pyz | cut -d' ' -f1 | tee dist/rtcheck.pyz.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rtcheck
+          path: dist/
+          if-no-files-found: error
+
+  test:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        python: ["3.12", "3.x"]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: rtcheck
+          path: dist
+      - name: Self-test of the one file that was built on Linux
+        run: python -I dist/rtcheck.pyz self-test
+      - name: Version
+        run: python -I dist/rtcheck.pyz version --json
+      - name: The sample hash of this platform
+        run: |
+          python -I dist/rtcheck.pyz self-test | grep '^sample-hash: ' | tr -d '\r' > "sample-hash-${{ matrix.os }}-${{ matrix.python }}.txt"
+          cat sample-hash-*.txt
+      - name: The same bytes when built here
+        run: |
+          python -I src/cli/build.py --out dist-here/rtcheck.pyz
+          python - <<'PY'
+          import hashlib, sys
+          here = hashlib.sha256(open("dist-here/rtcheck.pyz", "rb").read()).hexdigest()
+          first = open("dist/rtcheck.pyz.sha256").read().strip()
+          print("built here: ", here)
+          print("built first:", first)
+          sys.exit(0 if here == first else "the zipapp built on this platform is not the bytes of the first build")
+          PY
+      - name: Tests, with their planted faults
+        run: python -I src/cli/tests.py
+      - name: Rattle types in Go (the runner's own Go; the file says so if there is none)
+        if: matrix.os == 'ubuntu-latest'
+        run: python -I src/cli/tests_go.py dist/rtcheck.pyz
+      - name: Rattle types in Python
+        run: python -I src/cli/tests_python_types.py dist/rtcheck.pyz
+      - uses: actions/setup-java@v4
+        if: matrix.os == 'ubuntu-latest'
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Rattle types in Java (Kotlin is not tested here; the runner has no compiler of the version that it needs)
+        if: matrix.os == 'ubuntu-latest'
+        run: RTCHECK_JAVA_HOME="$JAVA_HOME" python -I src/cli/tests_java_types.py dist/rtcheck.pyz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sample-hash-${{ matrix.os }}-${{ matrix.python }}
+          path: sample-hash-*.txt
+          if-no-files-found: error
+
+  same-hashes:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: sample-hash-*
+          merge-multiple: true
+          path: hashes
+      - name: Every platform printed the same hash for the fixed sample
+        run: |
+          ls hashes
+          cat hashes/*.txt | sort | uniq -c
+          test "$(ls hashes/*.txt | wc -l)" -eq 6
+          test "$(cat hashes/*.txt | sort -u | wc -l)" -eq 1

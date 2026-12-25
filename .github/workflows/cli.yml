@@ -1,6 +1,6 @@
 # The tool of cli/ on Linux, Windows and macOS.
 #
-# Installed from cli/ci/cli.yml. Runs only when asked for or when cli/ changes, and macOS runs once: the
+# Installed from src/cli/ci/cli.yml. Runs only when asked for or when cli/ changes, and macOS runs once: the
 # repository is private, where a macOS minute counts ten times and a Windows minute twice.
 #
 # What it does:
@@ -15,7 +15,7 @@ name: cli
 
 on:
   push:
-    paths: ["cli/**", "goport/**", "javaport/**", "languages/**", "shared/**", "pyport/**", ".github/workflows/cli.yml"]
+    paths: ["src/cli/**", "src/goport/**", "src/javaport/**", "lang/**", "src/shared/**", "src/pyport/**", ".github/workflows/cli.yml"]
   workflow_dispatch:
 
 permissions:
@@ -31,7 +31,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Build the zipapp
-        run: python3 -I cli/build.py --out dist/rtcheck.pyz
+        run: python3 -I src/cli/build.py --out dist/rtcheck.pyz
       - name: Its SHA-256
         run: sha256sum dist/rtcheck.pyz | cut -d' ' -f1 | tee dist/rtcheck.pyz.sha256
       - uses: actions/upload-artifact@v4
@@ -74,7 +74,7 @@ jobs:
           cat sample-hash-*.txt
       - name: The same bytes when built here
         run: |
-          python -I cli/build.py --out dist-here/rtcheck.pyz
+          python -I src/cli/build.py --out dist-here/rtcheck.pyz
           python - <<'PY'
           import hashlib, sys
           here = hashlib.sha256(open("dist-here/rtcheck.pyz", "rb").read()).hexdigest()
@@ -84,12 +84,12 @@ jobs:
           sys.exit(0 if here == first else "the zipapp built on this platform is not the bytes of the first build")
           PY
       - name: Tests, with their planted faults
-        run: python -I cli/tests.py
+        run: python -I src/cli/tests.py
       - name: Rattle types in Go (the runner's own Go; the file says so if there is none)
         if: matrix.os == 'ubuntu-latest'
-        run: python -I cli/tests_go.py dist/rtcheck.pyz
+        run: python -I src/cli/tests_go.py dist/rtcheck.pyz
       - name: Rattle types in Python
-        run: python -I cli/tests_python_types.py dist/rtcheck.pyz
+        run: python -I src/cli/tests_python_types.py dist/rtcheck.pyz
       - uses: actions/setup-java@v4
         if: matrix.os == 'ubuntu-latest'
         with:
@@ -97,7 +97,7 @@ jobs:
           java-version: "21"
       - name: Rattle types in Java (Kotlin is not tested here; the runner has no compiler of the version that it needs)
         if: matrix.os == 'ubuntu-latest'
-        run: RTCHECK_JAVA_HOME="$JAVA_HOME" python -I cli/tests_java_types.py dist/rtcheck.pyz
+        run: RTCHECK_JAVA_HOME="$JAVA_HOME" python -I src/cli/tests_java_types.py dist/rtcheck.pyz
       - uses: actions/upload-artifact@v4
         with:
           name: sample-hash-${{ matrix.os }}-${{ matrix.python }}
