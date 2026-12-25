@@ -437,16 +437,6 @@ WORDS = cover.Words(trust="//rattle:trust REASON", safe="//rattle:safe", stop="t
     "overflow": "the array size may be negative (NegativeArraySizeException)", "panic": "an exception may be thrown here"})
 
 
-# "it is one only if if <guard>: <condition>": what only says that a number is within its Java type is left out
-RANGES = re.compile(r"only if if ([^:]*): ")
-RANGE = re.compile(r"0 <= \S+ \+ (128|32768|2147483648|9223372036854775808)|\S+ <= (127|32767|2147483647|65535|9223372036854775807)|0 <= \S+")
-
-
-def narrowed(m):
-    guard = [g for g in m[1].split(" and ") if not RANGE.fullmatch(g)]
-    return f"only if if {' and '.join(guard)}: " if guard else "only if "
-
-
 class Text:
     """What Adapter.findings asks of a module."""
 
@@ -497,7 +487,7 @@ def problems(files, antt=None):
                 for line, col, what in makes_in(w, [r["tree"]]) if (line, col) not in seen.get(path, ())]
     module = Text()
     found = cover.problems(units, lambda u, tree: native.GO.findings(module, {"qualname": u.name, "line": u.line, "tree": tree}, antt), WORDS)
-    out += [(file, line, col, RANGES.sub(narrowed, what)) for file, line, col, what in found]
+    out += found
     covered = cover.covered({u.name: u for u in units})
     facts = {"covered": len(written & set(covered)), "functions": len(written), "trusted": sorted(trusted)}
     return sorted(set(out)), facts

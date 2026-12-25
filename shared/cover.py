@@ -11,6 +11,7 @@ said once for all languages:
 The adapter has to give an INDEPENDENT list of the places that make such a value (`Unit.makes`): the tree is what the adapter
 understood, so a gap in it cannot be found by looking at the tree.
 """
+import re
 from dataclasses import dataclass, field, fields, is_dataclass, replace
 
 from . import refine
@@ -53,8 +54,23 @@ def shown(site):
     return site["status"] in ("planned", "proved (local)", "no obligation") and not site["moved_to_caller"]
 
 
+# What only says that a number is within its machine type: (width bounds of) signed types, and 0 <= c <= 65535 of a char.
+MACHINE = re.compile(r"0 <= .+ \+ (128|32768|2147483648|9223372036854775808)|\S+ <= (127|32767|2147483647|9223372036854775807)")
+
+
+def plainly(text):
+    """One precondition of prove.py, `if A and B: C`, to stand after "only if": `C, given A`. Machine ranges are left out."""
+    m = re.fullmatch(r"if (.*?): (.*)", text)
+    if not m:
+        return text
+    guard = [g for g in m[1].split(" and ") if not MACHINE.fullmatch(g)]
+    chars = {g[:-9] for g in guard if g.endswith(" <= 65535")}
+    guard = [g for g in guard if not (g.endswith(" <= 65535") or g.startswith("0 <= ") and g[5:] in chars)]
+    return f"{m[2]}, given {' and '.join(guard)}" if guard else m[2]
+
+
 def when(site):
-    text = "; ".join(site["local"].get("preconditions", ()))
+    text = "; ".join(plainly(x) for x in site["local"].get("preconditions", ()))
     return text if text and len(text) <= 80 else ""
 
 
