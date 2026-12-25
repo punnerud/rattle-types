@@ -88,6 +88,8 @@ CASES = {
     "syntax": ({"A.java": "package p; class A {", }, 1, "nothing was checked"),
     "missing": ({"A.java": "package p; import lib.Lib; class A { static int f(NonZero n) { return Lib.one() / n.v(); } }"}, 1, "RTCHECK_CLASSPATH"),
     "trusted": ({"A.java": "package p; class A {\n//rattle:trust the caller has checked it\nstatic NonZero f(int x) { return new NonZero(x); } }"}, 0, "trusted, not checked"),
+    "elsewhere": ({"L.java": "package p; class L { static final int TOP = 9; }",
+                   "S.java": "package p;\n//rattle:type 1 <= self && self <= L.TOP\nrecord Seat(int v) {}\nclass S { static Seat s() { return new Seat(9); } }"}, 0, "ok"),
     "constant": ({"C.java": "package p; class C { static final int TOP = 40;\n//rattle:type 1 <= self && self <= TOP\nrecord Seat(int v) {}\n"
                             "static Seat s(int x) { return x >= 1 && x <= 40 ? new Seat(x) : null; }\nstatic Seat t(int x) { return x >= 1 && x <= 41 ? new Seat(x) : null; } }"},
                  1, "C.java:5:"),

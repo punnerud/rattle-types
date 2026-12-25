@@ -211,6 +211,11 @@ def world(records):
     from javaport import jcover as J
     w, out, above = J.World(), [], {}
     subclassed = {name for _, tree, _ in records for name in extended(tree)}
+    everywhere = {}          # Class.name -> value, of all the files; None where two classes of one name disagree
+    for _, tree, _ in records:
+        for name, v in constants(tree).items():
+            if "." in name:
+                everywhere[name] = v if everywhere.get(name, v) == v else None
     for file, tree, found in records:
         decls = {}
         for c in members(tree):
@@ -224,9 +229,9 @@ def world(records):
                 tuple(m["name"] for m in c["members"] if m["k"] == "VARIABLE" and "RECORD" in m.get("javac", [])))
             decls[J.place(c)] = "record", c
             for m in c["members"]:
-                if m["k"] == "METHOD" and not m.get("gen") and m.get("body") is not None:
+                if m["k"] == "METHOD" and not m.get("gen") and (m.get("body") is not None or "native" in m["sym"]["mods"]):
                     decls[J.place(m)] = "method", m
-        names = constants(tree)
+        names = {**everywhere, **constants(tree)}
         for kind, text, line, col, under in found:
             got = decls.get(under)
             want = "record" if kind == "type" else "method"
