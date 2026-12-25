@@ -22,7 +22,7 @@ FUNCTIONS = ("function_declaration function_definition method_declaration functi
              "subroutine function_signature create_function constructor_declaration local_function_statement method_definition arrow_function function_expression").split()
 
 
-@dataclass
+@dataclass(eq=False)
 class Profile:
     name: str
     title: str

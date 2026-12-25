@@ -22,6 +22,9 @@ PACK = "tree-sitter-language-pack==0.13.0"
 NAME = r"[A-Za-z_][A-Za-z_0-9]*[?!]?"
 
 
+LISTS = ("program", "statements", "statement_list", "source_file", "module", "block", "compound_statement", "declaration_list", "class_body", "template_body")
+
+
 class NeedsParser(Exception):
     pass
 
@@ -145,7 +148,7 @@ class File:
 
     def top(self, n):
         """The node that a comment stands above: with its decorators, `export`, or `name <-`."""
-        while n.parent is not None and n.parent.parent is not None and (n.parent.start_point[0] == n.start_point[0] or n.parent.type == "decorated_definition"):
+        while n.parent is not None and n.parent.parent is not None and n.parent.type not in LISTS and (n.parent.start_point[0] == n.start_point[0] or n.parent.type == "decorated_definition"):
             n = n.parent
         return n
 
