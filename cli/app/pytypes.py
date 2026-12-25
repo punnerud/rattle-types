@@ -25,7 +25,7 @@ import tokenize
 
 from pyport import loose
 from pyport.lang import PYTHON
-from pyport.strict import INT, NONE, PLAIN, Reader, Refused, Signature, ty
+from pyport.strict import ANY, INT, NONE, PLAIN, Reader, Refused, Signature, hashable, ty
 from shared import assume as A
 from shared import cover, refine
 from shared import tree as T
@@ -369,8 +369,18 @@ class Program:
                 if kind == "tuple":
                     return ("seq", ts[0]) if many else ("tuple", tuple(ts))
                 if len(ts) == {"dict": 2}.get(kind, 1):
-                    return kind, *ts
-        raise Refused(a, f"the type {ast.unparse(a)[:50]}")
+                    return (kind, *ts) if kind == "list" or hashable(ts[0]) else ANY      # a key of unknown type runs its own ==
+        return self.unknown(f, a)
+
+    def unknown(self, f, a):
+        """The type of an annotation that names something else: a class, a library's type, Any. Nothing can be done with such a value but keep it."""
+        x = a
+        while isinstance(x, (ast.Attribute, ast.Subscript)):
+            x = x.value
+        got = self.dotted(f, x) if isinstance(x, ast.Name) else None
+        if not isinstance(x, ast.Name) or got and (got[0] == "twice" or got[0] == "constant") or got is None and not f.module.builtin(x.id) or self.mentions(f, a):
+            raise Refused(a, f"the type {ast.unparse(a)[:50]}")
+        return ANY
 
     def placed(self, x, a):
         for y in ast.walk(x):
@@ -384,6 +394,8 @@ class Program:
         rest = [t[1] if t[0] == "opt" else t for t in ts if t != NONE]
         if len(rest) == 1 or len(rest) > 1 and len(set(rest)) == 1:
             return ("opt", rest[0]) if NONE in ts or any(t[0] == "opt" for t in ts) else rest[0]
+        if rest and not any(map(self.has, rest)):
+            return ("opt", ANY) if NONE in ts or any(t[0] == "opt" for t in ts) else ANY
         raise Refused(a, f"the type {ast.unparse(a)[:50]}")
 
     def number(self, f, name):
@@ -408,6 +420,8 @@ class Program:
         v = d.value if isinstance(d, ast.Constant) else -d.operand.value if isinstance(d, ast.UnaryOp) and isinstance(d.op, ast.USub) and isinstance(d.operand, ast.Constant) and type(d.operand.value) in (int, float) else ...
         inner = t[1] if t[0] == "opt" else t
         if v is None and t[0] == "opt":
+            return
+        if v is not ... and inner == ANY:
             return
         want = {"must": int, "int": int, "bool": bool, "str": str, "bytes": bytes, "float": float}.get(inner[0])
         if v is ... or want is None or type(v) is not want:

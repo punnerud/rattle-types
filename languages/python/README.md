@@ -44,9 +44,16 @@ be reached. What the checker does not read is an error, and so is a call to anyt
 In **every** function of the files, a value that is given to a parameter with a condition must be shown to meet it. A typed function
 that is passed on as a value (`map(share, xs)`, `f = share`, a decorator) is an error, since its calls cannot be followed.
 
+A value of any other type (a class, a library's type, `Any`) may be kept, put in a list, returned, given on and compared with
+`is`, which cannot raise. An attribute, a call, `==`, `if x:` or a text of it can, and is an error. Test it first
+(`isinstance(x, int)`, also with `float`, `str`, `bytes` and `bool`), or read what you need in a function with `# rattle:trust`.
+
 A covered function needs annotations on its parameters and its result. It may use `int`, `bool`, `float`, `str`, `bytes`, `None`,
 `Optional`, `list`, `dict`, `set` and `tuple`; `if`, `while`, `for`, `assert`, comprehensions, f-strings without a format; and
 those built-in functions and methods that cannot raise.
+
+**Where it fits:** functions that compute. Code that is mostly database calls, requests and attributes of framework objects can
+raise at every line, so nearly all of it would need `# rattle:trust`. Put the computing in functions of its own and type those.
 
 **Not covered:** running out of memory or stack; loops without end; numbers too large for Python to turn into a `float` or a text;
 whether the result is the one you meant; plain types that are wrong (mypy's work); a subclass of `int` with rules of its own;

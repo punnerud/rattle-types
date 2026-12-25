@@ -27,6 +27,10 @@ SCALAR = (INT, BOOL, STR, BYTES, FLOAT, NONE)
 KINDS = {"int": "int", "must": "int", "bool": "bool", "str": "text", "bytes": "bytes", "float": "float", "none": "none", "list": "list", "set": "set",
          "dict": "map", "tuple": "tuple", "seq": "tuple", "range": "range"}
 EMPTY = ("nothing",)             # the item type of [] and {}: it fits every item type
+# A value of a type that this reader does not know (a class, a library's type, Any). It may be kept, given on and compared with
+# `is`, which run no code. Everything else may run some and raise: an attribute, a call, ==, a hash, a test of its truth, a text of it.
+ANY = ("any",)
+TESTED = {"int": INT, "bool": BOOL, "str": STR, "bytes": BYTES, "float": FLOAT}      # what isinstance(x, ...) can make known: nothing that can change
 
 
 class Refused(Exception):
@@ -42,14 +46,14 @@ def base(t):
 
 def say(t):
     k = t[0]
-    return {"must": lambda: t[1], "none": lambda: "None", "opt": lambda: f"{say(t[1])} | None", "tuple": lambda: f"tuple[{', '.join(map(say, t[1]))}]",
+    return {"any": lambda: "a value of a type that is not known here", "must": lambda: t[1], "none": lambda: "None", "opt": lambda: f"{say(t[1])} | None", "tuple": lambda: f"tuple[{', '.join(map(say, t[1]))}]",
             "seq": lambda: f"tuple[{say(t[1])}, ...]", "dict": lambda: f"dict[{say(t[1])}, {say(t[2])}]", "list": lambda: f"list[{say(t[1])}]",
             "set": lambda: f"set[{say(t[1])}]"}.get(k, lambda: k)()
 
 
 def fits(have, want):
     """Is every value of `have` one of `want`? Conditions are left out: a value that must meet one gets an obligation."""
-    if have == want or have == EMPTY or base(have) == base(want):
+    if have == want or have == EMPTY or want == ANY or base(have) == base(want):
         return True
     if want[0] == "opt":
         return have == NONE or fits(have[1] if have[0] == "opt" else have, want[1])
@@ -72,6 +76,8 @@ def join(a, b):
         x, y = (NONE if t == NONE else t[1] if t[0] == "opt" else t for t in (a, b))
         inner = y if x == NONE else x if y == NONE else join(x, y)
         return ("opt", inner) if inner else None
+    if ANY in (a, b):
+        return ANY
     a, b = base(a), base(b)
     if a == b:
         return a
@@ -107,9 +113,21 @@ def whole(t):
     return base(t) in (INT, BOOL)
 
 
+def opaque(t):
+    """Is a value of an unknown type in it, at any depth? Then == and `in` may run its code."""
+    return t == ANY or any(opaque(x) for x in t[1:] if isinstance(x, tuple) and x and isinstance(x[0], str)) or t[0] == "tuple" and any(map(opaque, t[1]))
+
+
+def fresh(n, have, want):
+    """Is n a new list, map or set whose items fit those of `want`? Nobody else has it, so its item type may be the wider one."""
+    if want[0] == "opt":
+        want = want[1]
+    return isinstance(n, (ast.List, ast.Dict, ast.Set, ast.ListComp, ast.DictComp, ast.SetComp)) and have[0] == want[0] in ("list", "dict", "set") and all(map(fits, have[1:], want[1:]))
+
+
 def changing(t):
     """Does a value of this type hold a map or a set, which must not change while a loop runs over it?"""
-    return t[0] in ("dict", "set") or any(changing(x) for x in t[1:] if isinstance(x, tuple) and x and isinstance(x[0], str)) or t[0] == "tuple" and any(map(changing, t[1]))
+    return t[0] in ("dict", "set", "any") or any(changing(x) for x in t[1:] if isinstance(x, tuple) and x and isinstance(x[0], str)) or t[0] == "tuple" and any(map(changing, t[1]))
 
 
 TEXT = {"strip": 1, "lstrip": 1, "rstrip": 1, "removeprefix": 1, "removesuffix": 1, "lower": 0, "upper": 0, "title": 0, "swapcase": 0, "capitalize": 0, "casefold": 0}
@@ -380,7 +398,7 @@ class Reader:
                 if not whole(have):
                     raise Refused(n, f"{what} is {say(have)} where {say(want)} is asked for")
             return refine.Meets(e, inner[1], inner[2], at=self.at(n))
-        if not fits(have, want):
+        if not fits(have, want) and not fresh(n, have, want):
             raise Refused(n, f"{what} is {say(have)} where {say(want)} is asked for")
         return e
 
@@ -426,7 +444,19 @@ class Reader:
                 return (e, yes, no) if isinstance(op, ast.Is) else (e, no, yes)
             case ast.Constant(value=bool()):
                 return T.Const(n.value, at=at), env, env
+            case ast.Call(func=ast.Name(id="isinstance"), args=[ast.Name(id=x) as v, k], keywords=[]) if x in env and ANY in (env[x], env[x][1:] and env[x][1]):
+                ks = k.elts if isinstance(k, ast.Tuple) else [k]
+                if "isinstance" in env or self.names("isinstance") != ("builtin", "isinstance") or not all(
+                        isinstance(y, ast.Name) and y.id in TESTED and y.id not in env and self.names(y.id) == ("builtin", y.id) for y in ks):
+                    raise Refused(n, f"{ast.unparse(n)[:50]}: only a test for int, float, str, bytes or bool is read")
+                got = None
+                for y in ks:
+                    got = TESTED[y.id] if got is None else join(got, TESTED[y.id]) or ANY
+                e = T.Unknown((self.ex(v, env)[0],), "isinstance", f"the result of {ast.unparse(n)[:60]}", claim=(Ty("bool"), (("declared", "the annotations are true"),)), at=at)
+                return e, {**env, x: got}, env
         e, t = self.ex(n, env)
+        if t == ANY:
+            raise Refused(n, f"whether {ast.unparse(n)[:40]} is true: its type is not known, so that may run any code")
         if t[0] == "opt":
             raise Refused(n, f"{ast.unparse(n)[:40]} may be None or false: test it with `is None`")
         if isinstance(e, (T.Cmp, T.Logic)) or isinstance(e, T.Un) and e.op == "not":
@@ -470,7 +500,7 @@ class Reader:
             case ast.Compare(left=l, ops=ops, comparators=rs):
                 got = [self.ex(x, env) for x in (l, *rs)]
                 for op, (_, a), (_, b) in zip(ops, got, got[1:]):
-                    ok = (True if isinstance(op, (ast.Eq, ast.NotEq))
+                    ok = (True if isinstance(op, (ast.Is, ast.IsNot)) else False if opaque(a) or opaque(b) else True if isinstance(op, (ast.Eq, ast.NotEq))
                           else number(a) and number(b) or a == b and a in (STR, BYTES) if isinstance(op, (ast.Lt, ast.LtE, ast.Gt, ast.GtE))
                           else b[0] in ("list", "seq", "tuple", "range") or b[0] in ("dict", "set") and hashable(a) or a == b == STR if isinstance(op, (ast.In, ast.NotIn))
                           else False)
@@ -557,8 +587,8 @@ class Reader:
     def one(self, n, types):
         out = EMPTY
         for t in types:
-            out = base(t) if out == EMPTY else join(out, t)
-            if out is None or out[0] == "opt" and base(out[1]) != out[1]:
+            out = base(t) if out == EMPTY else join(out, t) or ANY
+            if out[0] == "opt" and base(out[1]) != out[1]:
                 raise Refused(n, "items of different types")
         return out
 

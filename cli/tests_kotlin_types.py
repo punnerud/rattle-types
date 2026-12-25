@@ -45,7 +45,7 @@ def types(cwd, *paths):
 
 
 def reported(out, file):
-    return {int(m[1]) for m in re.finditer(rf"(?m)^(?:.*[/\\])?{re.escape(file)}:(\d+):", out)}
+    return {int(m[1]) for m in re.finditer(rf"(?m)^(?!trusted, )(?:.*[/\\])?{re.escape(file)}:(\d+):", out)}
 
 
 # ---------------------------------------------------------------- files

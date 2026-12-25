@@ -39,7 +39,7 @@ def types(*paths):
 
 
 def lines(out, file):
-    return {int(m[1]) for m in re.finditer(rf"(?m)^(?:.*[/\\])?{re.escape(file)}:(\d+):", out)}
+    return {int(m[1]) for m in re.finditer(rf"(?m)^(?!trusted, )(?:.*[/\\])?{re.escape(file)}:(\d+):", out)}
 
 
 HEAD = '''from typing import Annotated, Optional
@@ -230,6 +230,12 @@ def main():
     want = {i for i, x in enumerate((HERE / "tests" / "holes.py").read_text().splitlines(), 1) if x.endswith("# want")}
     got = lines(out, "holes.py")
     ok(code == 1 and len(want) > 95 and got == want, f"{len(want)} ways out: missed {sorted(want - got)}, false {sorted(got - want)}")
+    text = (HERE / "tests" / "unknown.py").read_text().splitlines()
+    starts = [i for i, x in enumerate(text, 1) if x.startswith("def ")]
+    of = lambda n: max((s for s in starts if s <= n), default=0)
+    code, out = types(HERE / "tests" / "unknown.py")
+    want, got = {of(i) for i, x in enumerate(text, 1) if x.endswith("# want")}, set(map(of, lines(out, "unknown.py")))
+    ok(code == 1 and len(want) > 30 and got == want, f"{len(want)} ways to misuse a value of unknown type: missed {sorted(want - got)}, false {sorted(got - want)}")
     code, out = types(HERE / "tests" / "fine.py", HERE / "tests" / "other.py", HERE / "rattle_num.py")
     ok(code == 0, f"ordinary code and the ready types {'' if code == 0 else out[:600]}")
     p = subprocess.run([sys.executable, "-c", "import sys; sys.path[:0] = sys.argv[1:]; import python.tests.other as o; sys.modules['other'] = o; import python.tests.fine as f; "
