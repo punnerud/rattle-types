@@ -130,6 +130,9 @@ weights are worked out from the program. The written file has, for each network:
 | `verify(net, fare, RANGES_fare)` | tries every input against the function itself, where there are few enough |
 | `program(net)` | the network written back as Python, one function per neuron |
 
+- **Kept**: with `cache=True` (or a folder), `prove()` answers at once for a network it has proved: its name is a fingerprint of the weights,
+  ranges and promise. After more training it starts from the way the ranges were cut before and computes every bound anew. The folder
+  is local and is believed; the shared cache server does not take networks.
 - **Exact** within the ranges of the line, for whole numbers: `+`, `-`, `*` by a constant, comparisons, `min`, `max`, `abs`, `if`,
   loops of a known length, calls, and division by a constant. Two values multiplied with each other are refused.
 - **After training** the construction guarantees nothing. `prove()` can still show the promise of the line, "proved", "wrong" with an

@@ -96,6 +96,26 @@ def main():
         if said != "proved" or after != "wrong":
             failed.append(f"prove(): {said} {more}, and {after} {example} for a changed network")
         print(f"{'ok  ' if said == 'proved' and after == 'wrong' else 'FAIL'} prove(): {said} with {more} boxes; changed: {after} {example}")
+    # the cache: the same question at once, a changed network anew, and never "proved" for a wrong one
+    with tempfile.TemporaryDirectory() as d:
+        net, ranges, promise = space["net_pick"](), space["RANGES_pick"], space["PROMISE_pick"]
+        first = space["prove"](net, ranges, promise, cache=d)
+        again = space["prove"](net, ranges, promise, cache=d)
+        with torch.no_grad():
+            net[-1].bias += 1
+        near = space["prove"](net, ranges, promise, cache=d)
+        with torch.no_grad():
+            net[-1].bias += 200
+        wrong = space["prove"](net, ranges, promise, cache=d)
+        for name in os.listdir(d):                             # a cache that is nonsense may cost time, never an answer
+            if "[" in Path(d, name).read_text():
+                Path(d, name).write_text("[[[[0, 0], [0, 0]], 0]]")
+        nonsense = space["prove"](net, ranges, promise, cache=d)
+    good = first[0] == "proved" and again == ("proved", 0) and near[0] == "proved" and near[1] < first[1] and wrong[0] == nonsense[0] == "wrong"
+    if not good:
+        failed.append(f"cache: {first} {again} {near} {wrong} {nonsense}")
+    print(f"{'ok  ' if good else 'FAIL'} cache: {first[1]} boxes, then {again[1]}, a slightly changed network {near[1]}, a wrong one is wrong")
+
     # and back: the program of a network answers as the network does, with no ranges at all
     nets = [space["net_pick"](), space["net_quotients"]()]
     for net in nets:

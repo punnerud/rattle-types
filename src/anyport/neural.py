@@ -316,9 +316,12 @@ HEAD = '''"""Written by `rattle-types translate --to pytorch` from {source}.
 Each network computes its function exactly for every input within the ranges written at it, and means nothing outside them.
 The guarantee is of these weights. After any training, ask again: prove() shows what the line promises of the answer for every input,
 from the weights alone; verify() tries every input and compares with the function itself; program() writes a network back as
-Python, one function per neuron, and needs no ranges.
+Python, one function per neuron, and needs no ranges. prove(..., cache="folder") keeps what it has proved.
 """
+import hashlib
 import itertools
+import json
+import os
 
 import torch
 
@@ -410,14 +413,61 @@ def bounds(net, low, high):
     return known[-1]
 
 
-def prove(net, ranges, promise, limit=200_000, batch=None):
+def fingerprint(net, ranges, promise, weights=True):
+    """A name for this question: the layers, their weights (or only their sizes), the ranges and the promise."""
+    said = ["bounds-1", [list(r) for r in ranges], list(promise)]
+    for layer in net:
+        said.append(type(layer).__name__)
+        if isinstance(layer, torch.nn.Linear):
+            said.append([layer.weight.tolist(), layer.bias.tolist()] if weights else list(layer.weight.shape))
+    return hashlib.sha256(json.dumps(said).encode()).hexdigest()
+
+
+def kept(folder, name, value=None):
+    """Read, or with a value write, one file of the cache."""
+    path = os.path.join(folder, name + ".json")
+    if value is None:
+        try:
+            with open(path) as f:
+                return json.load(f)
+        except (OSError, ValueError):
+            return None
+    os.makedirs(folder, exist_ok=True)
+    with open(path + ".new", "w") as f:
+        json.dump(value, f)
+    os.replace(path + ".new", path)
+
+
+def prove(net, ranges, promise, limit=200_000, batch=None, cache=None):
     """Is the answer, the output rounded, within promise = (least, greatest) for every whole input within the ranges?
     ("proved", boxes looked at), ("wrong", (inputs, answer)) or ("not proved", boxes looked at). Whole boxes of inputs are bounded at
-    once, and one that is not settled is cut in two; a box of one input is just run. "not proved" is not "right"."""
+    once, and one that is not settled is cut in two; a box of one input is just run. "not proved" is not "right".
+    cache: a folder, or True for the one that rattle-types uses. The same weights, ranges and promise are answered from it, so whoever can write there is believed. A network of the
+    same shape with other weights starts from the way the ranges were cut last time, and computes every bound anew."""
     least, greatest = promise[0] - 0.499999, promise[1] + 0.499999
     widest_layer = max(max(x.weight.shape) for x in net if isinstance(x, torch.nn.Linear))
     batch = batch or max(1, min(2048, 4_000_000 // widest_layer ** 2))
-    boxes = torch.tensor([ranges], dtype=torch.float64)          # box, input, (low, high)
+    if cache is True:                                            # where the answers about code are kept too
+        root = os.environ.get("XDG_CACHE_HOME") or os.path.join(os.path.expanduser("~"), ".cache")
+        cache = os.path.join(os.environ.get("RATTLE_TYPES_CACHE") or os.path.join(root, "rattle-types"), "networks")
+    cuts, same, shape = {}, None, None                           # cuts: box -> the input it was cut along
+    if cache:
+        same, shape = fingerprint(net, ranges, promise), fingerprint(net, ranges, promise, weights=False)
+        if kept(cache, same) == "proved":
+            return "proved", 0
+        for box, along in kept(cache, shape) or []:
+            cuts[tuple(map(tuple, box))] = along
+    start, todo, old = [], [tuple((int(l), int(h)) for l, h in ranges)], dict(cuts)
+    while todo:                                                  # the parts of a box cover it, whatever the cache says
+        box = todo.pop()
+        along = old.get(box)
+        if along in range(len(box)) and box[along][0] < box[along][1]:
+            l, h = box[along]
+            todo += [box[:along] + (part,) + box[along + 1:] for part in ((l, (l + h) // 2), ((l + h) // 2 + 1, h))]
+        else:
+            start.append(box)
+    cuts = {box: along for box, along in cuts.items() if box not in start}
+    boxes = torch.tensor(start, dtype=torch.float64)             # box, input, (low, high)
     seen = 0
     with torch.no_grad():
         while len(boxes):
@@ -440,10 +490,16 @@ def prove(net, ranges, promise, limit=200_000, batch=None):
             width = high - low
             widest = (width / torch.tensor([max(1, h - l) for l, h in ranges], dtype=torch.float64)).argmax(1)
             rows = torch.arange(len(now))
+            if cache:
+                for box, along in zip(now.long().tolist(), widest.tolist()):
+                    cuts[tuple(map(tuple, box))] = along
             cut = ((low[rows, widest] + high[rows, widest]) / 2).floor()
             left, right = now.clone(), now.clone()
             left[rows, widest, 1], right[rows, widest, 0] = cut, cut + 1
             boxes = torch.cat([left, right, boxes])
+    if cache:
+        kept(cache, same, "proved")
+        kept(cache, shape, [[box, along] for box, along in cuts.items()])
     return "proved", seen
 
 
