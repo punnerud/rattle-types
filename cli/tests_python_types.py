@@ -39,7 +39,7 @@ def types(*paths):
 
 
 def lines(out, file):
-    return {int(m[1]) for m in re.finditer(rf"(?m)^(?:\S*/)?{re.escape(file)}:(\d+):", out)}
+    return {int(m[1]) for m in re.finditer(rf"(?m)^(?:.*[/\\])?{re.escape(file)}:(\d+):", out)}
 
 
 HEAD = '''from typing import Annotated, Optional
@@ -208,7 +208,7 @@ def part(seed):
         p.write_text(text)
         code, out = types(p)
     got = lines(out, "gen.py")
-    if "internal error" in out or code not in (0, 1):
+    if "internal error" in out or code != bool(got):           # exit 1 and no line that this test finds: it would take all for accepted
         return seed, 0, [out[-500:]], 0, 0
     space = {}
     exec(compile(text, "gen.py", "exec"), space)               # noqa: S102 - our own random arithmetic
