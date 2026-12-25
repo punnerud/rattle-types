@@ -42,7 +42,39 @@ the others `rtcheck types` checks them, in CI or a build task (in Python beside 
 | [Go](languages/go/README.md) | `goport/` | yes, with structs and pointers | integers and slices |
 | [C](languages/c/README.md) | `cport/` | yes, with structs and pointers | integers and arrays; closest to Rattle's own rules |
 | [SQL](languages/sql/README.md) | `sqlport/` | the rewrite rules for query plans, not the queries | no |
-| Rust, C++, C# | no adapter yet | no | no |
+| The others | no adapter yet | no | no |
+
+### The twenty languages we want
+
+The goal is the twenty most used languages. The order is [RedMonk's ranking of January 2026](https://redmonk.com/sogrady/2026/04/14/language-rankings-1-26/),
+which counts code on GitHub and questions on Stack Overflow. CSS is on it too (shared 7th place) and stands below the table; SQL has its place here.
+"Wanted" means that nothing is built, and no date is promised.
+
+| | Language | Today |
+|---|---|---|
+| 1 | JavaScript | wanted, together with TypeScript; types would stand in JSDoc comments |
+| 2 | [Python](languages/python/README.md) | **types**, full and weak cover |
+| 3 | [Java](languages/java/README.md) | **types** |
+| 4 | PHP | wanted |
+| 4 | C# | wanted, among the next |
+| 6 | TypeScript | wanted |
+| 7 | C++ | wanted, among the next |
+| 9 | Ruby | wanted |
+| 10 | [C](languages/c/README.md) | checked, no types yet; among the next |
+| 11 | Swift | wanted |
+| 12 | [Go](languages/go/README.md) | **types**, in plain `go build` |
+| 13 | R | wanted |
+| 14 | Shell | wanted |
+| 14 | [Kotlin](languages/kotlin/README.md) | **types** |
+| 14 | Scala | wanted |
+| 17 | PowerShell | wanted |
+| 18 | Dart | wanted |
+| 18 | Objective-C | wanted |
+| 20 | Rust | wanted, among the next: Rattle's own home |
+| – | [SQL](languages/sql/README.md) | the rules of query plans; types for queries wanted (a column that may be NULL, a divisor that may be 0) |
+
+**HTML and CSS** are wanted as well, as another kind of check. Nothing in them runs and fails, so there is no division or index to
+prove. What can be checked is that names meet: an `id`, a class or a link that a page, a style sheet or a script uses exists where it points.
 
 The step to MIR is a study with a small corpus, not a product. **Ownership and borrowing are not checked for any of these
 languages yet.** DESIGN.md 14 says what is missing, and why it will be "most of" Rattle and not all of it.

@@ -138,21 +138,22 @@ ASKED = {"startswith": 1, "endswith": 1, **dict.fromkeys(("isdigit", "isalpha", 
 class Signature:
     """What a function's annotations say. params: [(name, type, has a default, how: pos | any | key)]."""
 
-    def __init__(self, n, annotation):
+    def __init__(self, n, annotation, weak=False):
+        """weak: what has no annotation is of an unknown type, and no reason to refuse the function."""
         self.node, self.params, a = n, [], n.args
         if a.vararg or a.kwarg:
             raise Refused(a.vararg or a.kwarg, "*args and **kwargs")
         plain = a.posonlyargs + a.args
         with_default = {x.arg: d for x, d in zip(plain[len(plain) - len(a.defaults):], a.defaults)} | {x.arg: d for x, d in zip(a.kwonlyargs, a.kw_defaults) if d}
         for x in plain + a.kwonlyargs:
-            if x.annotation is None:
+            if x.annotation is None and not weak:
                 raise Refused(x, f"the parameter {x.arg} has no annotation")
             how = "pos" if x in a.posonlyargs else "key" if x in a.kwonlyargs else "any"
-            self.params.append((x.arg, annotation(x.annotation), with_default.get(x.arg), how))
+            self.params.append((x.arg, annotation(x.annotation) if x.annotation else ANY, with_default.get(x.arg), how))
         gives = any(isinstance(x, ast.Return) and x.value is not None for x in ast.walk(n))
-        if n.returns is None and gives:
+        if n.returns is None and gives and not weak:
             raise Refused(n, "the result has no annotation")
-        self.result = annotation(n.returns) if n.returns is not None else NONE
+        self.result = annotation(n.returns) if n.returns is not None else ANY if gives else NONE
 
     def match(self, call):
         """[(parameter's name, its type, the argument's expression)] of a call, in the order in which the arguments are evaluated."""

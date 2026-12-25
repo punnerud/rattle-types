@@ -15,6 +15,10 @@ turn it on, and what is not covered.
 
 **The rule for every language, Go first:** a function that has a Rattle type is covered as a whole, and so is whatever it calls.
 What cannot be covered is an error and never a silent gap; the only way past it is a comment with a reason that anyone can search for.
+For code that talks to a database or a network there is a weaker promise, chosen by a visible `rattle:weak` on the function: what
+cannot be followed there is a warning. Python has it today; Go, Java and Kotlin are next.
+
+The twenty languages that we want to support are listed in the [main README](../README.md#the-twenty-languages-we-want).
 
 A new language needs its own parser's syntax tree, an adapter to `shared/tree.py`, and tests against the real language.
 The rule itself is `shared/cover.py`, and conditions are read by `shared/refine.py`: an

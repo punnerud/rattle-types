@@ -22,6 +22,7 @@ import io
 import os
 import re
 import tokenize
+from dataclasses import replace
 
 from pyport import loose
 from pyport.lang import PYTHON
@@ -117,7 +118,7 @@ class File:
 
     def comments(self):
         """`# rattle:` above functions. Any other one is an error: a promise that nobody reads would be a gap."""
-        self.trust, self.safe, above = {}, set(), {}
+        self.trust, self.safe, self.weak, above = {}, set(), set(), {}
         for t in tokenize.generate_tokens(io.StringIO(self.text).readline):
             if t.type == tokenize.COMMENT and re.match(r"#+\s*rattle\s*:", t.string, re.I):
                 above[t.start[0]] = (t.start[1], t.string, t.line.strip().startswith("#"))
@@ -135,8 +136,12 @@ class File:
                 self.trust[n] = words.split(None, 1)[1].strip()
             elif own_line and n is not None and words.strip() == "rattle:safe":
                 self.safe.add(n)
+            elif own_line and n is not None and words.strip() == "rattle:weak":
+                self.weak.add(n)
             else:
-                self.bad.append((line, col + 1, f"`{text.strip()}` is not understood: # rattle:trust REASON or # rattle:safe stands on a line above a function"))
+                self.bad.append((line, col + 1, f"`{text.strip()}` is not understood: # rattle:trust REASON, # rattle:safe or # rattle:weak stands on a line above a function"))
+        for n in self.weak & (self.safe | set(self.trust)):
+            self.bad.append((n.lineno, n.col_offset + 1, f"{n.name} is marked # rattle:weak and something else: only one of them can hold"))
 
 
 class Program:
@@ -406,7 +411,7 @@ class Program:
         """(Signature or None, why not)"""
         if n not in self.signatures:
             try:
-                sig = Signature(n, lambda a: self.type_of(f, a))
+                sig = Signature(n, lambda a: self.type_of(f, a), n in f.weak)
                 for p, t, d, _ in sig.params:
                     if d is not None:
                         self.default(p, t, d)
@@ -504,6 +509,7 @@ class Giving(loose.Translate):
     program = file = None
     deep = False                                               # inside an argument that must meet a condition
     top = False                                                # the module's own statements: its names are the global ones
+    known = {}                                                 # parameters that are never set again -> their Rattle type
     once, params = {}, set()                                   # local names that are set once, to a call -> the call; the parameters
 
     def ours(self, n, f):
@@ -530,6 +536,8 @@ class Giving(loose.Translate):
 
     def expr(self, n):
         e = super().expr(n)
+        if isinstance(n, ast.Name) and n.id in self.known and isinstance(e, T.Name) and e.where == "local" and isinstance(n.ctx, ast.Load):
+            return refine.Known(e, *self.known[n.id], at=e.at)
         if self.deep and isinstance(n, ast.Name) and n.id in self.once and isinstance(e, T.Name) and e.where == "local" and n.id not in self.params:
             sig = self.ours(self.once[n.id], self.once[n.id].func)
             t = sig and (sig.result[1] if sig.result[0] == "opt" else sig.result)
@@ -597,7 +605,7 @@ def findings(u, tree, antt=None):
 def problems(files, antt=None):
     """([(file, line, column, what)], facts) of all Python files that were given."""
     p = Program(files)
-    out, units, readers, facts = list(p.bad), {}, {}, {"covered": 0, "functions": 0, "trusted": []}
+    out, units, readers, facts = list(p.bad), {}, {}, {"covered": 0, "functions": 0, "trusted": [], "warnings": []}
     for f in [f for f in p.files.values() if f.given]:
         judge(p, f, out, units, readers, facts)
     for f in [f for f in p.files.values() if not f.given]:     # what they declare is used, so it must be meant
@@ -605,8 +613,13 @@ def problems(files, antt=None):
     asked = cover.covered(units)
     for name, (f, n, sig, why) in readers.items():
         u = units[name]
-        if u.trust or name not in asked:
+        if u.trust or name not in asked and not u.weak:
             continue
+        if u.weak:
+            own_types = [x.annotation for x in ast.walk(n) if isinstance(x, ast.AnnAssign)] + [n.returns] * (n.returns is not None)
+            promised = [x for x in own_types if p.mentions(f, x)]
+            if sig is None:
+                continue
         if sig is None:
             u.why = (f"line {why.at[0]}: {why.why}",)
             continue
@@ -635,14 +648,24 @@ def problems(files, antt=None):
             got = p.dotted(f, x)
             return meaning(got) if got and got[0] != "module" else ("other",) if got or p.named(f, b.id) else None
 
-        u.tree, bad = Reader(n, sig, names, lambda a, f=f: p.type_of(f, a), dotted).read(name)
-        bad = sorted(set(bad))
+        got, bad = Reader(n, sig, names, lambda a, f=f: p.type_of(f, a), dotted).read(name)
+        if u.weak:
+            if got is not None:                                # all of it is read, so the tree of a covered function says more
+                u.tree, u.notes, u.always = got, (), ()
+                check_made(u, whole=True)
+            else:
+                u.always += tuple((x.lineno, x.col_offset + 1, f"{ast.unparse(x)[:50]} is promised here, and that takes full cover: the checker does not read all of {u.short}") for x in promised)
+            continue
+        u.tree, bad = got, sorted(set(bad))
         u.why = tuple(f"line {at[0]}: {what}" for at, what in bad[:6]) + ((f"and {len(bad) - 6} more",) if len(bad) > 6 else ())
         if u.tree is not None:
             check_made(u, whole=True)
-    left = [u for u in units.values() if u.trust or u.name in asked or u.makes or u.always]
+    weak_notes(p, units, asked)
+    left = [u for u in units.values() if u.trust or u.weak or u.name in asked or u.makes or u.always]
     outside = {f.path for f in p.files.values() if not f.given}
-    out += [x for x in cover.problems(left, lambda u, tree: findings(u, tree, antt), WORDS) if x[0] not in outside]
+    out += [x for x in cover.problems(left, lambda u, tree: findings(u, tree, antt), WORDS, facts["warnings"]) if x[0] not in outside]
+    facts["warnings"] = [x for x in facts["warnings"] if x[0] not in outside]
+    facts["weak"] = sum(1 for u in units.values() if u.weak and u.file not in outside)
     facts["covered"] = sum(1 for u in units.values() if u.name in asked and u.file not in outside)
     return sorted(set(out)), facts
 
@@ -701,24 +724,24 @@ def judge(p, f, out, units, readers, facts, declared_only=False):
         ours, name = p.conditions(f, n), unit_name(f, n)
         inner = [x for s, x in names_type.items() if s is n]
         written = any(p.condition_text(f, x) for x in ast.walk(n))
-        why = "has a Rattle type in its signature" if ours else f"uses the Rattle type {inner[0]}" if inner else "uses a Rattle type" if written else "is marked # rattle:safe" if n in f.safe else ""
+        why = "has a Rattle type in its signature" if ours else f"uses the Rattle type {inner[0]}" if inner else "uses a Rattle type" if written else "is marked # rattle:safe" if n in f.safe else "is marked # rattle:weak" if n in f.weak else ""
         sig, bad = p.signature(f, n) if why or not f.given else (None, None)
         if ours and not f.once(n.name):
             say(n, f"{n.name} has a Rattle type and is bound more than once")
-        if ours and bad and (n in f.trust or declared_only):
+        if ours and bad and (n in f.trust or n in f.weak or declared_only):
             say(n, f"the signature of {n.name} is not understood: line {bad.at[0]}: {bad.why}")
         if n in f.trust:
             facts["trusted"].append((f.path, n.lineno, n.name, f.trust[n]))
-        units[name] = cover.Unit(name, n.name, f.path, n.lineno, None, (), why, n in f.trust, calls=calls.get(n, {}), makes=tuple(makes.get(n, ())))
+        units[name] = cover.Unit(name, n.name, f.path, n.lineno, None, (), why, n in f.trust, calls=calls.get(n, {}), makes=tuple(makes.get(n, ())), weak=n in f.weak and n not in f.trust)
         readers[name] = f, n, sig, bad
     for name, (g, n, sig, bad) in list(readers.items()):       # a callee without annotations is read when it turns out to be covered
         if g is f and sig is None and bad is None:
             readers[name] = g, n, *p.signature(f, n)
     facts["functions"] += sum(isinstance(n, FUNCS) for n in ast.walk(f.tree))
     # every other scope that calls one of ours: methods, nested functions, lambdas, class bodies and the module itself
-    for scope, places in makes.items():
-        in_top = id(scope) in top
-        if in_top and units[unit_name(f, scope)].asks:
+    for scope, places in {**{n: () for n in f.weak if n not in f.trust}, **makes}.items():
+        in_top, weak = id(scope) in top, scope in f.weak
+        if in_top and units[unit_name(f, scope)].asks and not weak:
             continue
         t = Giving(f.module)
         t.program, t.file, t.top = p, f, scope is f.tree
@@ -727,8 +750,16 @@ def judge(p, f, out, units, readers, facts, declared_only=False):
         while x is not f.tree:
             x = f.scope_of(x)
             around |= p.locals_of(x)
+        if weak and in_top and (sig := p.signature(f, scope)[0]):
+            stored = {x.id for x in ast.walk(scope) if isinstance(x, ast.Name) and not isinstance(x.ctx, ast.Load)} | {x for y in ast.walk(scope) if isinstance(y, ast.Nonlocal) for x in y.names} \
+                | {y.name for y in ast.walk(scope) if y is not scope and isinstance(getattr(y, "name", None), str)} | {(a.asname or a.name).split(".")[0] for a in ast.walk(scope) if isinstance(a, ast.alias)}
+            plain = [(x, t_[1] if t_[0] == "opt" else t_) for x, t_, *_ in sig.params]
+            t.known = {x: t_[1:3] for x, t_ in plain if t_[0] == "must" and x not in stored}
         if isinstance(scope, (*FUNCS, ast.Lambda)):
             tree = t.function(scope, "f", around)
+            if t.known:                                        # the alias is no word that it knows, and what it stands for is an int
+                whole = {x for x, t_, *_ in sig.params if t_[0] == "must"}
+                tree = replace(tree, params=tuple((x, "int" if x in t.known and x in whole else kind, how) for x, kind, how in tree.params))
         else:
             body = [s for s in scope.body if not isinstance(s, (*FUNCS, ast.ClassDef))]
             fake = ast.FunctionDef(name="top", args=ast.arguments([], [], None, [], [], None, []), body=body or [ast.Pass()], decorator_list=[], returns=None, lineno=1, col_offset=0,
@@ -743,7 +774,8 @@ def judge(p, f, out, units, readers, facts, declared_only=False):
             name = f"{f.name}:{getattr(scope, 'lineno', 0)}:{getattr(scope, 'col_offset', 0)}"
             short = getattr(scope, "name", None) or ("a lambda" if isinstance(scope, ast.Lambda) else "the top level of the module")
             trusted = scope in f.trust
-            u = units[name] = cover.Unit(name, short, f.path, getattr(scope, "lineno", 1), tree, (), "", trusted, makes=tuple(places))
+            u = units[name] = cover.Unit(name, short, f.path, getattr(scope, "lineno", 1), tree, (), "", trusted, makes=tuple(places), weak=weak and not trusted)
+        u.scope, u.loose = (f, scope), tree
         check_made(u)
     for n, why in f.trust.items():
         if id(n) not in top:
@@ -752,6 +784,127 @@ def judge(p, f, out, units, readers, facts, declared_only=False):
         if id(n) not in top:
             say(n, f"{n.name} is marked # rattle:safe, and only a function at the top level of a module can be covered")
     ends(p, f, uses, say, top)
+
+
+QUIET = {"isinstance", "callable", "id"}                      # what cannot raise, whatever it is given
+
+
+def weak_notes(p, units, asked):
+    """What a weakly covered function does that nobody follows, one warning for each line. An operator or a text of a value of the wrong type is
+    not among it: that is what mypy and Pyright are for."""
+    for u in units.values():
+        if not u.weak or u.notes or not hasattr(u, "scope") or isinstance(u.tree, T.Function) and u.tree is not u.loose:
+            continue
+        f, n = u.scope
+        local, places = p.locals_of(n), {}
+        note = lambda x, what, kind="": places.setdefault((x.lineno, kind and (x.col_offset, kind)), []).append((x.col_offset + 1, what))
+        for x in own(n):
+            up_ = f.parents.get(x)
+            if isinstance(x, ast.Call):
+                root = x.func
+                while isinstance(root, ast.Attribute):
+                    root = root.value
+                got = p.dotted(f, x.func) if isinstance(root, ast.Name) and root.id not in local else None
+                if got and got[0] == "function" and ((v := units.get(unit_name(got[1], got[2]))) and (v.trust or v.name in asked)):
+                    continue
+                if got is None and isinstance(x.func, ast.Name) and x.func.id in QUIET and x.func.id not in local and f.module.builtin(x.func.id):
+                    continue
+                note(x, f"{ast.unparse(x.func)[:50]}()")
+            elif isinstance(x, ast.Attribute) and not (isinstance(up_, ast.Attribute) or isinstance(up_, ast.Call) and up_.func is x):
+                note(x, ast.unparse(x)[:50])
+            elif isinstance(x, ast.Subscript):
+                note(x, ast.unparse(x)[:50], "index")
+            elif isinstance(x, (ast.For, ast.AsyncFor, ast.comprehension)) and not isinstance(x.iter, ast.Call):
+                note(x.iter, f"a loop over {ast.unparse(x.iter)[:40]}")
+            elif isinstance(x, (ast.With, ast.AsyncWith)):
+                note(x, "what `with` runs")
+            elif isinstance(x, (ast.Yield, ast.YieldFrom, ast.Await)):
+                note(x, "what happens while it waits")
+            elif isinstance(x, (ast.Import, ast.ImportFrom)):
+                note(x, "an import")
+            elif isinstance(x, (ast.Assert, ast.Delete, ast.Match)):
+                note(x, type(x).__name__.lower())
+            elif isinstance(x, (ast.Tuple, ast.List)) and isinstance(x.ctx, ast.Store):
+                note(x, f"an assignment to {ast.unparse(x)[:40]}")
+            elif isinstance(x, (*FUNCS, ast.Lambda, ast.ClassDef)):
+                note(x, f"what is in {getattr(x, 'name', 'a lambda')}")
+        for x in unset(n, local):
+            note(x, f"{x.id}, which may not be set here")
+        u.notes = tuple((line, min(got)[0], kind and kind[1], "not followed: " + ", ".join(dict.fromkeys(what for _, what in sorted(got)))) for (line, kind), got in places.items())
+
+
+def unset(n, local):
+    """Reads of n's own names that may come before the name is set. When in doubt, it is one."""
+    out, a = [], n.args
+    given = {x.arg for x in (*a.posonlyargs, *a.args, *a.kwonlyargs, a.vararg, a.kwarg) if x}
+    mine = {x.id for x in own(n) if isinstance(x, ast.Name) and isinstance(x.ctx, ast.Store)} & local - given
+
+    def reads(x, have):
+        for y in own(ast.Module([x], [])):
+            if isinstance(y, ast.Name) and y.id in mine and y.id not in have and isinstance(y.ctx, (ast.Load, ast.Del)):
+                out.append(y)
+
+    def names(x):
+        return {y.id for y in ast.walk(x) if isinstance(y, ast.Name) and isinstance(y.ctx, ast.Store)}
+
+    def run(body, have):
+        """The names that are surely set after the body; None if its end is not reached."""
+        have = set(have)
+        for s in body:
+            if isinstance(s, ast.If):
+                reads(s.test, have)
+                ends = [e for e in (run(s.body, have), run(s.orelse, have)) if e is not None]
+                if not ends:
+                    return None
+                have = set.intersection(*ends)
+            elif isinstance(s, (ast.For, ast.AsyncFor, ast.While)):
+                reads(s.test if isinstance(s, ast.While) else s.iter, have)
+                run(s.body, have | (set() if isinstance(s, ast.While) else names(s.target)))
+                run(s.orelse, have)
+            elif isinstance(s, (ast.With, ast.AsyncWith)):
+                for i in s.items:
+                    reads(i.context_expr, have)
+                    have |= names(i.optional_vars) if i.optional_vars else set()
+                run(s.body, have)                              # `with` may swallow an exception, so nothing in it is sure
+            elif isinstance(s, (ast.Try, getattr(ast, "TryStar", ast.Try))):
+                done = run(s.body, have)
+                ends = [run(s.orelse, done)] if done is not None else []
+                ends += [run(h.body, have) for h in s.handlers]
+                ends = [e for e in ends if e is not None]
+                last = run(s.finalbody, have)
+                if not ends or last is None:
+                    return None
+                have = set.intersection(*ends) | last
+            elif isinstance(s, ast.Match):
+                reads(s.subject, have)
+                for c in s.cases:
+                    run(c.body, have)
+            else:
+                reads(s, have)
+                if isinstance(s, (ast.Return, ast.Raise, ast.Break, ast.Continue)):
+                    return None
+                if isinstance(s, ast.Delete):
+                    have -= {y.id for y in ast.walk(s) if isinstance(y, ast.Name)}
+                elif isinstance(s, (ast.Assign, ast.AnnAssign)) and s.value:
+                    have |= {y.id for t in (s.targets if isinstance(s, ast.Assign) else [s.target]) for y in ast.walk(t) if isinstance(y, ast.Name) and isinstance(y.ctx, ast.Store)}
+        return have
+
+    run(n.body, set())
+    return out
+
+
+def own(n):
+    """The nodes that run as part of n: not its decorators, defaults and annotations, nor what is inside another function or class in it."""
+    todo = list(n.body)
+    while todo:
+        x = todo.pop()
+        yield x
+        if isinstance(x, (*FUNCS, ast.ClassDef)):
+            todo += x.decorator_list
+        elif isinstance(x, ast.AnnAssign):
+            todo += [y for y in (x.target, x.value) if y]
+        elif not isinstance(x, ast.Lambda):
+            todo += ast.iter_child_nodes(x)
 
 
 def ends(p, f, uses, say, top):

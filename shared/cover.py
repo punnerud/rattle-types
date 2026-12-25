@@ -6,7 +6,9 @@ said once for all languages:
   - in every function: a value of a type with a condition that is made (`refine.Meets`) must be shown to meet it;
   - in a covered function: every obligation must be shown with nothing moved to the caller, no `raise` may be reached, code that
     the adapter does not read is an error, and so is a call that leaves what is covered;
-  - an obligation that the checker never came to is reported and not passed over.
+  - an obligation that the checker never came to is reported and not passed over;
+  - a function that is marked weak promises less: what the checker understands and cannot show is an error there too, and what it
+    cannot follow is a WARNING, never silence. A covered function may not call it.
 
 The adapter has to give an INDEPENDENT list of the places that make such a value (`Unit.makes`): the tree is what the adapter
 understood, so a gap in it cannot be found by looking at the tree.
@@ -37,6 +39,8 @@ class Unit:
     makes: tuple = ()                # (line, col, what): every place that makes a value of such a type, found without the tree
     always: tuple = ()               # (line, col, what): wrong whether it is covered or not
     inside: tuple = ()               # (line, col, what): wrong if it is covered
+    weak: bool = False               # what cannot be followed in it is a warning
+    notes: tuple = ()                # (line, col, kind of the obligation that says it better, or "", what): that, as the adapter found it
 
 
 @dataclass
@@ -86,12 +90,12 @@ def broken(site, name, conds):
 
 def covered(units):
     """{unit: why all of it has to be covered}: every function that asks for it, and whatever it calls."""
-    out = {u.name: u.asks for u in units.values() if u.asks and not u.trust}
+    out = {u.name: u.asks for u in units.values() if u.asks and not u.trust and not u.weak}
     todo = list(out)
     while todo:
         name = todo.pop()
         for c in units[name].calls:
-            if c in units and c not in out and not units[c].trust:
+            if c in units and c not in out and not units[c].trust and not units[c].weak:
                 out[c] = f"is called by {units[name].short}, which has to be covered"
                 todo.append(c)
     return out
@@ -115,7 +119,9 @@ def guarded(x):
 def leaves(u, units, words):
     """The calls of a covered function that leave what is covered."""
     for x in T.walk(u.tree.body):
-        if isinstance(x, T.Call) and x.fn not in units and u.calls.get(x.fn) not in ("covered", "trusted", "listed"):
+        if isinstance(x, T.Call) and x.fn in units and units[x.fn].weak:
+            yield *x.at[:2], f"{u.short} calls {units[x.fn].short}, which is only weakly covered: it may {words.stop}"
+        elif isinstance(x, T.Call) and x.fn not in units and u.calls.get(x.fn) not in ("covered", "trusted", "listed"):
             why = f"it may {words.stop} for some arguments, or nobody has looked" if u.calls.get(x.fn) == "known" else f"it has no Rattle type and no {words.safe}"
             yield *x.at[:2], f"{u.short} calls {x.fn}, which is not covered: {why}. Put the call in a function of its own with {words.trust}, if you know that it is fine"
 
@@ -131,8 +137,39 @@ def due(tree, is_covered):
                 yield kind, *x.at[:2], x
 
 
-def problems(units, findings, words):
-    """[(file, line, column, what)]. units: [Unit]; findings(unit, tree) -> {"sites": [...], "too_large": bool}, as Adapter.findings."""
+def weakly(u, units, findings, words, risk, asked):
+    """(errors, warnings) of a function that is marked weak: [(line, column, what)]."""
+    if u.tree is None:
+        return [*u.always, *((l, c, f"{what}, in a function that the checker does not read") for l, c, what in u.makes)], [(u.line, 1, f"nothing else in {u.short} is checked, for the checker does not read: {'; '.join(sorted(u.why))}")]
+    errors, warnings, seen = list(u.always), [], set()
+    for x in T.walk(u.tree.body):
+        if isinstance(x, T.Raise) and x.at:
+            warnings.append((*x.at[:2], f"not followed: it may {words.stop} here"))
+        elif isinstance(x, T.Call) and x.fn not in asked and not (x.fn in units and units[x.fn].trust) and u.calls.get(x.fn) not in ("covered", "trusted", "listed"):
+            warnings.append((*x.at[:2], f"not followed: {units[x.fn].short if x.fn in units else x.fn}()"))
+    places, got = {(kind, l, c - words.column): x for kind, l, c, x in due(u.tree, True)}, findings(u, u.tree)
+    if got["too_large"]:
+        return [*errors, (u.line, 1, f"{u.short} is too large to check")], warnings
+    for s in got["sites"]:
+        key = s["kind"], s["line"], s["col"]
+        x, at = places.pop(key, None), (s["line"], s["col"] + 1)
+        seen.add(key)
+        if shown(s):
+            continue
+        if s["kind"] == "type":
+            if x is not None:
+                errors.append((*at, broken(s, x.name, x.conds)))
+        elif s["moved_to_caller"] or "by its constants" in (s["local"].get("reason") or ""):
+            errors.append((*at, f"{risk.get(s['kind'], s['kind'])}{f' (it is not if {when(s)})' if when(s) else ''}. Test it first, also in a function that is only weakly covered"))
+        else:
+            warnings.append((*at, f"{risk.get(s['kind'], s['kind'])}: the checker cannot tell"))
+    for (kind, l, c), x in places.items():
+        (errors if kind == "type" else warnings).append((l, c + 1, (f"not shown to be a {x.name}" if kind == "type" else risk[kind]) + ": the checker did not come to this place"))
+    return errors, warnings + [(l, c, what) for l, c, kind, what in u.notes if not kind or (kind, l, c - 1) not in seen]
+
+
+def problems(units, findings, words, warnings=None):
+    """[(file, line, column, what)], and the same of what is no error added to the list `warnings`. units: [Unit]; findings(unit, tree) -> {"sites": [...], "too_large": bool}, as Adapter.findings."""
     units, out = {u.name: u for u in units}, []
     asked, risk = covered(units), {**RISK, **words.risk}
     for u in units.values():
@@ -140,6 +177,14 @@ def problems(units, findings, words):
         if u.trust or not u.body and name not in asked:
             continue
         say = lambda items: out.extend((u.file, *x) for x in items)
+        if u.weak:
+            errors, warned = weakly(u, units, findings, words, risk, asked)
+            say(errors)
+            if warnings is None:                               # nobody would see them
+                say(warned)
+            else:
+                warnings += sorted({(u.file, *x) for x in warned})
+            continue
         must = f"{u.short} {asked.get(name)}, so all of it has to be covered"
         say(u.always)
         if name in asked:

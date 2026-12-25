@@ -26,7 +26,7 @@ def cmd_types(a):
             paths.append(p)
         else:
             raise UsageError(f"{p}: no such file or folder")
-    doc = {**base_doc("types"), "languages": {}, "problems": [], "judged_by": "AnTT" if a.antt else None}
+    doc = {**base_doc("types"), "languages": {}, "problems": [], "warnings": [], "judged_by": "AnTT" if a.antt else None}
     with kernel(a) as antt:
         for name, (ext, module) in LANGUAGES.items():
             files = []
@@ -36,19 +36,22 @@ def cmd_types(a):
                         files.append((p, f.read()))
             if files:
                 found, facts = module.problems(files, antt)
+                doc["warnings"] += [dict(file=f, line=l, column=c, what=w) for f, l, c, w in facts.pop("warnings", ())]
                 doc["languages"][name] = {"files": len(files), **facts}
                 doc["problems"] += [dict(file=f, line=l, column=c, what=w) for f, l, c, w in found]
     if not doc["languages"]:
         raise UsageError("no file there of a language that `types` reads: " + ", ".join(LANGUAGES) + ". For Go it is `rtcheck go build`")
-    doc["problems"].sort(key=lambda x: (x["file"], x["line"], x["column"], x["what"]))
+    for found in (doc["problems"], doc["warnings"]):
+        found.sort(key=lambda x: (x["file"], x["line"], x["column"], x["what"]))
     return doc, info.EXIT_FAIL_ON if doc["problems"] else info.EXIT_OK
 
 
 def human(doc):
     out = [f"{p['file']}:{p['line']}:{p['column']}: {p['what']}" for p in doc["problems"]]
+    out += [f"{p['file']}:{p['line']}:{p['column']}: warning: {p['what']}" for p in doc["warnings"]]
     for name, x in doc["languages"].items():
         out += [f"trusted, not checked: {f}:{l}: {n} ({why})" for f, l, n, why in x["trusted"]]
-        out.append(f"{name}: {x['covered']} of {x['functions']} functions have to be covered" + (f", {len(x['trusted'])} trusted" if x["trusted"] else "")
+        out.append(f"{name}: {x['covered']} of {x['functions']} functions have to be covered" + (f", {len(x['trusted'])} trusted" if x["trusted"] else "") + (f", {x['weak']} weakly covered" if x.get("weak") else "")
                    + (f"; judged by {doc['judged_by']}" if doc["judged_by"] else ""))
     n = len(doc["problems"])
-    return out + [f"{n} problem(s)" if n else "ok"]
+    return out + [(f"{n} problem(s)" if n else "ok") + (f", {len(doc['warnings'])} warning(s): nobody has checked those places" if doc["warnings"] else "")]

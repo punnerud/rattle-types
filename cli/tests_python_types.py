@@ -223,6 +223,42 @@ def part(seed):
     return seed, accepted, broken, fails, len(spans) - accepted
 
 
+def weak_part(seed):
+    """Weak functions that are run: (lines that raised, those of them that had neither an error nor a warning)."""
+    r = random.Random(seed)
+    text, names = HEAD + "def note(x):\n    pass\n\n", ["p", "n", "m", "s", "x", "y"]
+    for i in range(90):
+        text += "\n".join(["# rattle:weak", f"def f{i}({SIG}) -> int:", *(["    note(x)"] if i % 3 else []), *block(r, 2, names, "    "), f"    return {expr(r, 1, names)}"]) + "\n\n"
+    with tempfile.TemporaryDirectory() as t:
+        p = Path(t) / "gen.py"
+        p.write_text(text)
+        out = types(p)[1]
+    if "internal error" in out:
+        return 0, [out[-500:]]
+    said, raised, space = lines(out, "gen.py"), {}, {}
+    exec(compile(text, "gen.py", "exec"), space)               # noqa: S102 - our own random arithmetic
+    any_ = lambda: r.choice([0, 0, 1, -1, 2, 3, 5, -5, 7, 100, 10**20, r.randint(-9, 9)])
+    for i in range(90):
+        until = time.monotonic() + 0.3
+        while time.monotonic() < until:
+            args = r.randint(0, 100), any_() or 1, abs(any_()), r.randint(-5, 7), any_(), any_(), [any_() for _ in range(r.choice([0, 1, 2, 4]))], {any_(): any_() for _ in range(r.randint(0, 3))}, r.choice(["", "a", " a b "])
+            try:
+                calls(space[f"f{i}"], args)
+            except (MemoryError, OverflowError, Endless, TypeError):      # a wrong type is mypy's work, and the README says so
+                continue
+            except Exception as e:                             # noqa: BLE001 - every other one must have been announced
+                at = next(x.tb_lineno for x in tracebacks(e) if x.tb_frame.f_code.co_name == f"f{i}")
+                raised.setdefault(at, f"seed {seed}, line {at}: {type(e).__name__}: {e}: {text.splitlines()[at - 1].strip()}")
+    return len(raised), [v for k, v in raised.items() if k not in said]
+
+
+def tracebacks(e):
+    t = e.__traceback__
+    while t:
+        yield t
+        t = t.tb_next
+
+
 def main():
     if not PYZ.exists():
         raise SystemExit(f"{PYZ} is missing: python3 cli/build.py makes it")
@@ -238,11 +274,21 @@ def main():
     ok(code == 1 and len(want) > 30 and got == want, f"{len(want)} ways to misuse a value of unknown type: missed {sorted(want - got)}, false {sorted(got - want)}")
     code, out = types(HERE / "tests" / "fine.py", HERE / "tests" / "other.py", HERE / "rattle_num.py")
     ok(code == 0, f"ordinary code and the ready types {'' if code == 0 else out[:600]}")
+    text = (HERE / "tests" / "weak.py").read_text().splitlines()
+    code, out = types(HERE / "tests" / "weak.py")
+    warned = "\n".join(x for x in out.splitlines() if ": warning: " in x)
+    for mark, got in ("want", lines("\n".join(x for x in out.splitlines() if ": warning: " not in x), "weak.py")), ("warn", lines(warned, "weak.py")):
+        want = {i for i, x in enumerate(text, 1) if re.search(rf"# (\w+ )?{mark}( \w+)?$", x)}
+        ok(code == 1 and len(want) > 7 and got == want, f"weak cover, {mark}: {len(want)} places, missed {sorted(want - got)}, false {sorted(got - want)}")
     p = subprocess.run([sys.executable, "-c", "import sys; sys.path[:0] = sys.argv[1:]; import python.tests.other as o; sys.modules['other'] = o; import python.tests.fine as f; "
                         "assert f.rating(3, 4) == 75 and f.words(' A bc ', 1) == 'a, b (2 of 1)' and f.count(['a', 'a', 'b'], 1) == {'a': 4}", str(HERE.parent)], capture_output=True, text=True)
     ok(p.returncode == 0, f"Python runs that code {p.stderr[-300:]}")
     with ProcessPoolExecutor(3, initializer=with_parent) as pool:
+        weak = pool.map(weak_part, range(SEED * 100, SEED * 100 + 3))
         got = list(pool.map(part, range(SEED * 100, SEED * 100 + 4)))
+        weak = list(weak)
+    silent = [x for g in weak for x in g[1]]
+    ok(not silent and sum(g[0] for g in weak) > 60, f"random, weak: {sum(g[0] for g in weak)} lines raised, and each had an error or a warning" + "".join("\n" + x for x in silent[:6]))
     accepted, broken, fails, rejected = sum(g[1] for g in got), [b for g in got for b in g[2]], sum(g[3] for g in got), sum(g[4] for g in got)
     ok(not broken, "random: no accepted function raised or gave a forbidden value" + "".join("\n" + b for b in broken[:4]))
     ok(accepted > 20, f"random: {accepted} of {accepted + rejected} functions are accepted")

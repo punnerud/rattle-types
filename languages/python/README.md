@@ -53,12 +53,30 @@ A covered function needs annotations on its parameters and its result. It may us
 those built-in functions and methods that cannot raise.
 
 **Where it fits:** functions that compute. Code that is mostly database calls, requests and attributes of framework objects can
-raise at every line, so nearly all of it would need `# rattle:trust`. Put the computing in functions of its own and type those.
+raise at every line. Put the computing in functions of its own and type those, and mark the rest `# rattle:weak` (below).
 
 **Not covered:** running out of memory or stack; loops without end; numbers too large for Python to turn into a `float` or a text;
 whether the result is the one you meant; plain types that are wrong (mypy's work); a subclass of `int` with rules of its own;
 `getattr`, `globals()`, `exec`, and code outside the files that changes a module. A type from an installed package is not seen:
 copy it into your project.
+
+## Weak cover, for code that talks to the world
+
+```python
+# rattle:weak
+def view(request, db, n: int):
+    row = db.get(request.user.id)     # warning: not followed: db.get(), request.user.id
+    if n == 0:
+        return None
+    return price(100 // n, row.rate)  # the division is shown; row.rate is not shown to be a Rate: an error
+```
+
+A database call can always fail, so such a function can never be covered in full. `# rattle:weak` above it, or above a method, asks
+for less and says so: a division, an item or a shift that the checker understands and cannot show, and every value given to a type
+with a condition, is still an **error**. What it cannot follow is a **warning** with its line: calls, attributes, items, loops over
+unknown values, `raise`, names that may not be set. Warnings do not change the exit status. No annotations are needed. Operators and
+texts of values of the wrong type get no warning (mypy's work). A fully covered function may not call a weak one, and a weak one
+cannot promise a Rattle type as its result unless all of it is read. Full cover stays the default for every function with a Rattle type.
 
 ## The way out
 
@@ -100,4 +118,4 @@ collide, but does not look at conditions in `Annotated` yet: run `rtcheck types`
 
 `python3 -I cli/tests_python_types.py`: 102 ways to break the promise, each of which must be an error, and no other line; ordinary
 code that must pass; and random functions that Python then runs on many arguments, where no accepted one may raise or give a
-forbidden value.
+forbidden value. Random weak functions are run too: every line that raises (other than by a wrong type) must have had an error or a warning.
