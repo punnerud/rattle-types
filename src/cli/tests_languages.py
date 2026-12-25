@@ -157,12 +157,17 @@ def check_merges(p):
     fare, arrival, share = (next(k for k in keys if re.sub(r"\W|get", "", k.split(".")[-1].lower()) == n and u.covered[k]) for n in ("fare", "arrival", "share"))
     swap = lambda k, a, b: data.replace(u.text[k], u.text[k].replace(a, b))
     names = ["Get-Newone", "Get-Newtwo"] if p.name == "powershell" else ["newone", "newtwo"]
-    add = lambda k, n: data.replace(u.text[k], u.text[k] + b"\n" + renamed(p, u, k, n))
+    def add(k, n):
+        new = renamed(p, u, k, n)
+        got = data.replace(u.text[k], u.text[k] + b"\n" + new)
+        if p.name == "pascal":                                  # there a function is also declared in the interface
+            head = lambda t: re.search(rb"^function [^\n]*\n", t, re.M).group(0)
+            got = got.replace(head(u.text[k]), head(u.text[k]) + head(new), 1)
+        return got
     expect("two functions", swap(fare, b"100", b"90"), swap(arrival, b"24", b"12"), False)
     expect("the same function", swap(arrival, b"24", b"23"), swap(arrival, b"24", b"12"), True, "both sides")
-    if p.name != "pascal":                                     # there a function also stands in the interface
-        expect("one new function each, at the same place", add(arrival, names[0]), add(arrival, names[1]), False)
-        expect("a narrower type, and a new caller that breaks it", re.sub(rb" 50(\r?\n)", rb" 20\1", swap(fare, b"off: Percent", b"off: Hour").replace(b"50)", b"20)").replace(b"50L)", b"20L)").replace(b"MOVE 50 ", b"MOVE 20 ")), add(share, names[1]), True, "Hour")
+    expect("one new function each, at the same place", add(arrival, names[0]), add(arrival, names[1]), False)
+    expect("a narrower type, and a new caller that breaks it", re.sub(rb" 50(\r?\n)", rb" 20\1", swap(fare, b"off: Percent", b"off: Hour").replace(b"50)", b"20)").replace(b"50L)", b"20L)").replace(b"MOVE 50 ", b"MOVE 20 ")), add(share, names[1]), True, "Hour")
     return out
 
 
@@ -219,6 +224,27 @@ def check_edge(p):
     return ["the least number by -1 was accepted"] * (not ask("self != 0")) + ["a positive divisor was refused"] * bool(ask("self >= 1"))
 
 
+def check_declarations():
+    """Declarations that both put at the same place go through only when each declares the function that its side adds."""
+    p = BY["c"]
+    head = b"#include <stdio.h>\n\nint one(int a);\n\n"
+    body = b"int one(int a)\n{\n    return a;\n}\n"
+    add = lambda line, n: head.replace(b"a);\n", b"a);\n" + line, 1) + body + (b"\nint " + n + b"(int a)\n{\n    return a;\n}\n" if n else b"")
+    out = []
+    for what, a, b, stops in (("two prototypes", add(b"int two(int a);\n", b"two"), add(b"int three(int a);\n", b"three"), False),
+                              ("two globals", add(b"int x = 1;\n", b"two"), add(b"int y = 2;\n", b"three"), True),
+                              ("a prototype of another", add(b"int other(int a);\n", b"two"), add(b"int three(int a);\n", b"three"), True),
+                              ("a changed line", add(b"", b"two").replace(b"stdio", b"stdlib"), add(b"", b"three").replace(b"stdio", b"string"), True)):
+        try:
+            got = merge.file3(p, "x.c", head + body, a, b)
+            stopped = False
+        except merge.Overlap:
+            got, stopped = b"", True
+        if stopped != stops or not stops and not (b"int two(int a);" in got and b"int three(int a);" in got):
+            out.append(f"{what}: {'stopped' if stopped else 'went through'}")
+    return out
+
+
 def problems_with(types, files):
     return cli.run(sorted(files.items()), cache.Off(), None, cli.Tree({"rattle.types": types.encode(), **files}))["problems"]
 
@@ -239,6 +265,10 @@ def main(argv):
             bad = [f"{k}: {x}" for k, xs in got.items() for x in xs]
             failed += len(bad)
             print(f"{'FAIL' if bad else 'ok  '}  {BY[name].title}: {n[0]} functions accepted, {n[1]} refused, {n[2]} of those seen to fail" + "".join("\n    " + x for x in bad), flush=True)
+    if names == [p.name for p in ALL]:
+        bad = check_declarations()
+        failed += len(bad)
+        print(f"{'FAIL' if bad else 'ok  '}  declarations of new functions" + "".join("\n    " + x for x in bad))
     print(f"{failed} failure(s)")
     return 1 if failed else 0
 

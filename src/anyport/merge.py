@@ -10,6 +10,7 @@ Here it is the other way round:
 
 Which declarations are "as on one side" is decided by the rule of cli/app/gomerge.py, whose Rattle form in mergekernel/ is proved.
 """
+import difflib
 import hashlib
 import os
 import re
@@ -139,6 +140,30 @@ def lines3(o, a, b):
         return r.stdout if r.returncode == 0 else None
 
 
+def declared(p, o, a, b, new_a, new_b):
+    """Where git gives up between two functions: both only put lines in, and every one declares a function that its side adds (a line of
+    Pascal's interface, a prototype in C). Then both belong there; None if anything else was done."""
+    if p.name not in ("pascal", "c", "cpp", "objc"):
+        return None
+    base, put = o.splitlines(keepends=True), {}
+    for side, new in ((a, new_a), (b, new_b)):
+        lines = side.splitlines(keepends=True)
+        for op, i, _, j, k in difflib.SequenceMatcher(None, base, lines, autojunk=False).get_opcodes():
+            if op == "equal":
+                continue
+            if op != "insert" or not all(declaration(p, x, new) for x in lines[j:k] if x.strip()):
+                return None
+            put.setdefault(i, []).extend(lines[j:k])
+    return b"".join(x for i in range(len(base) + 1) for x in [*put.get(i, []), *base[i:i + 1]])
+
+
+def declaration(p, line, names):
+    """One line that only says that a function of these names exists: a type or `function`, the name, what it takes, `;`."""
+    s = line.decode("utf-8", "replace").strip()
+    m = re.fullmatch(r"(?:[A-Za-z_][\w:<>,]*[\s*&]+)+([A-Za-z_]\w*)\s*(\([^()={}]*\))?(\s*:\s*\w+)?\s*;(\s*(//|\{).*)?", s)
+    return bool(m) and p.fold(m[1]) in names and s.split()[0] not in ("return", "goto", "delete", "throw")
+
+
 def file3(p, path, o, a, b):
     """The merge of three versions of a file. Overlap, if two people changed the same."""
     if a == b or b == o:
@@ -152,6 +177,7 @@ def file3(p, path, o, a, b):
             raise Overlap([f"{path}: the parser does not understand one of the versions, and git cannot merge the lines"])
         return got
     text, stop = {}, []
+    new = [set(s.name.values()) - set(x.name.values()) for s in (y, z)]
     for k in dict.fromkeys([*x.order, *y.order, *z.order]):
         u, v, w = x.text.get(k), y.text.get(k), z.text.get(k)
         gap = not isinstance(k, str)
@@ -163,6 +189,8 @@ def file3(p, path, o, a, b):
             got = v if v.strip() else w
         elif gap and None not in (v, w):
             got = lines3(u or b"", v, w)
+            if got is None:
+                got = declared(p, u or b"", v, w, *new)
             if got is None:
                 stop.append(f"{path}: both changed the same lines" + (f" after {k[1]}" if k[1] else " at the top"))
         elif gap:
