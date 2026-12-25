@@ -72,6 +72,7 @@ jobs:
         env: {LANG_MYSQL: "mysql -uroot -proot"}
         run: sudo systemctl start mysql && SEED=7 python src/cli/tests_sql.py
       - name: Translated code gives the answers of the code it was written from
+        env: {LANG_MYSQL: "mysql -uroot -proot"}
         run: MANY=30 python src/cli/tests_translate.py
   action:                                      # the action as others use it: on code that is right, and on code that is not
     strategy:

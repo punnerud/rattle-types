@@ -7,6 +7,7 @@ Names and comments are kept. What cannot be written is said, with its line, and 
 """
 import copy
 import re
+from types import SimpleNamespace
 
 from . import check
 from .syntax import Refused, place, text, walk
@@ -100,9 +101,8 @@ class Out:
             xs, i = self.ex(e[1]), self.ex(e[2])
             if xs[2] != "list":
                 raise Cannot(e[-1], "an item of something that is no list")
-            if self.to == "python" and self.p.name != "python" or self.to != "python" and self.p.base != 0:
-                if self.p.base != 0:
-                    raise Cannot(e[-1], f"{self.p.title} counts from {self.p.base}")
+            if self.p.base:                                    # the languages written here count from 0
+                i = (str(e[2][1] - self.p.base), 9, "int") if e[2][0] == "int" else (f"{wrap(i, 5)} - {self.p.base}", 5, "int")
             least = self.least(e[2])
             if self.p.index == "from_end" and (least is None or least < 0):
                 raise Cannot(e[-1], "an index that may count from the end")
@@ -391,6 +391,15 @@ class Writer:
         raise Cannot(n, {"stop": "an error that is thrown", "push": "a list that grows"}.get(tag, f"this statement: {tag}"))
 
 
+def returned(body):
+    if body and body[-1][0] == "do":
+        return [*body[:-1], ("return", body[-1][1], body[-1][-1])]
+    if body and body[-1][0] == "if":
+        s = body[-1]
+        return [*body[:-1], (s[0], s[1], returned(s[2]), returned(s[3]), s[-1])]
+    return body
+
+
 def has(body, tag):
     return any(s[0] == tag or any(isinstance(p, list) and has(p, tag) for p in s[1:-1]) for s in body)
 
@@ -505,6 +514,9 @@ HELPERS = {
 }
 
 
+NAMED = re.compile(r"\s*--\s*name\s*:")                        # the line that names a SQLite query is no comment about it
+
+
 def comment_text(c, to):
     """A comment of the source, written as one of the target."""
     body = re.sub(r"^\s*(//+|#+|--+|/\*+|\*)\s?|\s*\*+/\s*$", "", c.strip())
@@ -537,6 +549,20 @@ def said(t):
     return t[0]
 
 
+# the largest whole number that the `int` written in each language holds exactly; Python's has no end
+HOLDS = {"python": None, "javascript": 2 ** 53, "typescript": 2 ** 53, "java": 2 ** 31 - 1, "c": 2 ** 31 - 1, "go": 2 ** 63 - 1}
+
+
+def too_wide(to, sig):
+    """A range that the line promises and the new language's numbers do not hold: the function would take fewer numbers than before."""
+    limit = HOLDS[to]
+    for t in [*(t for _, t in sig.params), sig.result]:
+        t = t[1] if t[0] == "list" else t
+        if limit and t[0] == "must" and any(abs(c) > limit + (c < 0) for _, c in t[2] if type(c) is int):
+            return True
+    return False
+
+
 def signature(to, name, o, sig, result):
     params = [(o.name(q, None) if False else q, o.kinds[q]) for q, _ in sig.params]
     if to == "python":
@@ -557,10 +583,14 @@ def function(f, g, to, functions, style=()):
     p = f.p
     o = Out(to, p, g.sig, functions, style)
     try:
-        body = [] if g.body is None else f.syntax.body(f.syntax.named(g.body)) if g.body is g.node else f.syntax.block(g.body)
+        body = check.Checked.body_of(SimpleNamespace(p=p), f, g)
     except Refused as e:
         raise Cannot(None, e.why) from None
+    if p.last_value:                                           # the value of the last expression is what comes out
+        body = returned(body)
     result = kind(g.sig.result)
+    if too_wide(to, g.sig):
+        raise Cannot(None, f"its line allows numbers that an int of {to} does not hold")
     top = f.top(g.node)
     comments, above = {}, []
     for c in walk(f.tree):
@@ -571,9 +601,9 @@ def function(f, g, to, functions, style=()):
     while line > 0 and source[line - 1].strip().startswith((p.comment, "/*", "*", "@")):
         line -= 1
     for at in range(line + 1, top.start_point[0] + 1):
-        if at in comments and "rattle" not in comments[at]:
+        if at in comments and "rattle" not in comments[at] and not NAMED.match(comments[at]):
             above.append(comment_text(comments[at], to))
-    inside = {at: comment_text(c, to) for at, c in comments.items() if g.node.start_point[0] + 1 <= at <= g.node.end_point[0] + 1 and "rattle:" not in c}
+    inside = {at: comment_text(c, to) for at, c in comments.items() if g.node.start_point[0] + 1 <= at <= g.node.end_point[0] + 1 and "rattle:" not in c and not NAMED.match(c)}
     if "one_value" in style and to != "go":
         body = one_value(body, lambda n: any(place(n)[0] <= at <= n.end_point[0] + 1 for at in inside))
     if "for_each" in style:
@@ -602,7 +632,7 @@ def write(f, to, proved, types_used, style=()):
     parts, helpers, refused, done = [], set(), [], []
     for g in f.functions:
         if g.sig is None:
-            refused.append((g.line, g.name, "it has no rattle line, so nothing is proved of it"))
+            refused.append((g.line, g.name, "; ".join(map(str, [g.why] if isinstance(g.why, str) else g.why or ())) or "it has no rattle line, so nothing is proved of it"))
             continue
         if g.name not in proved:
             refused.append((g.line, g.name, "it is not proved: check the file first"))
@@ -662,7 +692,12 @@ def proved(path, p, data, judge):
     bad = {name for name, a, b in spans for x in problems if x[0] == path and a - 1 <= x[1] <= b}
     trees = {u.name for u in c.units if u.tree is not None and not u.trust}
     good = {g.name for g in f.functions if g.sig and not g.why and not g.trust and g.name not in bad and c.unit(f, g) in trees}
-    return f, good, problems
+    why = {}
+    for name, a, b in spans:
+        for x in problems:
+            if x[0] == path and a - 1 <= x[1] <= b:
+                why.setdefault(name, x[3])
+    return f, good, why
 
 
 def translate(path, to, judge, order=COSTS):
@@ -674,7 +709,7 @@ def translate(path, to, judge, order=COSTS):
     with open(path, "rb") as h:
         data = h.read()
     p = check.language_of(path, data)
-    if p is None or p.name == "cobol" or p.name in check.DIALECTS or p.name == "sql":
+    if p is None or p.name == "cobol":
         raise Refused(None, "this language is not one to translate from")
     f, good, _ = proved(path, strict(p), data, judge)
     types = sorted({(t[1], refine.shown(t[2])) for g in f.functions if g.sig and g.name in good for t in [*(t for _, t in g.sig.params), g.sig.result]
@@ -685,21 +720,21 @@ def translate(path, to, judge, order=COSTS):
             with open(made, "w", encoding="utf-8") as h:
                 h.write(text_)
             q = check.language_of(made, text_.encode())
-            _, again, problems = proved(made, strict(q), text_.encode(), judge)
-        return again, problems
+            _, again, why = proved(made, strict(q), text_.encode(), judge)
+        return again, why
 
     refused_before = []
     while True:
         text_, refused, done = write(f, to, good, types)
         if not done:
             break
-        again, problems = prove(text_)
+        again, reasons = prove(text_)
         wrong = [name for name in done if name not in again]
         if not wrong:
             break
         for name in wrong:                                     # not proved as the other language's code: it is not given out
             g = next(g for g in f.functions if g.name == name)
-            why = next((x[3] for x in problems if re.search(rf"\b{name}\b", x[3])), "as code of the other language it is not proved")
+            why = reasons.get(name, "the reader gives no reason")
             refused_before.append((g.line, name, f"written in {to} it is not proved: {why}"))
         good = good - set(wrong)
     # a shorter way to write it is taken only if it is cheaper and every function is still proved

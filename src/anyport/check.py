@@ -494,7 +494,7 @@ class Checked:
             u.why = (f"line {errors[0].start_point[0] + 1}: the parser does not understand it",)
             return u
         try:
-            body = cobol.body(g, self.resolver(f, g)) if self.p.name == "cobol" else sqlw.body(self.p.name, g) if self.p.name in DIALECTS else [] if g.body is None else f.syntax.body(f.syntax.named(g.body)) if g.body is g.node else f.syntax.block(g.body)
+            body = self.body_of(f, g)
         except Refused as e:
             u.why = (f"line {e.at[0]}: {e.why}",)
             return u
@@ -506,6 +506,14 @@ class Checked:
         if u.tree is not None:
             u.always = self.gaps(f, g, u.tree)
         return u
+
+    def body_of(self, f, g):
+        """The statements of a function, as its language reads them."""
+        if self.p.name == "cobol":
+            return cobol.body(g, self.resolver(f, g))
+        if self.p.name in DIALECTS:
+            return sqlw.body(self.p.name, g)
+        return [] if g.body is None else f.syntax.body(f.syntax.named(g.body)) if g.body is g.node else f.syntax.block(g.body)
 
     def gaps(self, f, g, tree):
         """What the text has and the tree has not: a gap in the reader must not be a gap in the check."""

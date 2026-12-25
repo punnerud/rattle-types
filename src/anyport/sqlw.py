@@ -440,9 +440,9 @@ def body(dialect, f):
                     raise Refused(s[-1], f"{s[1][1]} has no DECLARE")
                 s = (*s[:3], kinds[s[1][1]], s[4])
             elif s[0] == "if":
-                s = (s[0], s[1], typed(s[2]), typed(s[3]), s[4])
+                s = (s[0], s[1], list(typed(s[2])), list(typed(s[3])), s[4])
             elif s[0] == "while":
-                s = (s[0], s[1], typed(s[2]), s[3], s[4])
+                s = (s[0], s[1], list(typed(s[2])), s[3], s[4])
             yield s
     return list(typed(out))
 

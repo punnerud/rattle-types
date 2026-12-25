@@ -139,6 +139,60 @@ def shorter():
             print(f"     shapes -> {to}: {len(done)} of 3, {translate.cost(new, ("lines",))[0]} lines of code" + "".join(f"; not {r[1]}: {r[2][:80]}" for r in refused))
 
 
+def sql(seed, many):
+    """SQL as the source: the database's own answers against those of the translations."""
+    import shlex
+    import sqlite3
+
+    import tests_sql
+    for dialect in ("sqlite", "mysql"):
+        client = os.environ.get("LANG_MYSQL")
+        if dialect == "mysql" and not client:
+            print("NOT RUN mysql: set LANG_MYSQL")
+            continue
+        rnd = random.Random(f"{seed}-{dialect}")
+        made = [tests_sql.make(rnd, i, dialect == "mysql") for i in range(many * 4)]
+        text = "\n".join(m[0] for m in made)
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "Probe.sql")
+            Path(path).write_text(text)
+            said = {}
+            for to in translate.TARGETS:
+                new, _, done = translate.translate(path, to, cli.Judge({}))
+                calls = []
+                for name in done:
+                    _, _, ranges, _ = made[int(name[1:])]
+                    calls += [(name, [rnd.choice((lo, hi, 0 if lo <= 0 <= hi else lo, rnd.randint(lo, hi))) for lo, hi in ranges]) for _ in range(8)]
+                if not calls:
+                    continue
+                if dialect == "sqlite":
+                    con = sqlite3.connect(":memory:")
+                    want = [str(con.execute(f"select {made[int(f[1:])][3]}", dict(zip(made[int(f[1:])][1], xs))).fetchone()[0]) for f, xs in calls]
+                else:
+                    script = ["drop database if exists rattle_tr;", "create database rattle_tr;", "use rattle_tr;"]
+                    script += [made[int(f[1:])][0].split("\n", 1)[1] for f in done]
+                    script += [f"select {f}({', '.join(map(str, xs))});" for f, xs in calls] + ["drop database rattle_tr;"]
+                    r = subprocess.run([*shlex.split(client), "-N", "-B"], input="\n".join(script), capture_output=True, text=True, timeout=600)
+                    want = r.stdout.split()
+                    if r.returncode or len(want) != len(calls):
+                        FAILED.append(f"mysql: {r.stderr[-400:]}")
+                        continue
+                try:
+                    got = answers(to, new, calls, os.path.join(d, to))
+                except FileNotFoundError as e:
+                    print(f"NOT RUN {dialect} -> {to} (no {e})")
+                    continue
+                except RuntimeError as e:
+                    FAILED.append(f"{dialect} -> {to}: {e}")
+                    continue
+                FAILED.extend([f"{dialect} -> {to}: {made[int(f[1:])][3]} with {xs} is {g}, and the database says {w}" for (f, xs), w, g in zip(calls, want, got) if w != g][:3])
+                said[to] = len(done)
+        bad = any(x.startswith(dialect) for x in FAILED) or not said
+        if not said:
+            FAILED.append(f"{dialect}: nothing was translated")
+        print(f"{'FAIL' if bad else 'ok  '} {dialect}: of {many * 4}, written " + ", ".join(f"{k} {v}" for k, v in said.items()), flush=True)
+
+
 def main():
     seed, many = int(os.environ.get("SEED", "1")), int(os.environ.get("MANY", "60"))
     for source in os.environ.get("SOURCES", " ".join(SOURCES)).split():
@@ -185,6 +239,7 @@ def main():
             print(f"{'FAIL' if any(x.startswith(source + ' ') for x in FAILED) else 'ok  '} {source}: of {many}, written/back again " + ", ".join(f"{k} {v}" for k, v in done_by.items())
                   + (f"; NOT RUN {', '.join(not_run)}" if not_run else ""), flush=True)
     shorter()
+    sql(seed, many)
     for f in FAILED[:10]:
         print("FAIL", f[:700])
     print(f"{len(FAILED)} failure(s)")

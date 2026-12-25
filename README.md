@@ -93,8 +93,9 @@ The first `--full` fetches AnTT (48 MB, pinned by its SHA-256) and its libraries
 rattle-types translate shop.py --to go --out shop.go
 ```
 
-The functions of a file are written in Python, JavaScript, TypeScript, Java, C or Go, from a file in one of them. Names and comments
-follow, and so does the `rattle:` line. **Only what is safe to translate is written:**
+The functions of a file are written in Python, JavaScript, TypeScript, Java, C or Go, from a file in one of them, or in SQL:
+PostgreSQL, MySQL, MariaDB and SQLite. A list that SQL counts from 1 is counted from 0 where it arrives. Names and comments follow,
+and so does the `rattle:` line. An `int` without bounds is the new language's `int`; a range that does not fit in it is refused. **Only what is safe to translate is written:**
 
 - the function must be proved: no division by 0, no index outside a list, no number that leaves its range;
 - how a quotient and a rest round is written out where the two languages differ (`-7 // 2` is -4 in Python, `-7 / 2` is -3 in Go);
