@@ -11,6 +11,7 @@ by nobody: it is checked again in the merge result.
 import os
 import re
 import shutil
+import subprocess
 
 from . import gobuild, info, native
 
@@ -52,9 +53,27 @@ def verdicts(t):
             for r, m in enumerate(t["own_m"])]
 
 
+class KernelFailed(Exception):
+    """A kernel was asked for and gave no answer that can be used. Never replaced by the Python form in silence."""
+
+
 def decide(t):
-    """(verdicts, who decided)."""
-    return verdicts(t), "the Python form of the rule"
+    """(verdicts, who decided). With RTCHECK_MERGE_KERNEL set, the program built from mergekernel/ decides. What is proved of it does
+    not cover how it reads and prints numbers, so its answer must also be the one of the Python form."""
+    mine, program = verdicts(t), os.environ.get(KERNEL)
+    if not program:
+        return mine, "the Python form of the rule"
+    order = ("own_a", "own_b", "own_m", "face_a", "face_b", "face_m", "a_reader", "a_read", "b_reader", "b_read")
+    rows = [[len(t["own_m"]), len(t["a_read"]), len(t["b_read"])], *(t[k] for k in order)]
+    try:
+        p = subprocess.run([program], input="\n".join(" ".join(map(str, r)) for r in rows) + "\n", capture_output=True, text=True, timeout=300)
+    except (OSError, ValueError, subprocess.TimeoutExpired) as e:
+        raise KernelFailed(f"{KERNEL}: {e}") from None
+    if p.returncode:
+        raise KernelFailed(f"{KERNEL}: exit status {p.returncode}: {p.stderr.strip()[-300:]}")
+    if p.stdout.split("\n") != ["".join(map(str, mine)), "not settled" if NEITHER in mine else "settled", ""]:
+        raise KernelFailed(f"{KERNEL}: its answer is not that of the Python form of the rule, so one of them is wrong")
+    return mine, "the Rattle kernel, and the Python form agrees"
 
 
 def plain(error):
@@ -96,7 +115,10 @@ def check(repo, cache, base, a, b, antt=None):
         old = {plain(e) for g in got[1:3] for e in g["errors"]}
         doc["errors"] = [e for e in merged["errors"] if plain(e) not in old]
         names, t = tables(x, y, merged["items"])
-        said, by = decide(t)
+        try:
+            said, by = decide(t)
+        except KernelFailed as e:
+            return {**doc, "state": "not checked", "why": str(e), "types": [], "conflicts": len(doc["write"]) + len(doc["errors"]) + 1}
         open_ = [n for n, v in zip(names, said) if v == NEITHER]
         doc["decided_by"], doc["settled"] = by, {"as on a": said.count(AS_A), "as on b": said.count(AS_B)}
         doc["rechecked"] = open_
