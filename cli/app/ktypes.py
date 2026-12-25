@@ -333,7 +333,8 @@ def make_types(project, world, found, out):
                 conds += refine.parse(text, constant)
             except refine.NotUnderstood as e:
                 say(f"the condition of {c.name} is not understood: {e}")
-        c.conds, c.under, c.prop = tuple(conds), under.n if under is not None and under.n in UNDER else "Int", ctor[0][0] if ctor else "v"
+        # with no condition that is read it is no such type: the error above stops the command, and there is nothing to prove
+        c.conds, c.under, c.prop = tuple(conds) or None, under.n if under is not None and under.n in UNDER else "Int", ctor[0][0] if ctor else "v"
 
 
 def visible(project, f, types, out):

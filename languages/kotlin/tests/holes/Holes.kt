@@ -1,4 +1,5 @@
-// Every way to break the promise that the tests know of: `rtcheck types` must report exactly the lines marked `want`.
+// Every way to break the promise that the tests know of: `rtcheck types` must report exactly the lines marked `want`
+// (`want above`: the line over the mark).
 package holes
 
 import rattle.num.*
@@ -14,8 +15,8 @@ value class Odd(val v: Int) {
     }
 }
 
-//rattle:type self > 0 // want
-@JvmInline
+//rattle:type self > 0
+@JvmInline // want above: a value class with a condition and an init block
 value class Started(val v: Int) {
     init { check(v > 0) } // want: and the condition above
 }
