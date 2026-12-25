@@ -1519,3 +1519,37 @@ of assumption, the grades, the declared types, the steps of a proof on demand, t
 templates and the text form of loop facts are in `shared/` and read no language. `shared/formulas.py` writes `len(x)`
 for a length, which is Python's spelling; the measuring scripts and the similarity of functions (`index/features.py`,
 called from `survey/measure.py`) are Python's.
+
+## 14. From any language to MIR (the direction; mostly not built)
+
+**Goal.** One type system for many languages, independent of Rust's syntax. A language brings its AST and an adapter
+(section 13). The core tree is the meeting point, and Rattle's MIR is where the strongest checks already exist.
+
+**Two judges, one tree.** Today's checker states obligations over the core tree, and AnTT judges them. The other way emits
+the core tree as Rattle, whose compiler makes MIR and whose verifier judges that. `compile/README.md` has measured the second
+way on a small corpus: the two agreed on everything tried, and the second costs minutes per crate. So the first stays
+the everyday check, and MIR is the second opinion and the way to native code. Rattle's MIR is reached through its compiler. We
+do not write MIR ourselves, because then our writer would have to be trusted too.
+
+| Rattle gives | What another language needs for it | State |
+|---|---|---|
+| No division by zero, reads outside a list, or overflow where that is an error | the adapter's rules for integers and lists | built for Python, Java, Kotlin, Go and C, within their subsets |
+| Contracts (`requires`, `ensures`) | a place to write them that the language ignores; callers charged with them | preconditions are inferred and charged to callers; no syntax for writing them |
+| Null and variants told apart | declared types, or a check on every path | nil for Go and C records; the rest open |
+| One owner, no use after free | C and C++: owner annotations or inference. Collected languages have no use after free to rule out | open |
+| No two writers at once | which references may name the same object, and which cross threads | open, and the hardest: Java, Go and Python let any reference be shared |
+| Machine code that does what the MIR says | the emitted Rattle, on a target whose backend is proved | x86-64 Linux upstream; on a Mac it is tested, not proved |
+
+**Why "most of" and not "all of".** Rust gets ownership from rules that its programs must follow. Programs in the other
+languages did not follow them, so the checker must infer ownership, ask for an annotation, or say `unknown`. It must never
+guess in silence. Reflection, dynamic loading and `unsafe` code stay `unknown`.
+
+**Trust.** A verdict on MIR is about the emitted Rattle. That it means the same as the source rests on the adapter and on
+`compile/emit.py`. Both are tested against the language's own runtime, and neither is proved.
+
+**Order.** (1) The verifier path for C, Java and Go, as `compile/README.md` recommends. (2) A Rust adapter: its rules are nearest
+to Rattle's, so it shows how much the core tree lacks for ownership. (3) Places, moves and borrows as nodes of the core tree,
+empty for languages without them, so that today's hashes do not change. (4) C++ and C#: Clang and Roslyn give their trees.
+
+**Rattle comes from GitHub.** `tools/rattle.json` pins `punnerud/rattle-mpe`, Rattle for Apple silicon, by commit, and AnTT's
+binaries by hash, so no local build is needed.

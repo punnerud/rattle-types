@@ -1,0 +1,22 @@
+{
+ "repository": "https://github.com/punnerud/rattle-mpe",
+ "commit": "10271130f2599584fe3f4352760a4ff4124aeabd",
+ "release": "rattle-native-aarch64-macos-2026-12-23c",
+ "folders": ["antt/lib", "antt/third_party", "rattle/antt", "rattle/logic/semantics/integers", "rattle/third_party/lean4/logic"],
+ "antt": {
+  "darwin-arm64": {
+   "url": "https://github.com/punnerud/attest-trial/releases/download/antt-0e5f18904007/antt-aarch64-macos",
+   "sha256": "b8a0104ceb098bbb682a0e50330535656ba9333ef18c51477cc5b807b2f42ccb"
+  },
+  "linux-x86_64": {
+   "url": "https://github.com/punnerud/attest-trial/releases/download/antt-0e5f18904007/antt-x86_64-linux",
+   "sha256": "d59249fa326b6a059368dae27e57c65ae501ea872649592bd1c1a76270f39fbd"
+  }
+ },
+ "compiler": {
+  "darwin-arm64": {
+   "url": "https://github.com/punnerud/rattle-mpe/releases/download/rattle-native-aarch64-macos-2026-12-23c/rattle-aarch64-macos",
+   "sha256": "677212a97f3b88f313e2a7e5ba79e8b1e96b82fb20c859692965f210bb2c26e1"
+  }
+ }
+}

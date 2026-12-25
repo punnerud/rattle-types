@@ -1,7 +1,14 @@
 # rattle-types
 
-A type system on a shared core tree, with Python as the first language adapter (`pyport/`; the language-neutral part
-is `shared/`). Rattle-style types for ordinary Python functions, checked by [AnTT](https://github.com/punnerud/rattle), Rattle's
+**The goal: a type system that belongs to no single language.** Rust, Python, Go, C, C++, C#, Java and Kotlin each keep their
+own syntax tree (AST). An adapter lowers it to one shared core tree, and from there it goes to Rattle's MIR, so that most of
+what Rattle can check becomes available to the other languages. The steps, and what each language has today, are in
+[Languages](#languages).
+
+This repository is what people install. The database, the website and the surveys of published packages are in
+`rattle-types-server`, which uses this one.
+
+Python is the first language adapter (`pyport/`; the language-neutral part is `shared/`). Rattle-style types for ordinary Python functions, checked by [AnTT](https://github.com/punnerud/rattle), Rattle's
 proof checker. The goal is to give **many** Python functions types such as `0 <= i < len(xs)`, prove them
 automatically where possible, and recheck only what changed. Porting single functions to Rattle comes second.
 
@@ -14,6 +21,23 @@ automatically where possible, and recheck only what changed. Porting single func
 > a text key from a map that may lack it is not decided by any type. Loop templates settled nothing, borrowed proofs
 > 8 obligations in 3 functions, and no result in either sample rests on a module-level map that nothing changes.
 > No model was called: the step for suggestions reads a file, and nobody has written one.
+
+## Languages
+
+`source -> the language's own AST -> core tree -> Rattle -> MIR -> verdict`
+
+| Language | AST to core tree | Obligations checked with AnTT | Core tree to MIR (`compile/`) |
+|---|---|---|---|
+| Python | `pyport/` | yes, the most complete | integers and lists |
+| Java | `javaport/` | yes | integers and arrays |
+| Kotlin | `javaport/` | yes | not tried; its rules are Java's |
+| Go | `goport/` | yes, with structs and pointers | integers and slices |
+| C | `cport/` | yes, with structs and pointers | integers and arrays; closest to Rattle's own rules |
+| SQL | `sqlport/` | yes, for queries and plans | no |
+| Rust, C++, C# | no adapter yet | no | no |
+
+The step to MIR is a study with a small corpus, not a product. **Ownership and borrowing are not checked for any of these
+languages yet.** DESIGN.md 14 says what is missing, and why it will be "most of" Rattle and not all of it.
 
 ## What works
 
@@ -90,7 +114,8 @@ python3 survey/compare.py C=survey/sample-results-C.jsonl D=survey/sample-result
 python3 survey/ask.py      # writes the questions for suggestions (scratch/c/ask.json); it asks nobody
 python3 survey/recheck.py  # what one edit in a library module makes work out again, with gateways and without
 python3 survey/shapes.py   # how much of the library repeats, by exact and shape hashes
-antt/check.sh --no-cache   # needs a built checkout of Rattle in ../rattle, or ANTT=/path/to/antt
+python3 -I tools/get_rattle.py            # AnTT and its libraries from GitHub, to ../rattle; no build (Apple silicon Mac, x86-64 Linux)
+antt/check.sh --no-cache   # needs that, a built checkout of Rattle in ../rattle, or ANTT=/path/to/antt
 ```
 
 A matching lock file says that the code and its obligations are unchanged. It does not show that AnTT ever accepted
