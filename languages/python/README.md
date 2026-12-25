@@ -78,6 +78,8 @@ unknown values, `raise`, names that may not be set. Warnings do not change the e
 texts of values of the wrong type get no warning (mypy's work). A fully covered function may not call a weak one, and a weak one
 cannot promise a Rattle type as its result unless all of it is read. Full cover stays the default for every function with a Rattle type.
 
+Two made-up applications with mistakes put in on purpose show both levels: [examples/](examples/README.md).
+
 ## The way out
 
 ```python

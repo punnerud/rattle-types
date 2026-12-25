@@ -536,6 +536,9 @@ class Giving(loose.Translate):
                 count[x.id] = count.get(x.id, 0) + 1
             if isinstance(x, ast.Assign) and len(x.targets) == 1 and isinstance(x.targets[0], ast.Name) and isinstance(x.value, ast.Call):
                 value[x.targets[0].id] = x.value
+            if isinstance(x, ast.Assign) and len(x.targets) == 1 and isinstance(x.targets[0], ast.Tuple) and isinstance(x.value, ast.Tuple) and len(x.value.elts) == len(x.targets[0].elts) \
+                    and not any(isinstance(y, ast.Starred) for y in (*x.value.elts, *x.targets[0].elts)):
+                value.update({y.id: v for y, v in zip(x.targets[0].elts, x.value.elts) if isinstance(y, ast.Name) and isinstance(v, ast.Call)})      # a, b = f(), g()
         self.once = {k: v for k, v in value.items() if count[k] == 1} if not self.top and not isinstance(n, ast.Lambda) else {}
         return super().function(n, name, outer)
 
@@ -803,6 +806,7 @@ def weak_notes(p, units, asked):
         f, n = u.scope
         local, places = p.locals_of(n), {}
         note = lambda x, what, kind="": places.setdefault((x.lineno, kind and (x.col_offset, kind)), []).append((x.col_offset + 1, what))
+        lists = made_lists(n) & local
         for x in own(n):
             up_ = f.parents.get(x)
             if isinstance(x, ast.Call):
@@ -814,7 +818,11 @@ def weak_notes(p, units, asked):
                     continue
                 if got is None and isinstance(x.func, ast.Name) and x.func.id in QUIET and x.func.id not in local and f.module.builtin(x.func.id):
                     continue
-                note(x, f"{ast.unparse(x.func)[:50]}()")
+                if isinstance(x.func, ast.Attribute) and x.func.attr in ("append", "extend", "reverse", "copy") and isinstance(x.func.value, ast.Name) and x.func.value.id in lists \
+                        and (x.func.attr != "extend" or isinstance(x.args[0] if x.args else None, (ast.List, ast.ListComp))) and len(x.args) == (x.func.attr in ("append", "extend")) and not x.keywords:
+                    continue
+                chain = isinstance(x.func, ast.Attribute) and any(isinstance(y, ast.Call) for y in ast.walk(x.func.value))
+                note(x, f"{'...' + x.func.attr if chain else ast.unparse(x.func)[:50]}()")
             elif isinstance(x, ast.Attribute) and not (isinstance(up_, ast.Attribute) or isinstance(up_, ast.Call) and up_.func is x):
                 note(x, ast.unparse(x)[:50])
             elif isinstance(x, ast.Subscript):
@@ -836,6 +844,21 @@ def weak_notes(p, units, asked):
         for x in unset(n, local):
             note(x, f"{x.id}, which may not be set here")
         u.notes = tuple((line, min(got)[0], kind and kind[1], "not followed: " + ", ".join(dict.fromkeys(what for _, what in sorted(got)))) for (line, kind), got in places.items())
+
+
+def made_lists(n):
+    """The names of n that are only ever set to a list that is made there, and never by anybody else."""
+    good, other = set(), {a.arg for a in ast.walk(n.args) if isinstance(a, ast.arg)} | {x for y in ast.walk(n) if isinstance(y, (ast.Nonlocal, ast.Global)) for x in y.names}
+    plain = [x for x in own(n) if isinstance(x, ast.Assign) and len(x.targets) == 1 and isinstance(x.targets[0], ast.Name) and isinstance(x.value, (ast.List, ast.ListComp))]
+    mine = {id(x.targets[0]) for x in plain}
+    for x in ast.walk(n):
+        if isinstance(x, ast.Name) and not isinstance(x.ctx, ast.Load):
+            (good if id(x) in mine else other).add(x.id)
+        elif x is not n and isinstance(getattr(x, "name", None), str):
+            other.add(x.name)
+        elif isinstance(x, ast.alias):
+            other.add((x.asname or x.name).split(".")[0])
+    return good - other
 
 
 def unset(n, local):

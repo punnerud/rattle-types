@@ -148,24 +148,44 @@ def weakly(u, units, findings, words, risk, asked):
         elif isinstance(x, T.Call) and x.fn not in asked and not (x.fn in units and units[x.fn].trust) and u.calls.get(x.fn) not in ("covered", "trusted", "listed"):
             warnings.append((*x.at[:2], f"not followed: {units[x.fn].short if x.fn in units else x.fn}()"))
     places, got = {(kind, l, c - words.column): x for kind, l, c, x in due(u.tree, True)}, findings(u, u.tree)
+    notes = {(kind, l, c - 1) for l, c, kind, _ in u.notes if kind}
     if got["too_large"]:
-        return [*errors, (u.line, 1, f"{u.short} is too large to check")], warnings
+        errors += [(l, c, f"{what}, in a function that is too large to check") for l, c, what in u.makes]
+        return errors, together([*warnings, (u.line, 1, f"{u.short} is too large to check"), *((l, c, what) for l, c, _, what in u.notes)])
     for s in got["sites"]:
         key = s["kind"], s["line"], s["col"]
         x, at = places.pop(key, None), (s["line"], s["col"] + 1)
-        seen.add(key)
         if shown(s):
+            seen.add(key)
             continue
         if s["kind"] == "type":
             if x is not None:
                 errors.append((*at, broken(s, x.name, x.conds)))
         elif s["moved_to_caller"] or "by its constants" in (s["local"].get("reason") or ""):
+            seen.add(key)
             errors.append((*at, f"{risk.get(s['kind'], s['kind'])}{f' (it is not if {when(s)})' if when(s) else ''}. Test it first, also in a function that is only weakly covered"))
-        else:
+        elif key not in notes and not steady(x):
             warnings.append((*at, f"{risk.get(s['kind'], s['kind'])}: the checker cannot tell"))
     for (kind, l, c), x in places.items():
         (errors if kind == "type" else warnings).append((l, c + 1, (f"not shown to be a {x.name}" if kind == "type" else risk[kind]) + ": the checker did not come to this place"))
-    return errors, warnings + [(l, c, what) for l, c, kind, what in u.notes if not kind or (kind, l, c - 1) not in seen]
+    return errors, together(warnings + [(l, c, what) for l, c, kind, what in u.notes if not kind or (kind, l, c - 1) not in seen])
+
+
+def steady(x):
+    """Is this a division by a number that is written there and is not 0? Then only a value of a wrong type can make it fail."""
+    by = x.r if isinstance(x, T.Op) else x.e if isinstance(x, T.Aug) else None
+    return isinstance(by, T.Const) and type(by.v) in (int, float) and by.v != 0 and x.op in T.DIVISIONS
+
+
+def together(warnings, start="not followed: "):
+    """One warning for all that is not followed on a line."""
+    out, lines = [], {}
+    for l, c, what in sorted(set(warnings)):
+        if what.startswith(start):
+            lines.setdefault(l, []).append((c, what[len(start):]))
+        else:
+            out.append((l, c, what))
+    return out + [(l, xs[0][0], start + ", ".join(dict.fromkeys(what for _, what in xs))) for l, xs in lines.items()]
 
 
 def problems(units, findings, words, warnings=None):

@@ -252,6 +252,53 @@ def weak_part(seed):
     return len(raised), [v for k, v in raised.items() if k not in said]
 
 
+CRASH = """
+import json, sys, tempfile, traceback
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+from ferry import desk, fares
+from bakery import orders, recipes
+db = desk.open_shop()
+d = tempfile.mkdtemp()
+Path(d, "a.json").write_text('{"what": "buns", "portions": 24, "ready": 7}')
+Path(d, "b.json").write_text("{")
+o = orders.load(d)
+q = json.dumps({"crossing": 1, "off": 25})
+assert desk.quote(db, q, 2)["each"] == 9000 and desk.quote_right(db, q, 2)["each"] == 9000 and desk.quote_right(db, q, 0) == {"status": 400}
+assert desk.board(db, 1) == "25 % full" and desk.Desk(db).best_offer([900, 700]) == "7 kr" and desk.Desk(db).best_offer([]) == "none"
+assert orders.shopping_right(o[0]) == {"flour": 1000, "milk": 600, "butter": 150} and orders.shopping_right({"what": "loaf", "portions": 1}) is None
+assert orders.oven(o, 12, 2) == 1 and orders.oven_right(o, 0, 0) is None and orders.alarm(o[0]) == 3 and orders.average(o) == 24 and recipes.plan([80, 90], 20) == 5
+for f in (lambda: desk.quote(db, q, 0), lambda: desk.timetable(db), lambda: desk.Desk(db).share_tip(5, 0), lambda: desk.Desk(db).next(),
+          lambda: desk.quote(db, "{", 1), lambda: desk.quote(db, "{}", 1), lambda: desk.board(db, 9), lambda: orders.shopping({"what": "loaf", "portions": 1}), lambda: orders.shopping({}),
+          lambda: orders.oven(o, 12, 0), lambda: orders.oven(o, 0, 1), lambda: orders.alarm({"ready": "x"}), lambda: orders.average([]), lambda: recipes.middle([])):
+    try:
+        f()
+    except Exception as e:
+        for x in traceback.extract_tb(e.__traceback__):
+            if "examples" in x.filename:
+                print("CRASH", Path(x.filename).name, x.lineno)
+    else:
+        raise SystemExit("one call did not crash")
+"""
+
+
+def examples():
+    """The two made-up applications: the mistakes that were put in, and what happens when they run."""
+    folder = HERE / "examples"
+    code, out = types(folder)
+    calm = "\n".join(x for x in out.splitlines() if ": warning: " not in x)
+    want = {(p.name, i) for p in folder.rglob("*.py") for i, x in enumerate(p.read_text().splitlines(), 1) if x.endswith("# want")}
+    got = {(p.name, i) for p in folder.rglob("*.py") for i in lines(calm, p.name)}
+    ok(code == 1 and len(want) == 8 and got == want, f"examples: {len(want)} mistakes, missed {sorted(want - got)}, false {sorted(got - want)}")
+    p = subprocess.run([sys.executable, "-I", "-c", CRASH, str(folder)], capture_output=True, text=True)
+    crashed = {(x.split()[1], int(x.split()[2])) for x in p.stdout.splitlines() if x.startswith("CRASH")}
+    said = {(p.name, i) for p in folder.rglob("*.py") for i in lines(out, p.name)}
+    # `alarm` and `board` give a wrong number a type and do not crash; a mistake inside a covered function is reported where the value is given to it
+    inner = {(n, i) for n, i in crashed if n in ("fares.py", "recipes.py")}
+    ok(p.returncode == 0 and len(crashed) > 12 and crashed - inner <= said and len(want - crashed) == 2,
+       f"examples run: {len(crashed)} lines crash, not announced {sorted(crashed - inner - said)}, planted and calm {sorted(want - crashed)} {p.stderr[-300:]}")
+
+
 def tracebacks(e):
     t = e.__traceback__
     while t:
@@ -280,6 +327,7 @@ def main():
     for mark, got in ("want", lines("\n".join(x for x in out.splitlines() if ": warning: " not in x), "weak.py")), ("warn", lines(warned, "weak.py")):
         want = {i for i, x in enumerate(text, 1) if re.search(rf"# (\w+ )?{mark}( \w+)?$", x)}
         ok(code == 1 and len(want) > 7 and got == want, f"weak cover, {mark}: {len(want)} places, missed {sorted(want - got)}, false {sorted(got - want)}")
+    examples()
     p = subprocess.run([sys.executable, "-c", "import sys; sys.path[:0] = sys.argv[1:]; import python.tests.other as o; sys.modules['other'] = o; import python.tests.fine as f; "
                         "assert f.rating(3, 4) == 75 and f.words(' A bc ', 1) == 'a, b (2 of 1)' and f.count(['a', 'a', 'b'], 1) == {'a': 4}", str(HERE.parent)], capture_output=True, text=True)
     ok(p.returncode == 0, f"Python runs that code {p.stderr[-300:]}")
