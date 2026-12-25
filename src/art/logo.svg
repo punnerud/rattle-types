@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="520" height="140" viewBox="0 0 520 140" role="img" aria-label="rattle-types: one type system, many languages">
-<rect x="0" y="0" width="520" height="140" rx="18" fill="#0f172a" stroke="#0f172a" />
+<rect x="2" y="2" width="516" height="136" rx="18" fill="#0f172a" stroke="#0f172a" />
 <path d="M42 40 L74 72 M106 40 L74 72 M74 72 L74 90" stroke="#475569" stroke-width="6" stroke-linecap="round" fill="none"/>
 <circle cx="42" cy="40" r="13" fill="#60a5fa"/><circle cx="106" cy="40" r="13" fill="#fbbf24"/><circle cx="74" cy="92" r="28" fill="#34d399"/>
 <path d="M61 93 L71 103 L89 82" stroke="#0f172a" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" fill="none"/>

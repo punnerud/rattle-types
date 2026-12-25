@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="960" height="800" viewBox="0 0 960 800" role="img" aria-label="Source to AST to the shared Rattle types tree to proof, beside the bytecode made by each language's own tools">
-<rect x="0" y="0" width="960" height="800" rx="16" fill="#0f172a" stroke="#0f172a" />
+<rect x="2" y="2" width="956" height="796" rx="16" fill="#0f172a" stroke="#0f172a" />
 <text x="30" y="34" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#e2e8f0" text-anchor="start" xml:space="preserve">1  Your source, with one comment</text>
 <text x="930" y="34" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#94a3b8" text-anchor="end" xml:space="preserve">the three functions are checked for real</text>
 <text x="30" y="62" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="700" fill="#60a5fa" text-anchor="start" xml:space="preserve">Python</text>
@@ -45,10 +45,10 @@
 <text x="30" y="382" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#e2e8f0" text-anchor="start" xml:space="preserve">3  The Rattle types tree: the same for all languages</text>
 <text x="930" y="382" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#94a3b8" text-anchor="end" xml:space="preserve">plays the part that MIR plays in a compiler</text>
 <rect x="30" y="394" width="900" height="108" rx="10" fill="#12312b" stroke="#34d399" />
-<text x="46" y="418" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e2e8f0" text-anchor="start" xml:space="preserve">Return</text>
-<text x="46" y="439" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e2e8f0" text-anchor="start" xml:space="preserve">└─ floordiv</text>
-<text x="46" y="460" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e2e8f0" text-anchor="start" xml:space="preserve">   ├─ total   0 &lt;= self &lt;= 1000000</text>
-<text x="46" y="481" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13.5" font-weight="400" fill="#e2e8f0" text-anchor="start" xml:space="preserve">   └─ seats   1 &lt;= self &lt;= 500</text>
+<text x="46" y="418" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="14" font-weight="400" fill="#e2e8f0" text-anchor="start" xml:space="preserve">Return</text>
+<text x="46" y="439" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="14" font-weight="400" fill="#e2e8f0" text-anchor="start" xml:space="preserve">└─ floordiv</text>
+<text x="46" y="460" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="14" font-weight="400" fill="#e2e8f0" text-anchor="start" xml:space="preserve">   ├─ total   0 &lt;= self &lt;= 1000000</text>
+<text x="46" y="481" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="14" font-weight="400" fill="#e2e8f0" text-anchor="start" xml:space="preserve">   └─ seats   1 &lt;= self &lt;= 500</text>
 <rect x="500" y="408" width="414" height="80" rx="10" fill="#1e293b" stroke="#fbbf24" />
 <text x="514" y="430" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#fbbf24" text-anchor="start" xml:space="preserve">Only C here: its rules add a branch</text>
 <text x="514" y="453" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12.5" font-weight="400" fill="#e2e8f0" text-anchor="start" xml:space="preserve">if seats == -1:</text>
@@ -57,7 +57,7 @@
 <text x="30" y="556" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#e2e8f0" text-anchor="start" xml:space="preserve">4  Proof</text>
 <text x="930" y="556" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#94a3b8" text-anchor="end" xml:space="preserve">own prover in seconds  ·  --full: Rattle's AnTT must agree</text>
 <rect x="30" y="568" width="900" height="56" rx="10" fill="#1e293b" stroke="#34d399" />
-<text x="46" y="591" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="14" font-weight="400" fill="#34d399" text-anchor="start" xml:space="preserve">✓ seats is never 0      ✓ the result fits</text>
+<text x="46" y="591" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="15" font-weight="700" fill="#34d399" text-anchor="start" xml:space="preserve">✓ seats is never 0      ✓ the result fits</text>
 <text x="46" y="613" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#fbbf24" text-anchor="start" xml:space="preserve">let seats be 0 and all three are stopped:  “the divisor may be 0”, with file, line and column</text>
 <path d="M30 650 L930 650" stroke="#475569" stroke-dasharray="6 6"/>
 <text x="30" y="678" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#e2e8f0" text-anchor="start" xml:space="preserve">What runs: the same source, built by the language's own tools</text>
