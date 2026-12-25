@@ -442,7 +442,7 @@ def test_verify(ss, state):
     p = os.path.join(HOME, "samples", "crc32.py")
     src = open(p, "rb").read()
     v = W.Verifier(static)
-    got = v.verify(src, "crc32", {"repo": "https://github.com/punnerud/rattle-types", "path": "samples/crc32.py"})
+    got = v.verify(src, "crc32", {"repo": "https://github.com/punnerud/rattle-types", "path": "src/samples/crc32.py"})
     ok(len(got) == 1 and got[0][2] and got[0][2][0]["result"] == "proved" and len(v.gets) == 5,
        f"verify: crc32 of samples/crc32.py is accepted with its validation, in {len(v.gets)} GETs")
     ok("this client cannot recompute it" in W.report(*got[0]) and "not checked here" in W.report(*got[0]),
