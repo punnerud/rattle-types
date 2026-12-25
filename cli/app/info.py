@@ -32,7 +32,7 @@ READERS = {"gosrc/dump.go": "goport/gosrc/dump.go", "gosrc/types.go": "goport/go
            "jvm/KtDump.java": "javaport/jvm/KtDump.java"}                                                     # has compiled on the user's machine
 APP = ("__init__", "info", "source", "pyadapter", "languages", "indexio", "anttrun", "report", "selftest", "main", "native",
        "context", "gitio", "collide", "multi", "gobuild", "gomerge",
-       "typed", "pytypes", "ktypes")
+       "typed", "pytypes", "ktypes", "jtypes")
 LEMMAS = ("Core.antt", "Eval.antt", "Floor.antt")          # antt/src: what a proof by AnTT is stated against
 SAMPLE = ("sample.py", "expected.json")                    # cli/sample: the fixed sample of the self-test
 RULES = ("index/coretree.py", "pyport/loose.py", "pyport/lang.py", "shared/tree.py", "shared/hashing.py")

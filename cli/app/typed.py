@@ -7,11 +7,11 @@ front of the ordinary build.
 """
 import os
 
-from . import info, ktypes, pytypes, source
+from . import info, jtypes, ktypes, pytypes, source
 from .gobuild import kernel
 from .source import UsageError
 
-LANGUAGES = {"python": ((".py", ".pyw"), pytypes), "kotlin": ((".kt",), ktypes)}
+LANGUAGES = {"python": ((".py", ".pyw"), pytypes), "kotlin": ((".kt",), ktypes), "java": ((".java",), jtypes)}
 
 
 def cmd_types(a):
