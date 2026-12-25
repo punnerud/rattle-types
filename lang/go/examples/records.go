@@ -1,4 +1,4 @@
-package r
+package examples
 type Seat struct{ price, count int }
 // rattle: (seat: {price: 0 <= self <= 1000, count: 1 <= self <= 10}) -> int
 func fa(seat Seat) int {
