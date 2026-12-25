@@ -170,9 +170,11 @@ def main():
         code, out = w.tool("claims", "--json")
         ok("claims lists both", code == 0 and [c["who"] for c in json.loads(out)] == ["agent-1", "agent-2"], out)
         if os.name != "nt":
-            os.symlink(r.at, d / "link")
+            os.symlink(w.at, d / "link")
             code, out = w.tool("claim", str(d / "link" / "shop.py") + "::each", "--as", "agent-3")
             ok("the same function by another spelling of the folder", code == 1 and "agent-1" in out, out)
+        code, out = w.tool("claim", str(Path(r.at, "shop.py")) + "::half", "--as", "agent-3")
+        ok("a file of another worktree is not claimed under another name", code == 2 and "not in this worktree" in out, out)
         r.tool("release", "shop.py::each", "--as", "agent-1")
         code, out = w.tool("claim", "shop.py::each", "--as", "agent-2")
         ok("free again after release", code == 0, out)

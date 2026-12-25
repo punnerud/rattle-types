@@ -282,7 +282,10 @@ def common():
 def inside(top, target):
     """FILE::FUNCTION with FILE counted from the top of the repository, however either was spelled: a short name of Windows, a link."""
     path, sep, name = target.partition("::")
-    return os.path.relpath(os.path.realpath(path), os.path.realpath(top)) + sep + name
+    rel = os.path.relpath(os.path.realpath(path), os.path.realpath(top))
+    if rel == ".." or rel.startswith(".." + os.sep):           # a claim there would not meet the claims of this worktree
+        raise Usage(f"{path} is not in this worktree: name the file as it lies here")
+    return rel + sep + name
 
 
 def cmd_claim(args, opts):
