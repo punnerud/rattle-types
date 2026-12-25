@@ -1,5 +1,19 @@
 # Python
 
+<!-- shared -->
+There are two ways, and they can stand in the same project.
+
+**The comment that is the same in all 25 languages** (`rattle-types`, see [the front page](../../README.md)):
+
+```python
+# rattle: (total: Money, seats: Seats) -> int
+def each(total, seats):
+    return total // seats
+```
+
+**The older way in Python's own types** (`rtcheck`, one file built from `src/cli`). It reads more of the language, and is the rest of this page.
+<!-- /shared -->
+
 Write the condition where Python has a place for it, in `Annotated`:
 
 ```python

@@ -125,7 +125,7 @@ class File:
         """`# rattle:` above functions. Any other one is an error: a promise that nobody reads would be a gap."""
         self.trust, self.safe, self.weak, above = {}, set(), set(), {}
         for t in tokenize.generate_tokens(io.StringIO(self.text).readline):
-            if t.type == tokenize.COMMENT and re.match(r"#+\s*rattle\s*:", t.string, re.I):
+            if t.type == tokenize.COMMENT and re.match(r"#+\s*rattle\s*:(?!\s*\()", t.string, re.I):      # `rattle: (` is anyport's
                 above[t.start[0]] = (t.start[1], t.string, t.line.strip().startswith("#"))
         lines = self.text.splitlines()
         first = {}

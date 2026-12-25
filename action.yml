@@ -1,0 +1,49 @@
+name: rattle-types
+description: Checks the rattle lines in 25 languages, and stops a pull request that overlaps with an open one that came before it
+branding: {icon: check-circle, color: green}
+inputs:
+  path:
+    description: what to check
+    default: "."
+  overlap:
+    description: compare a pull request with the others that are open
+    default: "true"
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v5
+      id: python
+      with:
+        python-version: "3.13"
+        update-environment: false
+    - uses: actions/cache@v4
+      id: tool
+      with:
+        path: ${{ runner.temp }}/rattle-types-tool
+        key: rattle-types-tool-${{ runner.os }}-${{ runner.arch }}-${{ steps.python.outputs.python-version }}-${{ hashFiles(format('{0}/pyproject.toml', github.action_path), format('{0}/src/**/*.py', github.action_path)) }}
+    - uses: actions/cache@v4
+      with:                                    # the answers, by fingerprint: only functions that changed are checked again
+        path: ${{ runner.temp }}/rattle-types-answers
+        key: rattle-types-answers-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: rattle-types-answers-
+    - name: Install
+      if: steps.tool.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        "${{ steps.python.outputs.python-path }}" -m venv "$RUNNER_TEMP/rattle-types-tool"
+        "$RUNNER_TEMP"/rattle-types-tool/*/pip install -q --disable-pip-version-check "$GITHUB_ACTION_PATH"
+    - name: Check
+      shell: bash
+      env:
+        RATTLE_TYPES_CACHE: ${{ runner.temp }}/rattle-types-answers
+        WHAT: ${{ inputs.path }}
+      run: |
+        "$RUNNER_TEMP"/rattle-types-tool/*/rattle-types check "$WHAT"
+    - name: Overlap with other pull requests
+      if: always() && github.event_name == 'pull_request' && inputs.overlap == 'true'
+      shell: bash
+      env:
+        RATTLE_TYPES_CACHE: ${{ runner.temp }}/rattle-types-answers
+        GITHUB_TOKEN: ${{ github.token }}
+      run: |
+        "$RUNNER_TEMP"/rattle-types-tool/*/rattle-types prs

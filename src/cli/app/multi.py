@@ -338,13 +338,14 @@ def folder_state(root, cache, declared=None):
 
 def detect_root(start):
     """The folder of the project that a path belongs to: the nearest one above it with a pyproject.toml, setup.py or
-    setup.cfg, else the top of its git repository, else its own folder."""
+    setup.cfg, else the top of its git repository, else its own folder. A repository inside another folder with such a file is a
+    project of its own: the search never leaves it."""
     d = start = os.path.abspath(start if os.path.isdir(start) else os.path.dirname(os.path.abspath(start)))
     while True:
         if any(os.path.isfile(os.path.join(d, n)) for n in ("pyproject.toml", "setup.py", "setup.cfg")):
             return d, "the nearest folder with a pyproject.toml, setup.py or setup.cfg"
         up = os.path.dirname(d)
-        if up == d:
+        if up == d or os.path.exists(os.path.join(d, ".git")):     # a folder, or a file in a worktree or submodule
             break
         d = up
     try:

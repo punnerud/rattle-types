@@ -213,7 +213,7 @@ func directives(fset *token.FileSet, f *ast.File, found func(name *ast.Ident, te
 	var stray []string
 	for _, g := range f.Comments {
 		for _, c := range g.List {
-			if strings.HasPrefix(c.Text, directive) && !used[c] {
+			if strings.HasPrefix(c.Text, directive) && !strings.HasPrefix(c.Text, directive+" (") && !used[c] {
 				p := fset.Position(c.Pos())
 				stray = append(stray, fmt.Sprintf("%s:%d:%d: %s", p.Filename, p.Line, p.Column, c.Text))
 			}

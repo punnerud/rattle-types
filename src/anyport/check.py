@@ -12,6 +12,7 @@ import re
 
 from shared import cover, refine
 from shared import tree as T
+from shared.check import CAP, KEEP
 from shared.tree import Language, Sig
 
 from . import lower
@@ -188,6 +189,8 @@ class File:
             if m := re.fullmatch(r"type\s+([A-Za-z_]\w*)\s*=\s*(.+)", words):
                 self.bad += one_type(m[1], m[2], place_, self.types)
                 continue
+            if self.p.name in ("go", "python", "java", "kotlin") and re.fullmatch(r"safe|weak|type\b.*", words):
+                continue                                       # said to the older reader of this language (cli/app)
             line = at + 1
             while line <= len(source) and (line in above or self.quiet(source[line - 1])):
                 line += 1
@@ -205,7 +208,7 @@ class File:
         for f in self.functions:
             if f.said:
                 self.sign(f)
-            elif f.trust:
+            elif f.trust and self.p.name not in ("go", "python", "java", "kotlin"):
                 self.bad.append((self.path, f.line, 1, f"{f.name} is marked rattle:trust and has no rattle line, so it promises nothing"))
 
     def quiet(self, line):
@@ -402,7 +405,11 @@ class Checked:
             self.outside(f)
         self.units = units
         words = WORDS(self.p)
-        self.out += cover.problems(units, self.findings, words)
+        KEEP[0], before = 4 * CAP, KEEP[0]                     # its functions are small, and every number that may go round makes three paths
+        try:
+            self.out += cover.problems(units, self.findings, words)
+        finally:
+            KEEP[0] = before
         return sorted(set(self.out)), {"covered": covered, "functions": sum(len(f.functions) for f in self.files), "warnings": sorted(set(self.warnings)),
                                        "trusted": [(f.path, g.line, g.name, g.trust) for f in self.files for g in f.functions if g.trust and g.sig]}
 

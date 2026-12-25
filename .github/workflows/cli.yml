@@ -1,7 +1,6 @@
 # The tool of cli/ on Linux, Windows and macOS.
 #
-# Installed from src/cli/ci/cli.yml. Runs only when asked for or when cli/ changes, and macOS runs once: the
-# repository is private, where a macOS minute counts ten times and a Windows minute twice.
+# Installed from src/cli/ci/cli.yml. Runs only when asked for or when cli/ changes, and macOS runs once.
 #
 # What it does:
 #   1. builds the zipapp once (Ubuntu, Python 3.12);

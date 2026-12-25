@@ -121,7 +121,7 @@ def probes(p):
     }[n]
     text = "\n\n".join(say + one.format(f=k, e=var(v) if n in ("php", "perl", "powershell") else v) for k, v in ex.items())
     names = [f"{k}_" for k in ex]
-    head, foot = {"php": ("<?php\n", ""), "java": ("final class Probe {\n", "\n}\n"), "csharp": ("using System;\npublic static class Probe {\n", "\n}\n"), "go": ("package main\n\n", "\n"),
+    head, foot = {"php": ("<?php\n", ""), "java": ("final class Probe {\n", "\n}\n"), "csharp": ("using System;\npublic static class Probe {\n", "\n}\n"), "go": ("package examples\n\n", "\n"),
                   "scala": ("object Probe {\n", "\n}\n"), "lua": ("local M = {}\n\n", "\n\nreturn M\n"), "matlab": ("1;\n\n", "\n"), "fortran": ("module probe\n  implicit none\ncontains\n\n", "\nend module\n"),
                   "objc": ("#import <Foundation/Foundation.h>\n\n", "\n"),
                   "pascal": ("unit probe;\n\n{$mode objfpc}\n\ninterface\n\n" + "\n".join(f"function {x}(a, b: Integer): Integer;" for x in names) + "\n\nimplementation\n\n", "\n\nend.\n")}.get(n, ("", "\n"))
@@ -189,6 +189,8 @@ def program(p, stem, text, calls, d):
         return sh(f"{tool('swiftc')} -Onone -o {d}/t {put('main.swift', text + chr(10) + dot('print({f}({a}))'))}", f"{d}/t")
     if n == "rust":
         return sh(f"{tool('rustc')} -A warnings -C debug-assertions=on -o {d}/t {put('t.rs', text + chr(10) + 'fn main() {' + chr(10) + dot('println!(chr, {f}({a}));').replace('chr', chr(34) + '{}' + chr(34)) + chr(10) + '}')}", f"{d}/t")
+    if n == "objc" and sys.platform != "darwin":
+        raise FileNotFoundError("Foundation (a Mac)")
     if n in ("c", "cpp", "objc"):
         ext, cc = {"c": ("c", "cc"), "cpp": ("cpp", "c++ -std=c++17"), "objc": ("m", "clang")}[n]
         cc = tool(cc.split()[0]) + "".join(" " + x for x in cc.split()[1:])
@@ -196,7 +198,7 @@ def program(p, stem, text, calls, d):
         return sh(f"{cc} -w -O0 -fsanitize=undefined -fno-sanitize-recover=undefined -o {d}/t {src}" + (" -framework Foundation" if n == "objc" and sys.platform == "darwin" else ""), f"{d}/t")
     if n == "go":
         put("go.mod", "module t\n\ngo 1.21\n")
-        put("a.go", text)
+        put("a.go", re.sub(r"(?m)^package \w+", "package main", text))
         put("main.go", 'package main\n\nimport "fmt"\n\nfunc main() {\n' + dot("fmt.Println({f}({a}))") + "\n}\n")
         go = Path(os.environ["RTCHECK_GOROOT"]) / "bin" / "go" if os.environ.get("RTCHECK_GOROOT") else tool("go")
         return sh(f"cd {d}", f"{go} run .")
@@ -321,11 +323,12 @@ def language(p, seed=1, many=40):
 
 
 def main(argv):
-    ps = [BY[a] for a in argv] or ALL
+    every = "--all" in argv                                    # a language that is NOT RUN fails too, but for one that only a Mac can run
+    ps = [BY[a] for a in argv if a != "--all"] or ALL
     failed = 0
     with ThreadPoolExecutor(3) as pool:
         for p, (n, bad) in zip(ps, pool.map(language, ps)):
-            failed += bool(bad) and n is not None
+            failed += bool(bad) and (n is not None or every and not (p.name == "objc" and sys.platform != "darwin"))
             print(f"{'NOT RUN' if n is None else 'FAIL   ' if bad else 'ok     '} {p.title}: " + (f"{n} answers are the language's own" if not bad else "") + "\n   ".join(bad), flush=True)
     return 1 if failed else 0
 

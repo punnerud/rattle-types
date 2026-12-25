@@ -1,60 +1,106 @@
 # rattle-types
 
-**One type system for many languages.** Write down what a number may be, and the tool shows that a function never divides by zero or
-reads outside a list. A proof checker ([AnTT](https://github.com/punnerud/rattle)) can stand behind the answer. Use the ready types or
-make your own.
+**One type system for 25 languages.** Say in a comment what a number may be. The tool shows that the function never divides by zero, reads
+outside a list or overflows, before the program runs.
 
-- **All or nothing.** A function with a Rattle type is covered whole, and so is all it calls. The way out is visible: `rattle:trust REASON`.
-- **Safer merges.** `merge-check` says whether two branches collide, function by function.
-- **Works alone.** No account and no server; nothing is sent. Looking a function up in an index of checked code is optional and off.
+```python
+# rattle: (total: Money, seats: Seats) -> int
+def each(total, seats):
+    return total // seats
+```
 
-## Start
+The same line works in Go, Java, C++, TypeScript, SQL and the rest. The types are yours, in one small file for the whole project:
 
-Python 3.12 or later. In [Go](lang/go/README.md) an ordinary `go build` checks the types; in Python, Java and Kotlin one command does:
+```
+type Money = 0 <= self <= 1000000
+type Seats = 1 <= self <= 500
+strict src/money/**
+```
+
+## Install
 
 ```sh
-python3 src/cli/build.py                          # makes src/scratch/cli/dist/rtcheck.pyz, one file with everything in it
-python3 src/scratch/cli/dist/rtcheck.pyz types .  # checks the types below this folder
+brew install punnerud/rattle-types/rattle-types                       # Mac and Linux
+pipx install git+https://github.com/punnerud/rattle-types             # Mac, Linux and Windows
 ```
+
+Then, in your project:
+
+```sh
+rattle-types init       # writes rattle.types, a GitHub workflow, and lets git merge by function
+rattle-types            # checks
+```
+
+## What you get
+
+- **All or nothing.** A function with a rattle line is covered whole, and so is all it calls. Start with one function and go on from there.
+- **A way out that everyone can see:** `rattle:trust REASON`.
+- **Strict files.** There every function needs a line, and nobody may call it with something unchecked.
+- **Fast again and again.** Answers are kept by a fingerprint of the function. Only what changed is checked, also in GitHub Actions.
+- **It works alone.** No account and no server. Nothing is sent.
+
+## Many people or agents at once
+
+Git merges lines. This merges functions, and then checks the result:
+
+| Two branches | |
+|---|---|
+| change two functions, or add one each at the same place | goes through, also where git gives up |
+| change the same function | stops |
+| one narrows a type, the other calls the function with something that no longer fits | stops, and names the line |
+
+```sh
+rattle-types merge-check A B                          # would they collide?
+rattle-types merge B                                  # merge, if they do not
+rattle-types claim src/shop.py::each --as agent-1     # nobody else takes this function now
+rattle-types claims                                   # who works on what, in all worktrees
+```
+
+On GitHub the workflow from `init` compares each pull request with the open ones before it. Those that overlap stop, the others go through.
 
 ## Languages
 
-The goal is the twenty most used languages. The order is [RedMonk's ranking of January 2026](https://redmonk.com/sogrady/2026/04/14/language-rankings-1-26/),
-which counts code on GitHub and questions on Stack Overflow. CSS is on it too (shared 7th place) and stands below the table; SQL has its place here.
-"Wanted" means that nothing is built, and no date is promised.
+The number is how much of the plan is done. 60% means: own types, division, lists, overflow, loops, calls, strict files, merges and the cache
+work, and every example gives the same answers as the language's own compiler. What remains is text, decimals, records, maps, objects,
+caught errors, functions as values, and a place in the language's own build.
 
-| | Language | Today |
-|---|---|---|
-| 1 | JavaScript | wanted, together with TypeScript; types would stand in JSDoc comments |
-| 2 | [Python](lang/python/README.md) | **types**, full and weak cover |
-| 3 | [Java](lang/java/README.md) | **types** |
-| 4 | PHP | wanted |
-| 4 | C# | wanted, among the next |
-| 6 | TypeScript | wanted |
-| 7 | C++ | wanted, among the next |
-| 9 | Ruby | wanted |
-| 10 | [C](lang/c/README.md) | checked, no types yet; among the next |
-| 11 | Swift | wanted |
-| 12 | [Go](lang/go/README.md) | **types**, in plain `go build` |
-| 13 | R | wanted |
-| 14 | Shell | wanted |
-| 14 | [Kotlin](lang/kotlin/README.md) | **types** |
-| 14 | Scala | wanted |
-| 17 | PowerShell | wanted |
-| 18 | Dart | wanted |
-| 18 | Objective-C | wanted |
-| 20 | Rust | wanted, among the next: Rattle's own home |
-| – | [SQL](lang/sql/README.md) | the rules of query plans; types for queries wanted (a column that may be NULL, a divisor that may be 0) |
+<!-- languages: written by src/anyport/progress.py -->
+1. [JavaScript](lang/javascript/README.md) 60%
+2. [Python](lang/python/README.md) 85%
+3. [Java](lang/java/README.md) 70%
+4. [PHP](lang/php/README.md) 60%
+5. [C#](lang/csharp/README.md) 60%
+6. [TypeScript](lang/typescript/README.md) 60%
+7. [C++](lang/cpp/README.md) 60%
+8. [Ruby](lang/ruby/README.md) 60%
+9. [C](lang/c/README.md) 60%
+10. [Swift](lang/swift/README.md) 60%
+11. [Go](lang/go/README.md) 80%
+12. [R](lang/r/README.md) 60%
+13. [Shell](lang/shell/README.md) 60%
+14. [Kotlin](lang/kotlin/README.md) 70%
+15. [Scala](lang/scala/README.md) 60%
+16. [PowerShell](lang/powershell/README.md) 60%
+17. [Dart](lang/dart/README.md) 60%
+18. [Objective-C](lang/objc/README.md) 60%
+19. [Rust](lang/rust/README.md) 60%
+20. [SQL](lang/sql/README.md) 60%
+21. [MATLAB](lang/matlab/README.md) 60%
+22. [Perl](lang/perl/README.md) 60%
+23. [Fortran](lang/fortran/README.md) 60%
+24. [Object Pascal](lang/pascal/README.md) 60%
+25. [Lua](lang/lua/README.md) 60%
+<!-- end -->
 
-**HTML and CSS** are wanted as well, as another kind of check. Nothing in them runs and fails, so there is no division or index to
-prove. What can be checked is that names meet: an `id`, a class or a link that a page, a style sheet or a script uses exists where it points.
-
-## Where things are
+## More
 
 | | |
 |---|---|
-| [`lang/`](lang/README.md) | one folder per language: how to use it, ready types, examples |
+| [`lang/`](lang/README.md) | one folder per language: examples, and what is particular to it |
 | [`src/`](src/README.md) | the code, its tests, and what has been measured |
+
+A line in full: `rattle: (total: int, xs: [Money], off: Percent?) -> Money`. `[ ]` is a list, `?` may be missing, `[Money; n]` has at least `n`
+items. A type for one file only: `rattle:type Half = 0 <= self <= 50`. A cache that several machines share: `RATTLE_TYPES_CACHE_URL` (off until you set it).
 
 ## Licence
 

@@ -1,16 +1,26 @@
 # C
 
-```sh
-rtcheck check src/File.c
+Say in a comment above a function what its numbers may be:
+
+```c
+// rattle: (total: Money, seats: Seats) -> int
+int each(int total, int seats) {
+  return total / seats;
+}
 ```
 
-Needs: clang (`RTCHECK_CLANG`). If it is missing, the answer is `language tool missing` and not a result.
+`Seats` is `1 <= self <= 500`, from the file [`rattle.types`](../rattle.types) that all languages share. So this never divides by zero, and
+neither does anything it calls. A caller that may give `0` is told so before the program runs.
 
-Checked: index, division, shift, signed overflow and null. Each place gets a proof plan (or, with `--antt`, a proof that Rattle's proof checker accepted), the reason
-why there is none, or the condition that callers must meet. A file is read alone, so a type from another file is not known; a
-function that uses something outside what the adapter reads is listed with the reason and has no result.
+```sh
+rattle-types            # checks everything below this folder
+```
 
-**Not there yet:** Rattle types of your own, a check inside the ordinary build, `merge-check`, and covering a function as a
-whole with everything it calls. [Go](../go/README.md) has them, and the shared parts (`shared/refine.py`) are made for all.
+Examples, each with mistakes put there on purpose (`want`): [`fares.c`](examples/fares.c), [`stock.c`](examples/stock.c). How to install, and what a rattle
+line can say: [the front page](../../README.md).
 
-The adapter is [`cport/`](../../src/cport/README.md).
+## In C
+
+- Overflow of a signed number is undefined behaviour, so it is a problem. An unsigned one goes round.
+- A pointer has no length, so the line says it: `xs: [Money; n]` means that `xs` has at least `n` items.
+- The older adapter in [`src/cport/`](../../src/cport/README.md) reads structs and pointers as well, without rattle lines.

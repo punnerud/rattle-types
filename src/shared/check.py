@@ -20,6 +20,7 @@ CAP, STEPS, WORK, ROUNDS, DEPTH = 8, 30_000, 12_000, 6, 3    # paths kept apart,
                                                              # turns of a loop's analysis, nested loops
 SCALAR = {"int", "bool", "float", "none", "text", "bytes"}
 SIZED = {"text", "bytes", "tuple", "list", "range"}
+KEEP = [CAP]                                                   # paths kept apart from one statement to the next: anyport/ asks for more
 FACE_STEPS, TREE = 30_000, 90_000                            # nodes run for one interface, and for the interfaces below one
 ALWAYS = ("always",)
 ENTRY = ("entry",)                                           # a pseudo-key of a parameter's map: no key that it had at entry is gone.
@@ -494,7 +495,7 @@ class Run:
                    frozenset(kv for kv in s.keys.items() if kv[0][1] != ENTRY), tuple(sorted(((k, id(v)) for k, v in s.attrs.items()), key=repr)))
             groups.setdefault(key, []).append(s)
         out = [self.meet(g) if len(g) > 1 else g[0] for g in groups.values()]
-        return out if len(out) <= self.cap else [self.meet(out)]
+        return out if len(out) <= KEEP[0] else [self.meet(out)]
 
     def meet(self, states):
         first, s = states[0], states[0].copy()

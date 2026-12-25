@@ -1,26 +1,24 @@
 # Languages
 
-One folder for each language that rattle-types reads. Start in the folder of your language: it says what is checked, how to
-turn it on, and what is not covered.
+One folder for each of the [25 languages](../README.md#languages): what is particular to it, and two example files. The examples are the same
+in every language, so you can compare.
 
-| Language | Ready types and types of your own | Stops the ordinary build | What is checked | `merge-check` |
-|---|---|---|---|---|
-| [Go](go/README.md) | **yes** | **yes, plain `go build`** | index, slice, division, shift, nil, `panic`, and everything a typed function calls | **yes** |
-| [Python](python/README.md) | **yes** | in CI or a hook: `rtcheck types` | **everything a typed function does and calls**; elsewhere index, division, shift | yes, not yet for conditions |
-| [Java](java/README.md) | **yes** | in CI or a build task: `rtcheck types` | **everything a typed method does and calls**; elsewhere index, division | no |
-| [Kotlin](kotlin/README.md) | **yes** | in CI or a build task: `rtcheck types` | **everything a typed function does and calls**; elsewhere index, division | no |
-| [C](c/README.md) | not yet | no | index, division, shift, overflow, null | no |
-| [SQL](sql/README.md) | no | no | the rewrite rules of query plans, not the queries | no |
-| Rust, C++, C# | no adapter yet | | | |
+| | |
+|---|---|
+| [`rattle.types`](rattle.types) | the types that all the examples use |
+| `*/examples/fares.*` | division, percent, hours of the day, calls |
+| `*/examples/stock.*` | lists, loops, sums |
 
-**The rule for every language, Go first:** a function that has a Rattle type is covered as a whole, and so is whatever it calls.
-What cannot be covered is an error and never a silent gap; the only way past it is a comment with a reason that anyone can search for.
-For code that talks to a database or a network there is a weaker promise, chosen by a visible `rattle:weak` on the function: what
-cannot be followed there is a warning. Python has it today; Go, Java and Kotlin are next.
+A line marked `want` is a mistake put there on purpose. The tests demand that each of them is found, and that nothing else is.
 
-The twenty languages that we want to support are listed in the [main README](../README.md#languages).
+## What is taken for granted
 
-A new language needs its own parser's syntax tree, an adapter to `shared/tree.py`, and tests against the real language.
-The rule itself is `shared/cover.py`, and conditions are read by `shared/refine.py`: an
-adapter only says what a function does and where values of such a type are made.
-`goport/` and `cport/` are the newest examples, and DESIGN.md 14 has the whole path to Rattle's MIR.
+- No list has more than 2^31 - 1 items.
+- Code without a rattle line may call a function that has one with anything. That is a warning, and an error in a `strict` file.
+- The parsers are [tree-sitter](https://tree-sitter.github.io)'s. Where a parser groups `a - b - c` in another way than the language does, the check goes by the language's own rules.
+- Without `--antt` the answers come from rattle-types' own prover. With it, [AnTT](https://github.com/punnerud/rattle) has to accept every proof.
+
+## A new language
+
+One entry in [`src/anyport/profiles.py`](../src/anyport/profiles.py) says how it divides, counts, overflows and loops. `src/anyport/real.py` then runs its
+examples with the language's own compiler, and the answers have to be the same.

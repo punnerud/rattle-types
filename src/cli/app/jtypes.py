@@ -106,7 +106,7 @@ def marks(text):
     found, bad = [], []
     for line, col, s, first, under in comments(text):
         bodies = [s[2:]] if s.startswith("//") else s[2:-2].split("\n")
-        if not any(re.match(r"[\s/*]*rattle\s*:", b, re.I) for b in bodies):
+        if not any(re.match(r"[\s/*]*rattle\s*:(?!\s*\()", b, re.I) for b in bodies):
             continue
         m = re.fullmatch(r"//rattle:(type|trust|safe)(?:[ \t]+(.*))?", s.rstrip())
         if not m:

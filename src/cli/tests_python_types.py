@@ -287,12 +287,12 @@ def examples():
     folder = HERE / "examples"
     code, out = types(folder)
     calm = "\n".join(x for x in out.splitlines() if ": warning: " not in x)
-    want = {(p.name, i) for p in folder.rglob("*.py") for i, x in enumerate(p.read_text().splitlines(), 1) if x.endswith("# want")}
-    got = {(p.name, i) for p in folder.rglob("*.py") for i in lines(calm, p.name)}
+    want = {(p.name, i) for p in folder.glob("*/*.py") for i, x in enumerate(p.read_text().splitlines(), 1) if x.endswith("# want")}
+    got = {(p.name, i) for p in folder.glob("*/*.py") for i in lines(calm, p.name)}
     ok(code == 1 and len(want) == 8 and got == want, f"examples: {len(want)} mistakes, missed {sorted(want - got)}, false {sorted(got - want)}")
     p = subprocess.run([sys.executable, "-I", "-c", CRASH, str(folder)], capture_output=True, text=True)
     crashed = {(x.split()[1], int(x.split()[2])) for x in p.stdout.splitlines() if x.startswith("CRASH")}
-    said = {(p.name, i) for p in folder.rglob("*.py") for i in lines(out, p.name)}
+    said = {(p.name, i) for p in folder.glob("*/*.py") for i in lines(out, p.name)}
     # `alarm` and `board` give a wrong number a type and do not crash; a mistake inside a covered function is reported where the value is given to it
     inner = {(n, i) for n, i in crashed if n in ("fares.py", "recipes.py")}
     ok(p.returncode == 0 and len(crashed) > 12 and crashed - inner <= said and len(want - crashed) == 2,

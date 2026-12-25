@@ -1,4 +1,4 @@
-package main
+package examples
 
 // rattle: (xs: [Money], i: int) -> int
 func at(xs []int, i int) int {

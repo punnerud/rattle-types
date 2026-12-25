@@ -2,7 +2,7 @@
  "schema": 2,
  "tool": {
   "name": "rtcheck",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "tool_hash": "<blanked>",
   "rules_hash": "<blanked>",
   "commit": "<blanked>",

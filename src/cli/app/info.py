@@ -8,7 +8,7 @@ import os
 import sys
 
 NAME = "rtcheck"                 # the working name of the command; it will change
-VERSION = "0.2.0"
+VERSION = "0.3.0"
 SCHEMA = 2                       # the number of the JSON schema. 2: the multi-agent commands, and `context` on every
                                  # function of `check`; every field of schema 1 is still there with its meaning
 ENV = NAME.upper().replace("-", "_")

@@ -1,0 +1,26 @@
+# C#
+
+Say in a comment above a function what its numbers may be:
+
+```csharp
+// rattle: (total: Money, seats: Seats) -> int
+public static int Each(int total, int seats) {
+  return total / seats;
+}
+```
+
+`Seats` is `1 <= self <= 500`, from the file [`rattle.types`](../rattle.types) that all languages share. So this never divides by zero, and
+neither does anything it calls. A caller that may give `0` is told so before the program runs.
+
+```sh
+rattle-types            # checks everything below this folder
+```
+
+Examples, each with mistakes put there on purpose (`want`): [`Fares.cs`](examples/Fares.cs), [`Stock.cs`](examples/Stock.cs). How to install, and what a rattle
+line can say: [the front page](../../README.md).
+
+## In C#
+
+- `int` has 32 bits and goes round when it is full. The check follows it round, so a value that may go round does not meet a type by luck.
+- `/` and `%` cut towards 0.
+- `Math.Abs` of the lowest number throws, so that is a problem too.

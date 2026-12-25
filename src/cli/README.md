@@ -15,7 +15,7 @@ interfaces it changed, whose code reads those, and what two changes do to each o
 (`deps`, `impact`, `claim`, `merge-check`, `guard`; the section "Several agents on one code base" below).
 
 It answers in JSON (`--json`) or in a short text. It parses files only: nothing of the checked code is imported or
-run. It is one file, needs Python 3.12 or later and nothing else, and is private to this repository for now.
+run. It is one file, needs Python 3.12 or later and nothing else, and is built from this repository.
 
 > **State.** Built and tested on macOS: `cli/tests.py` ran under Python 3.15.3 and 3.12; the self-test and the
 > build (the same bytes) also under 3.13 and 3.14. **Windows and Linux have not run it yet**: the workflow in

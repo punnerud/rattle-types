@@ -7,6 +7,8 @@ Commands on this page and in the other pages below `src/` are run from this fold
 | `cli/` | the command `rtcheck`: build, tests, `go build`, `types`, `merge-check` |
 | `shared/` | the tree that all languages are lowered to, the obligations, and the proofs given to AnTT |
 | `pyport/`, `goport/`, `javaport/` (Java and Kotlin), `cport/`, `sqlport/` | one adapter per language |
+| `anyport/` | the reader for all 25 languages, the command `rattle-types`, merges by function, claims, the cache |
+| `rattle_types/` | what `pip` installs |
 | `mergekernel/` | the decision of `merge-check`, written and proved in Rattle |
 | `antt/` | the lemmas and the evaluator in AnTT |
 | `index/` | search by fingerprint |

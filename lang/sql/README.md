@@ -1,5 +1,25 @@
 # SQL
 
-Not a check of your queries. [`sqlport/`](../../src/sqlport/README.md) reads a subset of SQLite's `SELECT` into a tree with a stable
-hash, and treats a query planner's rewrites as claims: "these two trees give the same rows". Each is proved with Rattle's proof
-checker or only tested, and says which. `rtcheck check` does not read `.sql` files.
+Say in a comment above a function what its numbers may be:
+
+```sql
+-- rattle: (total: Money, seats: Seats) -> int
+create function each(total int, seats int) returns int language sql immutable
+return total / seats;
+```
+
+`Seats` is `1 <= self <= 500`, from the file [`rattle.types`](../rattle.types) that all languages share. So this never divides by zero, and
+neither does anything it calls. A caller that may give `0` is told so before the program runs.
+
+```sh
+rattle-types            # checks everything below this folder
+```
+
+Examples, each with mistakes put there on purpose (`want`): [`fares.sql`](examples/fares.sql), [`stock.sql`](examples/stock.sql). How to install, and what a rattle
+line can say: [the front page](../../README.md).
+
+## In SQL
+
+- PostgreSQL's `create function ... language sql immutable return ...`. `int` has 32 bits. A result that may not fit is a problem: the query would fail.
+- `case`, `least`, `greatest`, `cardinality` and items of arrays are read. Arrays start at 1; outside, SQL gives `NULL`, and here that is a problem.
+- Queries over tables are not checked. The rules of query plans are, in [`src/sqlport/`](../../src/sqlport/README.md).

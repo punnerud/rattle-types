@@ -31,6 +31,7 @@ import hashlib
 import http.server
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -65,6 +66,14 @@ def fault_of(f):
 @fault_of
 def none():
     pass
+
+@fault_of
+def climbs():                            # the search for the project's folder leaves the project's own git repository
+    import os, types
+    from app import multi
+    names = lambda m: {k: getattr(m, k) for k in dir(m) if not k.startswith("__")}
+    path = types.SimpleNamespace(**{**names(os.path), "exists": lambda p: os.path.basename(p) != ".git" and os.path.exists(p)})
+    multi.os = types.SimpleNamespace(**{**names(os), "path": path})
 
 @fault_of
 def diff_by_text():                      # "unchanged" taken from the text diff, not from the hash
@@ -168,7 +177,7 @@ class Tool:
         full = {**os.environ, **(env or {})}
         if not (env and info.ENV_INDEX in env):
             full.pop(info.ENV_INDEX, None)
-        p = subprocess.run(cmd + list(argv), cwd=cwd, env=full, capture_output=True)
+        p = subprocess.run(cmd + list(argv), cwd=cwd, env=full, capture_output=True, timeout=300)      # one that runs away is a failure, not a full disk
         return p.returncode, p.stdout, p.stderr
 
     def json(self, argv, cwd=None, env=None):
@@ -629,6 +638,21 @@ def check_exit(t, fx):
     return out
 
 
+def check_root(t, fx):
+    """A repository inside a folder that has a pyproject.toml of its own: --project takes the repository and nothing around it."""
+    outer = os.path.join(WORK, "fx", "outer")
+    inner = os.path.join(outer, "deps", "inner")
+    write(os.path.join(outer, "pyproject.toml"), "[project]\nname = 'outer'\n")
+    write(os.path.join(outer, "around.py"), "def around(a):\n    return a\n")
+    write(os.path.join(inner, "pkg", "one.py"), "def one(a: int) -> int:\n    return a + 1\n")
+    if not os.path.isdir(os.path.join(inner, ".git")):
+        git(inner, "init", "-q")
+    code, doc = t.json(["check", "pkg/one.py", "--project"], cwd=inner)
+    root = ((doc.get("project") or doc.get("checked_with") or {}).get("root") or "") if isinstance(doc, dict) else ""
+    root = root or next(iter(re.findall(r'"root": "([^"]*)"', json.dumps(doc))), "")
+    return [] if code == 0 and os.path.realpath(root) == os.path.realpath(inner) else [f"exit {code}, the root is {root!r} and not the inner repository"]
+
+
 def check_crash(t, fx):
     code, doc = t.json(["check", "sample.py"], cwd=fx["plain"])
     ok = code == 0 or (code == 3 and (doc.get("error") or {}).get("kind") == "internal" and doc.get("schema") == info.SCHEMA)
@@ -823,6 +847,7 @@ def main():
                 ("statuses: nothing is proved without a kernel; the header says so", lambda t: check_statuses(t, fx), ["planned_is_proved"]),
                 ("alone: no command opens a connection unless --index asks for one", lambda t: check_alone(t, fx), []),
                 ("exit statuses 0, 1 (--fail-on), 2 (usage, with a JSON error object)", lambda t: check_exit(t, fx), []),
+                ("--project stays inside the project's own git repository", lambda t: check_root(t, fx), ["climbs"]),
                 ("exit status 3 with a JSON error object when the tool fails", lambda t: check_crash(t, fx), []),
                 ("self-test passes and prints the pinned sample hash", lambda t: check_selftest(t, fx), ["other_hashing"]),
                 ("--jobs 2 (spawn) gives the same document", lambda t: check_jobs(t, fx), [])]

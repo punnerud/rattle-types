@@ -1,5 +1,18 @@
 # Kotlin
 
+<!-- shared -->
+There are two ways, and they can stand in the same project.
+
+**The comment that is the same in all 25 languages** (`rattle-types`, see [the front page](../../README.md)):
+
+```kotlin
+// rattle: (total: Money, seats: Seats) -> int
+fun each(total: Int, seats: Int): Int = total / seats
+```
+
+**The older way in Kotlin's own types** (`rtcheck`, one file built from `src/cli`). It reads more of the language, and is the rest of this page.
+<!-- /shared -->
+
 Write the condition above a value class with one integer:
 
 ```kotlin

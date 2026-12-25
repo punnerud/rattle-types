@@ -1,0 +1,64 @@
+# The 25 languages: the tests on three systems, and every example run by its own compiler on Linux. Everything downloaded is cached.
+name: languages
+on:
+  push:
+    branches: [main]
+    paths: ["src/anyport/**", "src/shared/**", "src/cli/**", "src/rattle_types/**", "lang/**", "pyproject.toml", "action.yml", ".github/workflows/languages.yml"]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: languages-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    defaults: {run: {shell: bash}}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.13", cache: pip, cache-dependency-path: pyproject.toml}
+      - run: pip install -q --disable-pip-version-check .
+      - name: The command that people install
+        run: rattle-types --version && rattle-types languages
+      - run: python src/cli/tests_languages.py
+      - name: The front page tells the truth
+        run: python src/anyport/progress.py --check
+  compilers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      LANG_TOOLS: ${{ github.workspace }}/.tools
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.13", cache: pip, cache-dependency-path: pyproject.toml}
+      - uses: actions/cache@v4
+        id: tools
+        with: {path: .tools, key: tools-1-dart-scala3.10.1-bun}
+      - name: Dart, Scala and Bun
+        if: steps.tools.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p .tools && cd .tools
+          curl -sfLo dart.zip https://storage.googleapis.com/dart-archive/channels/stable/release/latest/sdk/dartsdk-linux-x64-release.zip && unzip -q dart.zip && rm dart.zip
+          curl -sfL https://github.com/scala/scala3/releases/download/3.10.1/scala3-3.10.1.tar.gz | tar xz
+          curl -sfLo bun.zip https://github.com/oven-sh/bun/releases/latest/download/bun-linux-x64.zip && unzip -q bun.zip && rm bun.zip
+      - uses: actions/cache@v4
+        with: {path: ~/debs, key: debs-1-${{ runner.os }}-${{ github.run_id }}, restore-keys: "debs-1-${{ runner.os }}-"}
+      - name: R, Octave, Lua, Pascal and Fortran
+        run: |
+          mkdir -p ~/debs/partial && sudo apt-get update -q
+          sudo apt-get install -qy --no-install-recommends -o Dir::Cache::archives="$HOME/debs" r-base-core octave lua5.4 fp-compiler fp-units-math gfortran
+          sudo chown -R "$USER" ~/debs && rm -rf ~/debs/partial ~/debs/lock
+      - run: pip install -q --disable-pip-version-check .
+      - name: PostgreSQL
+        run: sudo systemctl start postgresql && sudo -u postgres createuser -s "$USER" && createdb t
+      - name: Every language by its own compiler
+        env: {LANG_PG: "postgresql:///t"}
+        run: python src/anyport/real.py --all

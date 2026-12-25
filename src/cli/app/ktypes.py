@@ -273,7 +273,7 @@ def comments_of(project, out):
     for f in project.files:
         for c in f.comments:
             body = c["text"].lstrip("/* \t")
-            if not body.startswith("rattle:"):
+            if not re.match(r"rattle:(?!\s*\()", body):
                 continue
             say = lambda what: out.append((f.path, c["line"], c["col"], what))
             m = re.fullmatch(r"//rattle:(type|trust|safe)(?:[ \t]+(.*?))?[ \t\r]*", c["text"])

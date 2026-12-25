@@ -1,4 +1,4 @@
-package main
+package examples
 
 // rattle: (base: Money, off: Percent) -> Money
 func fare(base, off int) int {
