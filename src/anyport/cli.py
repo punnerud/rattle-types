@@ -9,6 +9,7 @@
     rattle-types release [TARGET ...]       give it back (nothing named: all of yours)
     rattle-types prs                        in GitHub Actions: this pull request against the other open ones
     rattle-types merge-file O A B PATH      git's merge driver (init sets it up)
+    rattle-types translate FILE --to java   write the proved functions of a file in another language (--out PATH)
     rattle-types languages                  the languages, and the ending of their files
     rattle-types go build ...               and every other command of the older tool: `rattle-types help-all`
 
@@ -31,7 +32,7 @@ from . import agents, cache, check, merge
 from .profiles import ALL, BY
 
 SKIP = {".git", ".hg", ".svn", "__pycache__", "node_modules", ".venv", "venv", ".tox", ".mypy_cache", "target", "build", "dist", "scratch", "vendor"}
-VALUES = ("--antt", "--rattle", "--as", "--note", "--hours")
+VALUES = ("--antt", "--rattle", "--as", "--note", "--hours", "--to", "--out")
 
 
 class Usage(Exception):
@@ -447,7 +448,30 @@ def cmd_languages(args, opts):
     return 0
 
 
-COMMANDS = {"check": cmd_check, "init": cmd_init, "merge-check": cmd_merge_check, "merge-file": cmd_merge_file, "merge": cmd_merge, "claim": cmd_claim, "claims": cmd_claims, "release": cmd_release, "prs": cmd_prs, "languages": cmd_languages}
+def cmd_translate(args, opts):
+    """Only what is proved, here and in the other language, is written."""
+    from . import translate
+    to = opts.get("--to", "").lower()
+    to = {"js": "javascript", "ts": "typescript", "golang": "go", "py": "python"}.get(to, to)
+    if len(args) != 1 or to not in translate.TARGETS:
+        raise Usage(f"rattle-types translate FILE --to {'|'.join(translate.TARGETS)} [--out PATH]")
+    out = opts.get("--out")
+    if out and os.path.exists(out):
+        raise Usage(f"{out} is there already: nothing is written over")
+    text, refused, done = translate.translate(args[0], to, Judge(opts))
+    for line, name, why in refused:
+        print(f"not translated: {args[0]}:{line}: {name}: {why}", file=sys.stderr)
+    if done:
+        if out:
+            with open(out, "w", encoding="utf-8") as f:
+                f.write(text)
+        else:
+            sys.stdout.write(text)
+    print(f"{len(done)} function(s) translated to {to} and proved there too" + (f", {len(refused)} not" if refused else ""), file=sys.stderr)
+    return 1 if refused else 0
+
+
+COMMANDS = {"translate": cmd_translate, "check": cmd_check, "init": cmd_init, "merge-check": cmd_merge_check, "merge-file": cmd_merge_file, "merge": cmd_merge, "claim": cmd_claim, "claims": cmd_claims, "release": cmd_release, "prs": cmd_prs, "languages": cmd_languages}
 
 
 def main(argv=None):

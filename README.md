@@ -87,6 +87,26 @@ accept each proof too.
 
 The first `--full` fetches AnTT (48 MB, pinned by its SHA-256) and its libraries. Both caches stay: an unchanged function is not checked again.
 
+## Translate between languages
+
+```
+rattle-types translate shop.py --to go --out shop.go
+```
+
+The functions of a file are written in Python, JavaScript, TypeScript, Java, C or Go, from a file in one of them. Names and comments
+follow, and so does the `rattle:` line. **Only what is safe to translate is written:**
+
+- the function must be proved: no division by 0, no index outside a list, no number that leaves its range;
+- how a quotient and a rest round is written out where the two languages differ (`-7 // 2` is -4 in Python, `-7 / 2` is -3 in Go);
+- what is written is checked again as code of the new language, and is left out if it is not proved there too.
+
+A function that cannot be translated is named, with its line and the reason, and the command ends with 1. Today that is whole numbers,
+true and false, lists of numbers, `if`, loops and calls within one file. Text, records, objects, maps, errors that are thrown and lists
+that grow are not translated, and neither is a class, a `package` or an `import`: the result is the functions, not the program.
+
+[src/cli/tests_translate.py](src/cli/tests_translate.py) translates random functions, and translates them back, and compares the
+answers with each language's own compiler.
+
 ## Many people or agents at once
 
 Git merges lines. This merges functions, and then checks the result:
