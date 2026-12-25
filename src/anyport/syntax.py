@@ -544,7 +544,7 @@ class Moved:
 
 class Chain:
     """An `else if` clause, seen as an if whose else is what comes after it."""
-    is_named, type, is_extra, is_missing = True, "if_statement", False, False
+    is_named, type, is_extra, is_missing, parent = True, "if_statement", False, False, None
 
     def __init__(self, n, rest):
         self.n, self.rest = n, rest

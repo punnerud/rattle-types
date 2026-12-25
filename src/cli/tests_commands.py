@@ -155,6 +155,17 @@ def main():
             ok(f"{name}: and one that lets 0 through is stopped", code == 1 and "divisor" in out, out)
             os.remove(Path(lone.at, name))
 
+        # `else if` chains: one of these crashed the check
+        chains = {"a.py": "# rattle: (a: int) -> int\ndef f(a):\n    if a > 1:\n        return 1\n    elif a < 0:\n        return 2\n    else:\n        return 3\n",
+                  "a.js": "// rattle: (a: int) -> int\nfunction f(a) {\n    if (a > 1) {\n        return 1;\n    } else if (a < 0) {\n        return 2;\n    }\n    return 3;\n}\n",
+                  "a.rb": "# rattle: (a: int) -> int\ndef f(a)\n  if a > 1\n    1\n  elsif a < 0\n    2\n  else\n    3\n  end\nend\n",
+                  "a.sh": "# rattle: (a: int) -> int\nf() {\n  if (( $1 > 1 )); then\n    echo 1\n  elif (( $1 < 0 )); then\n    echo 2\n  else\n    echo 3\n  fi\n}\n"}
+        for name, code_ in chains.items():
+            lone.write(name, code_)
+            code, out = lone.tool()
+            ok(f"{name}: an if with another if after else is read", "Traceback" not in out and code in (0, 1) and (code == 0 or name == "a.sh"), out)
+            os.remove(Path(lone.at, name))
+
         # weak: what cannot be read is a warning, said aloud; what can be read is checked as ever
         (d / "soft").mkdir()
         soft = Repo(d / "soft", {"RATTLE_TYPES_CACHE": str(d / "cache")})
