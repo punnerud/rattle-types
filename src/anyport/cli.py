@@ -279,11 +279,17 @@ def common():
     return top, d
 
 
+def inside(top, target):
+    """FILE::FUNCTION with FILE counted from the top of the repository, however either was spelled: a short name of Windows, a link."""
+    path, sep, name = target.partition("::")
+    return os.path.relpath(os.path.realpath(path), os.path.realpath(top)) + sep + name
+
+
 def cmd_claim(args, opts):
     if not args:
         raise Usage("claim needs FILE::FUNCTION or FILE")
     top, d = common()
-    args = [os.path.relpath(os.path.abspath(a.partition("::")[0]), top) + "".join(a.partition("::")[1:]) for a in args]
+    args = [inside(top, a) for a in args]
     os.chdir(top)
     made, warn = agents.claim(d, who(opts), args, opts.get("--note", ""), float(opts.get("--hours", agents.HOURS)))
     for c in made:
@@ -295,7 +301,7 @@ def cmd_claim(args, opts):
 
 def cmd_release(args, opts):
     top, d = common()
-    args = [os.path.relpath(os.path.abspath(a.partition("::")[0]), top) + "".join(a.partition("::")[1:]) for a in args]
+    args = [inside(top, a) for a in args]
     gone = agents.release(d, who(opts), args)
     for c in gone:
         print(f"free: {c['target']}")
