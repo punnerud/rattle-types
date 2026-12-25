@@ -554,6 +554,17 @@ class Lower:
     def e_bin(self, e, env):
         _, op, l, r, n = e
         at = self.at(n)
+        if op in ("same", "differs", "join") or op == "*" and self.p.name == "julia":
+            (a, s), (b, t) = self.ex(l, env), self.ex(r, env)
+            if op in ("same", "differs"):
+                if not s == t == TEXT:
+                    raise Refused(n, f"{short(n)}: {say(s)} and {say(t)}")
+                return T.Cmp(a, ("eq" if op == "same" else "ne",), (b,), at=at), BOOL
+            if op == "join" or TEXT in (s, t):
+                # PHP, Lua and Perl write a whole number out by themselves; Julia's * takes two texts only
+                if not all(x == TEXT or op == "join" and whole(x) for x in (s, t)):
+                    raise Refused(n, f"{short(n)}: {say(s)} and {say(t)}")
+                return T.Make("text", (a, b), at=at), TEXT
         if op in BACK:
             (a, s), (b, t) = self.ex(l, env), self.ex(r, env)
             if whole(s) and whole(t):

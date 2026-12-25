@@ -184,7 +184,7 @@ class Syntax:
             while at[0] < len(parts) and level[parts[at[0]]] >= least:
                 op = parts[at[0]]
                 at[0] += 1
-                right, other = climb(level[op] + 1)
+                right, other = climb(level[op] + (op != "join" or self.p.name != "lua"))     # Lua's .. joins from the right
                 if op in COMPARES and left[0] == "bin" and left[1] in COMPARES and left[-1] is n:
                     raise Refused(n, f"{short(n)}: a comparison of a comparison")
                 left = (op, left, right, n) if op in ("and", "or") else ("bin", op, left, right, n)

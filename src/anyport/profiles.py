@@ -888,6 +888,11 @@ ALL = [
     P("ada", "Ada", (".adb",), "ada", "--", I32, "trap", base=1, calls_index=True, ignores_case=True, ops={"mod": "%", "rem": "%"}, native={"integer": I32, "long_long_integer": I64},
       known={"abs": "abs", "min": "min", "max": "max", "mod": "floormod", "rem": "truncmod", "'length": "len"}, hooks={"statement": words.ada_statement, "expression": words.ada_expression}),
 ]
+# Languages that join texts with an operator of their own, and how tightly it binds there; and Perl's comparisons of texts
+for _name, _ops in (("php", {".": "join"}), ("lua", {"..": "join"}), ("perl", {".": "join", "eq": "same", "ne": "differs"})):
+    _p = next(x for x in ALL if x.name == _name)
+    _p.ops = {**_p.ops, **_ops}
+    _p.level = {**_p.level, "join": _p.level["+"] - (0 if _name == "perl" else 0.5), "same": _p.level["=="], "differs": _p.level["!="]}
 for _p in ALL:                                                  # by the language's rules, or by what an x86 processor does with it
     _p.edge = {"csharp": "/%", "julia": "/", **dict.fromkeys(("c", "cpp", "objc", "swift", "rust", "fortran", "pascal", "zig"), "%")}.get(_p.name, "")
 BY = {p.name: p for p in ALL}

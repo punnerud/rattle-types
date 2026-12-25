@@ -321,6 +321,8 @@ def ends(p, t):
 def value(p, t, rnd):
     if t[0] == "opt":
         t = t[1]
+    if t[0] == "text":
+        return rnd.choice(("", "a", "group", "seat "))
     if t[0] == "list":
         return [value(p, t[1], rnd) for _ in range(rnd.choice((0, 1, 1, 2, 3, 5)))]
     if t[0] == "must":
