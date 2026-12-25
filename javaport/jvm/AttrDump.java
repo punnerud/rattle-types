@@ -185,6 +185,7 @@ public class AttrDump implements TreeDump.Hook {
                     }
                 }
             }
+            if (t instanceof JCMemberReference r && r.sym != null) sb.append(", \"sym\": ").append(sym(r.sym));
             if (t instanceof JCMethodInvocation c) {
                 sb.append(", \"call\": {\"varargs\": ").append(c.varargsElement != null);
                 Symbol s = TreeInfo.symbol(c.meth);

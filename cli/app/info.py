@@ -24,11 +24,11 @@ MANIFEST = {
     "pyport": ("__init__", "check", "core", "declared", "evaluate", "front", "lang", "layout", "loose", "mapkeys", "project", "refute"),
     "index": ("__init__", "coretree", "features", "files", "query", "store", "validate"),
     "goport": ("__init__", "godump", "golower", "planted", "proposed", "rules"),
-    "javaport": ("__init__", "jlower", "jvm_run", "klower", "ktdump", "planted", "proposed", "resolve", "rules"),
+    "javaport": ("__init__", "jcover", "jlower", "jvm_run", "klower", "ktdump", "planted", "proposed", "resolve", "rules"),
     "cport": ("__init__", "cdump", "clower", "planted", "proposed", "rules"),
 }
 READERS = {"gosrc/dump.go": "goport/gosrc/dump.go", "gosrc/types.go": "goport/gosrc/types.go",
-           "gosrc/facts.go": "goport/gosrc/facts.go", "jvm/TreeDump.java": "javaport/jvm/TreeDump.java",       # sources that native.py
+           "gosrc/facts.go": "goport/gosrc/facts.go", "jvm/TreeDump.java": "javaport/jvm/TreeDump.java", "jvm/AttrDump.java": "javaport/jvm/AttrDump.java",       # sources that native.py
            "jvm/KtDump.java": "javaport/jvm/KtDump.java"}                                                     # has compiled on the user's machine
 APP = ("__init__", "info", "source", "pyadapter", "languages", "indexio", "anttrun", "report", "selftest", "main", "native",
        "context", "gitio", "collide", "multi", "gobuild", "gomerge",
