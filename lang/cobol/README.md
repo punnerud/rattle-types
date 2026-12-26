@@ -43,5 +43,5 @@ line can say: [the front page](../../README.md).
 - `CALL` hands over an address. An argument with another `PICTURE` than the called program has is a problem, and so is a change of an argument.
 - `VALUE` does not count as setting an item, because `WORKING-STORAGE` keeps what the last call left there.
 - `/` keeps its decimals until the result is stored, so it is read last in a `COMPUTE`, in `DIVIDE`, and in `FUNCTION INTEGER` or `INTEGER-PART`.
-- Read: `COMPUTE`, `MOVE`, `ADD`, `SUBTRACT`, `MULTIPLY`, `DIVIDE`, `IF`, `PERFORM UNTIL` and `VARYING`, `CALL`, and tables with `OCCURS`. The name of a paragraph may stand there, but nothing can `PERFORM` it. Not yet: `EVALUATE`, files, `COPY`, decimals and text.
+- Read: `COMPUTE`, `MOVE`, `ADD`, `SUBTRACT`, `MULTIPLY`, `DIVIDE`, `IF`, `PERFORM UNTIL` and `VARYING`, `CALL`, and tables with `OCCURS`. The name of a paragraph may stand there, but nothing can `PERFORM` it. `EVALUATE` is read with `WHEN`, `THRU` and `OTHER`. Not yet: files, `COPY`, decimals and text.
 - `rattle-types translate PAYROLL.cbl --to python` writes a proved program as a function; the last name in `USING` becomes its result.

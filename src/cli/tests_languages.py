@@ -349,6 +349,31 @@ def check_found_by_agents():
         got = problems({text[0]: text[1].encode()})
         if bool(got) == fine:
             out.append(f"{name}: {got or 'accepted'}")
+    # a switch: a branch that is chosen by the value, and what could be taken for something else
+    c = "// rattle: (k: int) -> 0 <= self <= 30\nint f(int k) { int r = 0; %s return r; }\n"
+    for body, says in (("switch (k) { case 1: r = 10; break; case 2: case 3: r = 20; break; default: r = 30; }", None),
+                       ("switch (k) { case 1: r = 31; break; default: r = 30; }", "breaks its type"),
+                       ("switch (k) { case 1: r = 100; case 2: r = 20; break; default: r = 0; }", "runs on into the next one"),
+                       ("switch (k) { case 1: if (k > 0) { break; } r = 9; break; default: r = 1; }", "in the middle of the branch"),
+                       ("while (r < 5) { switch (k) { case 1: break; default: r = 1; } r += 1; }", None),
+                       ("switch (k) { case FOO: r = 1; break; default: r = 2; }", "only numbers, texts"),
+                       ("switch (k) { case 1: r = 1; break; case 1: r = 2; break; }", "two branches"), ("switch (g(k)) { case 1: r = 1; }", "put it in a variable"),
+                       ("switch (k) { case 0: break; default: r = 30 / k * 0; }", None), ("switch (k) { case 1: break; default: r = 30 / k * 0; }", "divisor may be 0")):
+        got = problems({"a.c": (c % body).encode()})
+        if (says is None) != (not got) or says and not any(says in x[3] for x in got):
+            out.append(f"switch, {body}: {got}")
+    line = "rattle: (k: int) -> 0 <= self <= 30\n"
+    for file, code, says in (
+            ("a.rs", "// " + line + "fn f(k: i32) -> i32 {\n    match k {\n        1 => 5,\n        x => x,\n    }\n}\n", "only numbers, texts"),
+            ("a.rs", "// " + line + "fn f(k: i32) -> i32 {\n    match k {\n        1 if k > 3 => 5,\n        _ => 0,\n    }\n}\n", "does not read"),
+            ("a.scala", "object A {\n  // " + line + "  def f(k: Int): Int = k match {\n    case 1 => 10\n  }\n}\n", "this error may be reached"),
+            ("a.php", "<?php\n// " + line + "function f(int $k): int { $r = 0; while ($r < 3) { switch ($k) { case 1: continue; default: $r = 3; } } return $r; }\n", "does not go on with the loop"),
+            ("a.go", "package a\n\n// " + line + "func f(k int) int {\n\tr := 0\n\tswitch k {\n\tcase 1:\n\t\tr = 100\n\t\tfallthrough\n\tcase 2:\n\t\tr = 20\n\t}\n\treturn r\n}\n", "fallthrough"),
+            ("a.cs", "class A {\n  // " + line + "  static int F(int k) { return k switch { > 5 => 10, _ => 0 }; }\n}\n", "does not read"),
+            ("a.sh", "# " + line + "f() {\n  local k=$1\n  case $k in\n    1) echo 10 ;;\n    *) echo 0 ;;\n  esac\n}\n", "does not read")):
+        got = problems({file: code.encode()})
+        if not any(says in x[3] for x in got):
+            out.append(f"switch, {file}, {says}: {got}")
     # numbers that are written out are counted in the language's int, also where the result goes into a wider one
     wide = {"A.java": "class A {\n  // rattle: (a: int) -> 0 <= self\n  static long f(int a) { return %s; }\n}\n",
             "a.c": "// rattle: (a: int) -> 0 <= self\nlong long f(int a) { return %s; }\n", "a.cpp": "// rattle: (a: int) -> 0 <= self\nlong long f(int a) { return %s; }\n",

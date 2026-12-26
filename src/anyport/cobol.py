@@ -15,7 +15,7 @@ from .words import Span, Words
 USAGE = {"COMP": "BINARY", "COMP-4": "BINARY", "BINARY": "BINARY", "COMP-5": "COMP-5", "COMP-3": "PACKED-DECIMAL", "PACKED-DECIMAL": "PACKED-DECIMAL", "DISPLAY": "DISPLAY",
          "COMPUTATIONAL": "BINARY", "COMPUTATIONAL-3": "PACKED-DECIMAL", "COMPUTATIONAL-4": "BINARY", "COMPUTATIONAL-5": "COMP-5"}
 NEVER = ("REDEFINES", "RENAMES", "EXTERNAL", "GLOBAL", "COPY", "REPLACE", "EXEC", "SPECIAL-NAMES", "DECLARATIVES", "ENTRY", "ALTER", "INITIAL", "RECURSIVE")
-STATEMENTS = "COMPUTE MOVE ADD SUBTRACT MULTIPLY DIVIDE IF ELSE END-IF PERFORM END-PERFORM CALL END-CALL GOBACK EXIT CONTINUE STOP END-COMPUTE END-ADD END-SUBTRACT END-MULTIPLY END-DIVIDE .".split()
+STATEMENTS = "COMPUTE MOVE ADD SUBTRACT MULTIPLY DIVIDE IF ELSE END-IF EVALUATE WHEN END-EVALUATE PERFORM END-PERFORM CALL END-CALL GOBACK EXIT CONTINUE STOP END-COMPUTE END-ADD END-SUBTRACT END-MULTIPLY END-DIVIDE .".split()
 KNOWN = {"mod": "floormod", "rem": "truncmod", "min": "min", "max": "max", "abs": "abs", "integer": "floor", "integer-part": "trunc"}
 
 
@@ -320,6 +320,8 @@ class Reader(Words):
             if not self.take("end-if") and self.peek() != ".":
                 raise Refused(self.here(), "an IF without its END-IF")
             return [("if", c, a, b, at())]
+        if w == "evaluate":
+            return self.evaluate(start)
         if w == "perform":
             return self.loop(start)
         if w == "call":
@@ -340,6 +342,38 @@ class Reader(Words):
             self.need("run")
             return [("stop", n)]
         raise Refused(n, f"`{text(n)[:30]}` is not read: a paragraph, or a statement that the checker does not know")
+
+    def evaluate(self, start):
+        """EVALUATE K or EVALUATE TRUE: the first WHEN that holds, and nothing if none does. WHENs above each other share what comes after."""
+        e = None if self.take("true") else self.data()
+        found, rest = [], None
+        while self.take("when"):
+            n, c = self.here(), None
+            if rest is not None:
+                raise Refused(n, "a WHEN after WHEN OTHER")
+            if self.take("other"):
+                rest = self.block("when", "end-evaluate")
+                continue
+            while True:
+                if e is None:
+                    one = self.either()
+                else:
+                    low = self.sum()
+                    if self.take("thru") or self.take("through"):
+                        one = "and", ("bin", ">=", e, low, n), ("bin", "<=", e, self.sum(), n), n
+                    else:
+                        one = "bin", "==", e, low, n
+                c = one if c is None else ("or", c, one, n)
+                if self.peek() != "when" or self.peek(1) == "other":
+                    break
+                self.next()
+            found.append((c, self.block("when", "end-evaluate"), n))
+        if not found or not self.take("end-evaluate") and self.peek() != ".":
+            raise Refused(self.here(), "an EVALUATE that is not read: WHEN with a number, THRU, a condition after EVALUATE TRUE, or OTHER, and END-EVALUATE")
+        out = rest or []
+        for c, body, n in reversed(found):
+            out = [("if", c, body, out, self.span(start))]
+        return out
 
     def after(self, w):
         if self.peek() in ("on", "size", "not", "rounded", "remainder"):

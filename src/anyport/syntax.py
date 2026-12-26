@@ -119,6 +119,8 @@ class Syntax:
         got = self.p.expression(self, n)
         if got is not None:
             return got
+        if cases.is_one(self, n):
+            return cases.value(self, n)
         role, k = self.what(n), self.kids(n)
         if role == "int":
             return self.number(n)
@@ -366,6 +368,8 @@ class Syntax:
         return out
 
     def stmt(self, n):
+        if cases.is_one(self, n):
+            return cases.statement(self, n)
         got = self.p.statement(self, n)
         if got is not None:
             return got
@@ -398,7 +402,7 @@ class Syntax:
                 raise Refused(n, "more than one result")
             return [("return", self.expr(rest[0]) if rest else None, n)]
         if role in ("break", "continue"):
-            if len([c for c in k if c.is_named]) and role == "break" and text(n).strip().lower() not in ("break", "last", "next"):
+            if len([c for c in k if c.is_named]) and role == "break" and text(n).strip(" ;\n").lower() not in ("break", "last", "next"):
                 raise Refused(n, short(n))
             return [("continue" if text(n).strip().lower() == "next" else role, n)]
         if role == "stop":
@@ -605,3 +609,6 @@ def walk(n):
     yield n
     for c in n.children:
         yield from walk(c)
+
+
+from . import cases  # noqa: E402  (it needs the names above)

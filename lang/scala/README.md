@@ -30,4 +30,4 @@ line can say: [the front page](../../README.md).
 
 - `int` has 32 bits and goes round when it is full. The check follows it round, so a value that may go round does not meet a type by luck.
 - `xs(i)` is read as an item where `xs` is a list in the rattle line.
-- The last expression is the result, `for (x <- xs)` and `0 until n` are read. Scala's own `match` is not read yet.
+- The last expression is the result, `for (x <- xs)` and `0 until n` are read. `match` is read for numbers, texts, true and false; one that can miss is an error.

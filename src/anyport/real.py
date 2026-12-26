@@ -42,6 +42,39 @@ OPS = {"add": "a + b", "sub": "a - b", "mul": "a * b", "quot": "a / b", "rest": 
        "least": "min(a, b)", "size": "abs(a)", "left": "a << b", "right": "a >> b", "loop": None}
 
 
+C_SWITCH = "{{\n  int k = a % 6, r = 7;\n  switch (k) {{\n    case 1: r = 10; break;\n    case 2: case 3: r = b; break;\n    case -1: return 4;\n    default: r = 0; break;\n  }}\n  return r;\n}}"
+C_SWITCH = C_SWITCH.replace("{{", "{").replace("}}", "}")
+# One function per language that chooses by the value of a number (cases.py): two values for a branch, a negative one, a range where there are any
+CHOICE = {
+    "c": "int pick_(int a, int b) " + C_SWITCH, "cpp": "int pick_(int a, int b) " + C_SWITCH, "objc": "int pick_(int a, int b) " + C_SWITCH,
+    "java": "static int pick(int a, int b) " + C_SWITCH + "\n\n// rattle: (a: int, b: int) -> int\nstatic int choose(int a, int b) { return switch (a % 6) { case 1 -> 10; case 2, 3 -> b; case -1 -> 4; default -> 0; }; }",
+    "csharp": "public static int pick(int a, int b) " + C_SWITCH + "\n\n// rattle: (a: int, b: int) -> int\npublic static int choose(int a, int b) { return (a % 6) switch { 1 => 10, 2 or 3 => b, -1 => 4, _ => 0 }; }",
+    "dart": "int pick(int a, int b) " + C_SWITCH.replace("a % 6", "a.remainder(6)").replace("int k = a.remainder(6), r = 7;", "int k = a > 5 ? 2 : a;\n  int r = 7;"),
+    "javascript": "function pick(a, b) " + C_SWITCH.replace("int k", "let k"), "typescript": "export function pick(a: number, b: number): number " + C_SWITCH.replace("int k", "let k"),
+    "php": "function pick_(int $a, int $b): int {\n  $r = 7;\n  switch ($a % 6) {\n    case 1: $r = 10; break;\n    case 2: case 3: $r = $b; break;\n    case -1: return 4;\n    default: $r = 0;\n  }\n  return $r;\n}"
+           "\n\n// rattle: (a: int, b: int) -> int\nfunction choose_(int $a, int $b): int { return match ($a % 6) { 1 => 10, 2, 3 => $b, -1 => 4, default => 0 }; }",
+    "python": "def pick(a, b):\n    r = 7\n    match a % 6:\n        case 1:\n            r = 10\n        case 2 | 3:\n            r = b\n        case 5:\n            return 4\n        case _:\n            r = 0\n    return r",
+    "ruby": "def pick_(a, b)\n  case a % 6\n  when 1 then 10\n  when 2..3 then b\n  when 4...5 then 4\n  else 0\n  end\nend",
+    "swift": "func pick(_ a: Int, _ b: Int) -> Int {\n  var r = 7\n  switch a % 6 {\n  case 1: r = 10\n  case 2...3: r = b\n  case -1, 5: return 4\n  default: r = 0\n  }\n  return r\n}",
+    "go": "func pick(a, b int) int {\n\tr := 7\n\tswitch a % 6 {\n\tcase 1:\n\t\tr = 10\n\tdefault:\n\t\tr = 0\n\tcase 2, 3:\n\t\tr = b\n\tcase -1:\n\t\treturn 4\n\t}\n\treturn r\n}"
+          "\n\n// rattle: (a: int, b: int) -> int\nfunc tests(a, b int) int {\n\tswitch {\n\tcase a > b, a == 3:\n\t\treturn 1\n\tcase a > 0:\n\t\treturn 2\n\t}\n\treturn 3\n}",
+    "kotlin": "fun pick(a: Int, b: Int): Int = when (a % 6) {\n    in 2..3 -> b\n    1 -> { 10 }\n    -1, 5 -> 4\n    else -> 0\n}\n\n// rattle: (a: int, b: int) -> int\n"
+              "fun tests(a: Int, b: Int): Int {\n    when {\n        a > b -> return 1\n        a > 0 -> return 2\n        else -> return 3\n    }\n}",
+    "scala": "def pick(a: Int, b: Int): Int = a % 6 match {\n  case 1 => 10\n  case 2 | 3 => b\n  case -1 => 4\n  case _ => 0\n}",
+    "powershell": "function Get-Ppick([int]$a, [int]$b) {\n    switch ($a % 6) {\n        1 { return 10 }\n        2 { return $b }\n        -1 { return 4 }\n        default { return 0 }\n    }\n}",
+    "rust": "fn pick(a: i64, b: i64) -> i64 {\n    match a % 6 {\n        1 => 10,\n        2..=3 => b,\n        -1 | 5 => 4,\n        _ => 0,\n    }\n}",
+    "zig": "pub fn pick(a: i64, b: i64) i64 {\n    return switch (a) {\n        1 => 10,\n        2...9 => b,\n        -1, 15 => 4,\n        else => 0,\n    };\n}",
+    "fortran": "integer function pick_(a, b)\n  integer, intent(in) :: a, b\n  integer :: k\n  k = mod(a, 6)\n  select case (k)\n  case (1)\n    pick_ = 10\n  case (2:3)\n    pick_ = b\n  case (-1, 5)\n    pick_ = 4\n  case default\n    pick_ = 0\n  end select\nend function",
+    "pascal": "function pick_(a, b: Integer): Integer;\nbegin\n  case a mod 6 of\n    1: Result := 10;\n    2..3: Result := b;\n    -1, 5: Result := 4;\n  else\n    Result := 0;\n  end;\nend;",
+    "ada": "function P_pick (A, B : Integer) return Integer is\nbegin\n   case A rem 6 is\n      when 1 => return 10;\n      when 2 .. 3 => return B;\n      when -1 | 5 => return 4;\n      when others => return 0;\n   end case;\nend P_pick;",
+    "matlab": "function r = pick_(a, b)\n  k = rem(a, 6);\n  switch k\n    case 1\n      r = 10;\n    case {2, 3}\n      r = b;\n    otherwise\n      r = 0;\n  end\nend",
+    "cobol": "       IDENTIFICATION DIVISION.\n       PROGRAM-ID. P-PICK.\n       DATA DIVISION.\n       WORKING-STORAGE SECTION.\n       01 K PIC S9(9) COMP-5.\n       LINKAGE SECTION.\n"
+             "       01 A PIC S9(9) COMP-5.\n       01 B PIC S9(9) COMP-5.\n       01 R PIC S9(9) COMP-5.\n       PROCEDURE DIVISION USING A B R.\n           COMPUTE K = FUNCTION REM(A, 6).\n"
+             "           EVALUATE K\n              WHEN 1\n                 MOVE 10 TO R\n              WHEN 2 THRU 3\n                 MOVE B TO R\n              WHEN -1\n              WHEN 5\n"
+             "                 MOVE 4 TO R\n              WHEN OTHER\n                 MOVE 0 TO R\n           END-EVALUATE.\n       END PROGRAM P-PICK.",
+}
+
+
 def probes(p):
     """The text of a file with one function per operator that the language has."""
     n, c = p.name, p.comment
@@ -137,7 +170,9 @@ def probes(p):
                  "       01 R PIC S9(9) COMP-5.\n       PROCEDURE DIVISION USING A B R.\n           COMPUTE R = {e}.\n       END PROGRAM P-{f}.",
     }[n]
     text = "\n\n".join(say + one.format(f=k, e=var(v) if n in ("php", "perl", "powershell") else v) for k, v in ex.items())
-    names = [f"{k}_" for k in ex]
+    if n in CHOICE:
+        text += "\n\n" + say + CHOICE[n]
+    names = [f"{k}_" for k in (*ex, *(['pick'] if n in CHOICE else []))]
     head, foot = {"php": ("<?php\n", ""), "java": ("final class Probe {\n", "\n}\n"), "csharp": ("using System;\npublic static class Probe {\n", "\n}\n"), "go": ("package examples\n\n", "\n"),
                   "scala": ("object Probe {\n", "\n}\n"), "lua": ("local M = {}\n\n", "\n\nreturn M\n"), "matlab": ("1;\n\n", "\n"), "fortran": ("module probe\n  implicit none\ncontains\n\n", "\nend module\n"),
                   "ada": ("package body Probe is\n\n", "\n\nend Probe;\n"),
