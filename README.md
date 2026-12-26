@@ -141,6 +141,23 @@ Go). It works in Python, Rust, Go, Swift, Java, TypeScript, JavaScript, C#, Kotl
 The method may only read them. It may not call code that is not checked, and in Java, C#, C++, Kotlin and Swift, where a field can be set
 without naming its object, no other function of yours. Checked code may not yet call such a method.
 
+## Errors that are caught
+
+`try` and `catch` are read in Python, JavaScript, TypeScript, Java, C#, C++, PHP, Kotlin, Dart and Ruby:
+
+```python
+# rattle: (total: Money, seats: int) -> int
+def each(total, seats):
+    try:
+        n = read_seats(seats)      # rattle:trust it reads a file, and may raise
+        return total // n
+    except ValueError:
+        return 0
+```
+
+Nobody knows how far a `try` came when it was cut short, so a handler may not use what the `try` sets. A mistake that the check finds,
+such as a division by zero, is still a mistake inside a `try`: test the number first. `finally`, `else`, filters and resources are refused.
+
 ## Neural networks
 
 Neural networks are treated as one more "language", with environments as SQL has: **PyTorch** is the only one so far.
@@ -202,23 +219,23 @@ caught errors, functions as values, and a place in the language's own build.
 SQL is PostgreSQL, [MySQL, MariaDB and SQLite](lang/sql/README.md#mysql-mariadb-and-sqlite).
 
 <!-- languages: written by src/anyport/progress.py -->
-1. [JavaScript](lang/javascript/README.md) 75%
+1. [JavaScript](lang/javascript/README.md) 80%
 2. [Python](lang/python/README.md) 90%
-3. [Java](lang/java/README.md) 75%
-4. [PHP](lang/php/README.md) 75%
-5. [C#](lang/csharp/README.md) 75%
-6. [TypeScript](lang/typescript/README.md) 75%
-7. [C++](lang/cpp/README.md) 75%
-8. [Ruby](lang/ruby/README.md) 70%
+3. [Java](lang/java/README.md) 80%
+4. [PHP](lang/php/README.md) 80%
+5. [C#](lang/csharp/README.md) 80%
+6. [TypeScript](lang/typescript/README.md) 80%
+7. [C++](lang/cpp/README.md) 80%
+8. [Ruby](lang/ruby/README.md) 75%
 9. [C](lang/c/README.md) 70%
 10. [Swift](lang/swift/README.md) 75%
 11. [Go](lang/go/README.md) 80%
 12. [R](lang/r/README.md) 65%
 13. [Shell](lang/shell/README.md) 65%
-14. [Kotlin](lang/kotlin/README.md) 75%
+14. [Kotlin](lang/kotlin/README.md) 80%
 15. [Scala](lang/scala/README.md) 70%
 16. [PowerShell](lang/powershell/README.md) 65%
-17. [Dart](lang/dart/README.md) 70%
+17. [Dart](lang/dart/README.md) 75%
 18. [Objective-C](lang/objc/README.md) 70%
 19. [Rust](lang/rust/README.md) 75%
 20. [SQL](lang/sql/README.md) 65%

@@ -256,6 +256,8 @@ def dart_statement(s, n):
         right = dart_chain(s, n, k[i + 1], k[i + 2:]) if len(k) > i + 2 else s.expr(k[i + 1])
         op = C_LIKE[text(k[i])]
         return [("set", left, right, None, n) if op == "=" else ("aug", left, op, right, n)]
+    if n.type == "local_variable_declaration" and len(s.kids(n)) == 1 and s.kids(n)[0].type == "initialized_variable_definition":
+        return dart_statement(s, s.kids(n)[0])
     if n.type == "initialized_variable_definition":
         k = [c for c in s.kids(n)]
         i = next((i for i, c in enumerate(k) if text(c) == "="), None)

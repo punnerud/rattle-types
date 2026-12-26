@@ -366,6 +366,10 @@ class Syntax:
         got = self.p.statement(self, n)
         if got is not None:
             return got
+        if n.type == "pass_statement":
+            return []
+        if n.type in ("try_statement", "try_expression", "begin", "try") and n.child_count > 1:
+            return self.caught(n)
         role, k = self.what(n), self.kids(n)
         if role == "block":
             return self.block(n)
@@ -407,6 +411,36 @@ class Syntax:
         if role is None and not k:
             return []
         return [("do", self.expr(n), n)]
+
+    HANDLERS = ("catch_clause", "except_clause", "catch_block", "rescue")
+
+    def caught(self, n):
+        """try and catch: ("try", body, handler, ..., n). A handler begins with the names that stand before its block."""
+        body, handlers, k = None, [], []
+        for c in self.kids(n):
+            k += self.kids(c) if c.type == "catch_clauses" else [c]
+        k = [c for c in k if c.type.lower().lstrip("k") not in ("try", "begin", "end")]
+        if n.type == "begin":                                  # Ruby: the statements stand in it without a block
+            at = next((i for i, c in enumerate(k) if c.type in ("rescue", "ensure", "else")), len(k))
+            body, k = k[:at], k[at:]
+        while k:
+            c = k.pop(0)
+            if self.what(c) == "block" and body is None and not handlers:
+                body = c
+                continue
+            if c.type not in self.HANDLERS:
+                raise Refused(c, f"`{short(c)}`: of an error that is caught, only try and catch are read")
+            inner = self.kids(c)
+            blocks = [x for x in inner if self.what(x) == "block"]
+            if not blocks and k and self.what(k[0]) == "block":        # Dart: the block stands beside it
+                blocks = [k.pop(0)]
+            if len(blocks) > 1 or any(x.type in ("catch_filter_clause", "case_block") for x in inner):
+                raise Refused(c, f"`{short(c)}`: this way of catching is not read")
+            names = {self.p.fold(text(x).lstrip("$")) for y in inner if y not in blocks for x in walk(y) if not x.children and re.fullmatch(r"\$?[A-Za-z_]\w*", text(x))}
+            handlers.append([("caught", tuple(sorted(names)), c), *(self.block(blocks[0]) if blocks else [])])
+        if not handlers:
+            raise Refused(n, "a try that catches nothing")
+        return [("try", self.body(body if isinstance(body, list) else [body] if body is not None else []), *handlers, n)]
 
     def effect(self, n):
         """A call that stands alone."""

@@ -185,6 +185,18 @@ def assigned(body, only=None):
     return out
 
 
+def pushed(body):
+    """The names of the lists that grow in these statements."""
+    out = set()
+    for s in body:
+        if s[0] == "push" and s[1][0] == "var":
+            out.add(s[1][1])
+        for x in s[1:-1]:
+            if isinstance(x, list):
+                out |= pushed(x)
+    return out
+
+
 class Lower:
     def __init__(self, profile, sig, name, node, resolve, result=None):
         """resolve(name, node) -> (unit, Signature) of a function that has a `rattle:` line, or raises Refused."""
@@ -251,6 +263,8 @@ class Lower:
             return [*front, ("return", s[1], s[-1])]
         if s[0] == "if" and s[3]:
             return [*front, ("if", s[1], self.last(s[2]), self.last(s[3]), s[-1])]
+        if s[0] == "try":
+            return [*front, ("try", *(self.last(x) for x in s[1:-1]), s[-1])]
         return body
 
     # ---- statements
@@ -330,6 +344,29 @@ class Lower:
         a, ea = self.block(then, yes)
         b, eb = self.block(other, no)
         return [T.If(tree, a, b, at=self.at(n))], self.join(ea, eb)
+
+    lost = frozenset()
+
+    def s_try(self, s, env):
+        """Nobody knows how far the body came when it is caught, so a handler knows nothing of what the body sets."""
+        _, body, *handlers, n = s
+        inner, after = self.block(body, env)
+        known = {x: t for x, t in env.items() if x not in assigned(body) and x not in pushed(body)}
+        out = []
+        self.lost, before = self.lost | (env.keys() - known.keys()), self.lost
+        for h in handlers:
+            tree, e = self.block(h, known)
+            out.append(((), None, tree))
+            after = self.join(after, e)
+        self.lost = before
+        return [T.Try(inner, tuple(out), (), (), at=self.at(n))], after
+
+    def s_caught(self, s, env):
+        _, names, n = s
+        for x in names:
+            if x in env or x in self.declared or x in self.sig.records:
+                raise Refused(n, f"{x} is a name of this function already")
+        return [], env
 
     def join(self, a, b):
         if a is None or b is None:
@@ -510,6 +547,8 @@ class Lower:
         if e[1] not in env:
             if e[1] in self.p.known:
                 return self.e_call(("call", e[1], (), e[-1]), env)
+            if e[1] in self.lost:
+                raise Refused(e[-1], f"{e[1]} is set in the try, and nobody knows how far that came")
             raise Refused(e[-1], f"{e[1]} is not set here on every path, or it is no name of this function")
         return self.read(e[1], env[e[1]], e[-1]), env[e[1]]
 
@@ -896,6 +935,9 @@ def flat(body):
         if s[0] == "if":
             yield from flat(s[2])
             yield from flat(s[3])
+        elif s[0] == "try":
+            for x in s[1:-1]:
+                yield from flat(x)
         elif s[0] in ("while", "range", "each"):
             for x in flat(s[2] if s[0] == "while" else s[-2]):
                 if x[0] not in ("break", "continue"):

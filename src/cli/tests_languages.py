@@ -95,7 +95,7 @@ def check_mutants(p, many):
                     try:
                         Contract(trees, c, rnd).call(unit, xs)
                     except meaning.Fault as e:
-                        if "too long" not in str(e):
+                        if "too long" not in str(e) and str(e) != "theirs":
                             fault = f"{g.name}({xs}): {e}"
                             break
                 seen += bad and fault is not None
@@ -120,6 +120,8 @@ class Contract(meaning.Run):
         if not self.deep:
             self.deep = True
             return super().call(unit, args)
+        if self.sigs[unit].trusted and self.rnd.random() < 0.4:  # what is trusted may throw, and a handler has to do with that
+            raise meaning.Thrown("theirs")
         t = self.sigs[unit].result
         while True:
             v = real.value(self.p, t, self.rnd)
@@ -285,6 +287,25 @@ def check_methods():
     return out
 
 
+def check_caught():
+    """After a try that was cut short, nothing that it sets is known; and what is not read of catching is refused."""
+    head = b"# rattle: (x: int) -> 1 <= self <= 9\n# rattle:trust it reads a file\ndef g(x):\n    raise ValueError\n\n"
+    tries = lambda first, inside, handler, after: b"def f(x):\n" + b"".join(b"    " + l + b"\n" for l in (first, b"try:", *(b"    " + i for i in inside), *handler, after))
+    out, catch = [], b"except ValueError:"
+    for what, code, fine in (("set in both", tries(b"n = 0", (b"n = g(x)",), (catch, b"    n = 1"), b"return 9 // n"), True),
+                             ("set in the try only", tries(b"n = 1", (b"n = 0", b"n = g(x)"), (catch, b"    pass"), b"return 9 // n"), False),
+                             ("used in the handler", tries(b"n = 1", (b"n = 0", b"n = g(x)"), (catch, b"    return 9 // n"), b"return 9 // n"), False),
+                             ("a list that grew", tries(b"n = [1]", (b"n.append(2)", b"x = g(x)"), (catch, b"    return n[1]"), b"return n[1]"), False),
+                             ("a division that is caught", tries(b"n = 1", (b"return 9 // x",), (b"except ZeroDivisionError:", b"    return 0"), b"return n"), False),
+                             ("the error takes a name", tries(b"n = 1", (b"g(x)",), (b"except ValueError as n:", b"    return 9 // n"), b"return 9 // n"), False),
+                             ("finally", tries(b"n = 1", (b"n = g(x)",), (catch, b"    n = 1", b"finally:", b"    n = 0"), b"return 9 // n"), False),
+                             ("else", tries(b"n = 1", (b"g(x)",), (catch, b"    return 0", b"else:", b"    n = 0"), b"return 9 // n"), False)):
+        got = problems({"a.py": head + b"# rattle: (x: int) -> int\n" + code})
+        if bool(got) == fine:
+            out.append(f"{what}: {got or 'accepted'}")
+    return out
+
+
 def problems_with(types, files):
     return cli.run(sorted(files.items()), cache.Off(), None, cli.Tree({"rattle.types": types.encode(), **files}))["problems"]
 
@@ -315,6 +336,9 @@ def main(argv):
         bad = check_methods()
         failed += len(bad)
         print(f"{'FAIL' if bad else 'ok  '}  methods that read fields of their object" + "".join("\n    " + x for x in bad))
+        bad = check_caught()
+        failed += len(bad)
+        print(f"{'FAIL' if bad else 'ok  '}  errors that are caught" + "".join("\n    " + x for x in bad))
     print(f"{failed} failure(s)")
     return 1 if failed else 0
 

@@ -8,6 +8,10 @@ class Fault(Exception):
     """An obligation of the tree does not hold on this input. The language may do anything here, so nothing is compared."""
 
 
+class Thrown(Fault):
+    """An error that the function throws itself. All other faults are what must not happen, caught or not."""
+
+
 class Leave(Exception):
     def __init__(self, how, value=None):
         self.how, self.value = how, value
@@ -70,7 +74,12 @@ class Run:
             case T.Break() | T.Continue():
                 raise Leave(type(s).__name__)
             case T.Raise():
-                raise Fault("panic")
+                raise Thrown("panic")
+            case T.Try(body=b, handlers=((_, _, h), *_)):      # the first handler takes it: any may, for all that is known here
+                try:
+                    self.block(b, env)
+                except Thrown:
+                    self.block(h, env)
             case _:
                 raise NotImplementedError(type(s).__name__)
 
