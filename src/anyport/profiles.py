@@ -212,6 +212,8 @@ def dart_chain(s, n, first, rest):
             return "call", text(first), args, n
         if text(front[-1]).startswith("."):
             return "method", dart_chain(s, n, first, front[:-1]), text(front[-1]).lstrip("."), args, n
+    if t == "!":
+        return "sure", dart_chain(s, n, first, front), n
     if re.fullmatch(r"\.\w+", t):
         return "method", dart_chain(s, n, first, front), t[1:], (), n
     raise Refused(n, short(n))
@@ -225,6 +227,8 @@ def dart_expression(s, n):
         whole = dart_chain(s, n, k[j - 1], k[j:end])
         if j == 1 and end == len(k):
             return whole
+        if j == 1 and end == len(k) - 2 and text(k[end]) == "??":
+            return "maybe", whole, s.expr(k[-1]), n
         if j == 1 and end == len(k) - 2:
             return s.binary(s.ops[text(k[end])], *[None] * 2, n) if False else ("bin", s.ops[text(k[end])], whole, s.expr(k[-1]), n) if s.ops[text(k[end])] not in ("and", "or") else (s.ops[text(k[end])], whole, s.expr(k[-1]), n)
         if j == 3 and end == len(k):
@@ -240,6 +244,11 @@ def dart_expression(s, n):
 
 
 def dart_statement(s, n):
+    if n.type == "if_statement":                               # the parts of `m.has(k)` stand loose between its parentheses
+        inside = [c for c in n.children if c.type not in ("if", "(", ")", "else") and n.field_name_for_child(n.children.index(c)) not in ("consequence", "alternative")]
+        if len(inside) > 1 and all(c.type == "selector" for c in inside[1:]):
+            other = n.child_by_field_name("alternative")
+            return [("if", dart_chain(s, n, inside[0], inside[1:]), s.block(n.child_by_field_name("consequence")), s.block(other) if other is not None else [], n)]
     if n.type == "expression_statement":
         k = s.kids(n)
         if any(c.type == "selector" for c in k):
@@ -572,6 +581,9 @@ def powershell_expression(s, n):
         return "call", s.p.fold(text(c[0])), tuple(s.expr(a) for a in args), n
     if n.type == "member_access":
         return "method", s.expr(k[0]), text(k[-1]).lower().lstrip("."), (), n
+    if n.type == "invokation_expression" and len(k) == 4 and text(k[1]) == ".":
+        args = next((c for c in walk(k[3]) if c.type == "argument_expression_list"), None)
+        return "method", s.expr(k[0]), text(k[2]).lower(), tuple(s.expr(a) for a in s.named(args)) if args is not None else (), n
 
 
 def bash_arith(s, n):
@@ -961,6 +973,15 @@ def powershell_text(s, n):
         return "text", text(n), n
 
 
+def java_boxed(s, n):
+    """An Integer is an object: == asks whether two of them are the same object."""
+    if n.type == "local_variable_declaration" and (t := n.child_by_field_name("type")) is not None:
+        if re.fullmatch(r"(java\.lang\.)?(Integer|Long|Short|Byte|Character|Boolean)", text(t)):
+            raise Refused(n, f"{text(t)}: == compares such objects and not their values. Write int, long or boolean")
+        if text(t) == "var" and re.search(r"\.\s*get(OrDefault)?\s*\(", text(n)):
+            raise Refused(n, "var of what a map gives is an object, and == would compare objects. Write int, long or boolean")
+
+
 def zig_text(s, n):
     if n.type == "SuffixExpr" and (m := re.fullmatch(r'std\.mem\.eql\(\s*u8\s*,\s*(\w+|"[^"\\]*")\s*,\s*(\w+|"[^"\\]*")\s*\)', text(n))):
         return "bin", "same", *(("text", x, n) if x.startswith('"') else ("var", x, n) for x in m.groups()), n
@@ -977,6 +998,9 @@ def bash_text(s, n):
 
 also("shell", bash_text)
 also("zig", zig_text)
+also("java", java_boxed)
+_p = next(x for x in ALL if x.name == "java")
+_p.hooks = {**_p.hooks, "statement": lambda s, n, old=_p.hooks.get("statement"): java_boxed(s, n) or (old(s, n) if old else None)}
 also("rust", rust_format)
 also("objc", objc_text)
 also("cpp", cpp_text)

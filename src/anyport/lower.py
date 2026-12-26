@@ -14,11 +14,12 @@ from shared import refine
 from shared import tree as T
 from shared.types import Ty
 
+from . import maps
 from .syntax import FITS_IN, Refused, place, short, text
 
 BOOL, TEXT, FLOAT, NONE, LIT = ("bool",), ("text",), ("float",), ("none",), ("lit",)
 JOINS = ("javascript", "typescript", "java", "csharp", "kotlin", "scala")      # "a" + 1 is a text there
-KINDS = {"int": "int", "must": "int", "lit": "int", "bool": "bool", "text": "text", "float": "float", "none": "none", "list": "list"}
+KINDS = {"int": "int", "must": "int", "lit": "int", "bool": "bool", "text": "text", "float": "float", "none": "none", "list": "list", "map": "map"}
 WIDTHS = {f"{c}{b}": ("int", b, c == "i") for c in "iu" for b in (8, 16, 32, 64)}
 LONGEST = 2 ** 31 - 1              # taken for granted, and written down in languages/README.md: no list has more items
 BACK = {"==": "eq", "!=": "ne", "<": "lt", "<=": "le", ">": "gt", ">=": "ge"}
@@ -45,11 +46,14 @@ def ty(t):
     if t[0] == "opt":
         x = ty(t[1])
         return Ty(x.kind, True, x.items, x.item)
+    if t[0] == "map":
+        return Ty("map", item=ty(t[2]))
     return Ty("list", item=ty(t[1])) if t[0] == "list" else Ty(KINDS[t[0]])
 
 
 def say(t):
-    return {"int": lambda: "int", "lit": lambda: "int", "must": lambda: t[1], "list": lambda: f"[{say(t[1])}]", "opt": lambda: f"{say(t[1])}?"}.get(t[0], lambda: t[0])()
+    return {"int": lambda: "int", "lit": lambda: "int", "must": lambda: t[1], "list": lambda: f"[{say(t[1])}]", "opt": lambda: f"{say(t[1])}?",
+            "map": lambda: f"[{t[1]}: {say(t[2])}]"}.get(t[0], lambda: t[0])()
 
 
 def parts(s):
@@ -99,6 +103,13 @@ class Signature:
                     raise BadLine(f"`{part.strip()}`: a field is a whole number, a bool or a text")
                 fields.append((m[1], t))
             return "record", tuple(fields)
+        if m := re.fullmatch(r"\[\s*(text|int)\s*:\s*(.+?)\s*\]", s):
+            if who is None:
+                raise BadLine(f"`{s}`: a map is only for a parameter")
+            t = self.type(m[2], types, default)
+            if t[0] not in ("int", "must", "bool", "text"):
+                raise BadLine(f"`{s}`: a map of {say(t)} is not read")
+            return "map", m[1], t
         if s.endswith("?"):
             return "opt", self.type(s[:-1], types, default)
         if m := re.fullmatch(r"\[\s*(.+?)\s*(?:;\s*(\w+)\s*)?\]", s):
@@ -147,7 +158,7 @@ class Signature:
     def native(self, name, t):
         """The width that the language's own declaration gives a parameter."""
         def put(x):
-            return ("must", *x[1:3], *t[1:]) if x[0] == "must" else t if x[0] == "int" else (x[0], put(x[1])) if x[0] in ("list", "opt") else x
+            return ("must", *x[1:3], *t[1:]) if x[0] == "must" else t if x[0] == "int" else (x[0], put(x[1])) if x[0] in ("list", "opt") else (*x[:2], put(x[2])) if x[0] == "map" else x
         self.params = [(p, put(x) if p == name else x) for p, x in self.params]
 
     def face(self):
@@ -292,8 +303,8 @@ class Lower:
         x = target[1]
         if x in self.declared:
             t = self.declared[x]
-            if t[0] == "list":
-                raise Refused(n, f"{x} is a list parameter and gets another list")
+            if t[0] in ("list", "map"):
+                raise Refused(n, f"{x} is a {t[0]} parameter and gets another {t[0]}")
             tree = self.give(e, env, t, x)
         elif x == self.out:
             t = self.sig.result
@@ -302,6 +313,8 @@ class Lower:
             tree, t = self.ex(e, env)
             if t == FLOAT or t == NONE:
                 raise Refused(n, f"{x} is {say(t)}: only whole numbers, bools, texts and lists are read")
+            if t[0] == "map":
+                raise Refused(n, f"{x} would be another name for the same map")
             if t[0] == "list" and e[0] in ("var", "if"):
                 raise Refused(n, f"{x} would be another name for the same list")
             if kind and t[0] in ("lit", "int", "must"):
@@ -501,6 +514,8 @@ class Lower:
         if e[0] == "bin" and e[1] in ("==", "!=") and ("none" in (e[2][0], e[3][0])):
             x = e[3] if e[2][0] == "none" else e[2]
             t = env.get(x[1]) if x[0] == "var" else None
+            if t is None and (tree := maps.against_nothing(self, e, env)) is not None:
+                return tree, dict(env), dict(env)
             if t is None or t[0] != "opt":
                 raise Refused(n, f"{short(n)}: it is never missing")
             tree = T.Cmp(T.Name(x[1], "local", at=at), ("same" if e[1] == "==" else "notsame",), (T.Const(None, at=at),), at=at)
@@ -581,7 +596,7 @@ class Lower:
         n, got = e[-1], [self.ex(x, env) for x in e[1]]
         ts = {base(t) for _, t in got}
         t = next(iter(ts - {LIT}), self.p.int)
-        if ts - {LIT, t} or t[0] in ("list", "none", "float", "opt"):
+        if ts - {LIT, t} or t[0] in ("list", "none", "float", "opt", "map"):
             raise Refused(n, f"the list {short(n)}")
         return T.Make("list", tuple(x for x, _ in got), at=self.at(n)), ("list", t)
 
@@ -590,11 +605,20 @@ class Lower:
         (a, s), (b, t) = self.ex(e[2], yes), self.ex(e[3], no)
         if whole(s) and whole(t):
             r = self.widen(s, t, e[-1])
-        elif s == t and s[0] != "list":
+        elif s == t and s[0] not in ("list", "map"):
             r = s
         else:
             raise Refused(e[-1], f"{short(e[-1])} is of two types")
         return T.Choose(c, a, b, at=self.at(e[-1])), r
+
+    def e_maybe(self, e, env):
+        return maps.maybe(self, e, env)
+
+    def e_sure(self, e, env):
+        return maps.sure(self, e, env)
+
+    def e_inside(self, e, env):
+        return maps.inside(self, e, env)
 
     def e_and(self, e, env):
         return self.cond(e, env)[0], BOOL
@@ -687,6 +711,8 @@ class Lower:
                     raise Refused(n, f"{short(n)}: {say(s)} and {say(t)}")
                 return T.Make("text", (a, b), at=at), TEXT
         if op in BACK:
+            if self.p.name == "java" and op in ("==", "!=") and maps.boxed(self, l, env) and maps.boxed(self, r, env):
+                raise Refused(n, f"{short(n)}: this asks whether two objects are the same one, not whether their values are equal. Put one of them in an int first")
             (a, s), (b, t) = self.ex(l, env), self.ex(r, env)
             if whole(s) and whole(t):
                 if s != LIT and t != LIT:
@@ -763,6 +789,8 @@ class Lower:
 
     def place_of(self, e, env):
         seq, t = self.ex(e[1], env)
+        if t[0] == "map":
+            raise Refused(e[-1], f"{short(e[-1])}: a map is only read, not changed")
         i, ti = self.number(e[2], env)
         if t[0] != "list":
             raise Refused(e[-1], f"{short(e[-1])}: an item of {say(t)}")
@@ -771,6 +799,8 @@ class Lower:
         return seq, i, t[1]
 
     def e_index(self, e, env):
+        if (got := maps.read(self, e, env)) is not None:
+            return got
         seq, i, t = self.place_of(e, env)
         item = T.Typed(T.Item(seq, i, at=self.at(e[-1])), (ty(t), (("declared", f"the items of the list are {say(t)}"),)), at=self.at(e[-1]))
         return self.known(item, t, e[-1]), t
@@ -781,6 +811,8 @@ class Lower:
             if name not in dict(self.sig.records[x[1]]):
                 raise Refused(n, f"{x[1]} has no field {name} in its line")
             return self.e_var(("var", f"{x[1]}__{name}", n), env)
+        if (got := maps.read(self, e, env)) is not None:
+            return got
         how = self.p.methods.get(name)
         if how is None and x[0] == "var" and x[1] in env:
             raise Refused(n, f"{short(n)}: the checker does not know .{name}")
@@ -796,6 +828,8 @@ class Lower:
 
     def e_call(self, e, env):
         _, name, args, n = e
+        if (got := maps.read(self, e, env)) is not None:
+            return got
         if self.p.known.get(name) == "sametext" and len(args) >= 2:          # strcmp of MATLAB; std.mem.eql of Zig, after the type
             return self.e_bin(("bin", "same", *args[-2:], n), env)
         if self.p.known.get(name) == "jointext" and len(args) == 2:
@@ -847,7 +881,7 @@ class Lower:
         one = lambda: self.number(args[0], env)
         if how in ("len", "last") and len(args) == 1:
             seq, t = self.ex(args[0], env)
-            if t[0] != "list":
+            if t[0] != "list" and not (t[0] == "map" and how == "len"):
                 raise Refused(n, f"{short(n)}: the length of {say(t)}")
             size = refine.Known(T.Prim("len", (seq,), at=at), "a length", (("ge", 0), ("le", LONGEST)), at=at)
             return (size if how == "len" else T.Op("sub", size, T.Const(1, at=at), at=at)), self.p.len

@@ -374,6 +374,28 @@ def check_found_by_agents():
         got = problems({file: code.encode()})
         if not any(says in x[3] for x in got):
             out.append(f"switch, {file}, {says}: {got}")
+    # maps: a value is read only where its key is there
+    for args, body, says in (("m, k, j", "return m[k]", "the key may not be there"), ("m, k, j", "if k in m:\n        return m[j]\n    return 0", "the key may not be there"),
+                             ("m, k, j", "if k in m:\n        k = j\n        return m[k]\n    return 0", "the key may not be there"), ("m, k, j", "if k not in m:\n        return 0\n    return m[k]", None),
+                             ("m, k, j", "if k in m or j in m:\n        return m[k]\n    return 0", "the key may not be there"), ("m, k, j", "return m.get(k)", "may be missing"),
+                             ("m, k, j", "return m.get(k, 200)", "breaks its type"), ("m, k, j", "m[k] = 5\n    return 0", "only read"), ("m, k, j", "q = m\n    return 0", "another name for the same map"),
+                             ("m, k, j", "if 3 in m:\n        return m[3]\n    return 0", "the keys are text"), ("m, k, j", "if k in m and j in m:\n        return min(m[k], m[j])\n    return 0", None),
+                             ("m, k, j", "if k in m:\n        x = drop(m)\n        return m[k]\n    return 0", "the key may not be there")):
+        got = problems({"a.py": ("# rattle:trust it takes keys away\n# rattle: (m: [text: 0 <= self <= 100]) -> int\ndef drop(m):\n    m.clear()\n    return 0\n\n\n"
+                                 f"# rattle: (m: [text: 0 <= self <= 100], k: text, j: text) -> 0 <= self <= 100\ndef f({args}):\n    {body}\n").encode()})
+        if (says is None) != (not got) or says and not any(says in x[3] for x in got):
+            out.append(f"map, {body}: {got}")
+    line = "// rattle: (m: [text: int], k: text, j: text) -> int\n"
+    for file, code, says in (("a.cpp", line + "int f(std::map<std::string, int>& m, const std::string& k, const std::string& j) { return m[k]; }\n", "of a map only"),
+                             ("a.kt", line + "fun f(m: Map<String, Int>, k: String, j: String): Int { return m[k] }\n", "may be missing"),
+                             ("a.js", line + "function f(m, k, j) { return m[k]; }\n", "of a map only"), ("a.js", line + "function f(m, k, j) { return m.get(k) ?? 7 + 1; }\n", "put parentheses"),
+                             ("A.java", "class A {\n" + line + "static int f(Map<String, String> m, String k, String j) { return 0; }\n}\n", "no whole number"),
+                             ("A.java", "class A {\n" + line + "static int f(Map<String, Integer> m, String k, String j) { if (m.containsKey(k) && m.containsKey(j) && m.get(k) == m.get(j)) { return 1; } return 0; }\n}\n", "two objects"),
+                             ("A.java", "class A {\n// rattle: (a: int) -> int\nstatic int f(int a) { Integer x = a; Integer y = a; return x == y ? 1 : 0; }\n}\n", "compares such objects"),
+                             ("a.c", line + "int f(int m, int k, int j) { return 0; }\n", "maps are not read in C")):
+        got = problems({file: code.encode()})
+        if not any(says in x[3] for x in got):
+            out.append(f"map, {file}, {says}: {got}")
     # numbers that are written out are counted in the language's int, also where the result goes into a wider one
     wide = {"A.java": "class A {\n  // rattle: (a: int) -> 0 <= self\n  static long f(int a) { return %s; }\n}\n",
             "a.c": "// rattle: (a: int) -> 0 <= self\nlong long f(int a) { return %s; }\n", "a.cpp": "// rattle: (a: int) -> 0 <= self\nlong long f(int a) { return %s; }\n",

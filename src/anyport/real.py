@@ -75,6 +75,44 @@ CHOICE = {
 }
 
 
+# One that asks a map: a key that is tested first, one with something said instead, and how many there are
+LOOKS = {
+    "python": "def look(m, a):\n    if \"a\" in m and a > 0:\n        return m[\"a\"]\n    return m.get(\"b\", 7) if a != 0 else len(m)",
+    "javascript": "function look(m, a) {\n  if (m.has(\"a\") && a > 0) { return m.get(\"a\"); }\n  if (a === 0) { return m.size; }\n  return m.get(\"b\") ?? 7;\n}",
+    "typescript": "export function look(m: Map<string, number>, a: number): number {\n  if (m.has(\"a\") && a > 0) { return m.get(\"a\")!; }\n  if (a === 0) { return m.size; }\n  return m.get(\"b\") ?? 7;\n}",
+    "java": "static int look(java.util.Map<String, Integer> m, int a) {\n  if (m.containsKey(\"a\") && a > 0) { return m.get(\"a\"); }\n  if (a == 0) { return m.size(); }\n  return m.getOrDefault(\"b\", 7);\n}",
+    "csharp": "public static int look(System.Collections.Generic.Dictionary<string, int> m, int a) {\n  if (m.ContainsKey(\"a\") && a > 0) { return m[\"a\"]; }\n  if (a == 0) { return m.Count; }\n"
+              "  return m.GetValueOrDefault(\"b\", 7);\n}",
+    "kotlin": "fun look(m: Map<String, Int>, a: Int): Int {\n    if (\"a\" in m && a > 0) { return m.getValue(\"a\") }\n    if (a == 0) { return m.size }\n    if (m[\"c\"] != null) { return m[\"c\"]!! }\n    return m[\"b\"] ?: 7\n}",
+    "go": "func look(m map[string]int, a int) int {\n\tif a == 0 {\n\t\treturn len(m)\n\t}\n\treturn m[\"a\"]\n}",
+    "ruby": "def look_(m, a)\n  return m[\"a\"] if m.key?(\"a\") && a > 0\n  return m.size if a == 0\n  m.fetch(\"b\", 7)\nend",
+    "php": "function look_(array $m, int $a): int {\n  if (isset($m[\"a\"]) && $a > 0) { return $m[\"a\"]; }\n  if ($a == 0) { return count($m); }\n  return $m[\"b\"] ?? 7;\n}",
+    "swift": "func look(_ m: [String: Int], _ a: Int) -> Int {\n  if m[\"a\"] != nil && a > 0 { return m[\"a\"]! }\n  if a == 0 { return m.count }\n  return m[\"b\"] ?? 7\n}",
+    "rust": "fn look(m: &std::collections::HashMap<&str, i64>, a: i64) -> i64 {\n    if m.contains_key(\"a\") && a > 0 {\n        return m[\"a\"];\n    }\n    7\n}",
+    "scala": "def look(m: Map[String, Int], a: Int): Int = {\n  if (m.contains(\"a\") && a > 0) m(\"a\") else if (a == 0) m.size else m.getOrElse(\"b\", 7)\n}",
+    "dart": "int look(Map<String, int> m, int a) {\n  if (m.containsKey(\"a\")) { return m[\"a\"]!; }\n  if (a == 0) { return m.length; }\n  return m[\"b\"] ?? 7;\n}",
+    "julia": "function look_(m::Dict{String,Int}, a::Int)\n    if haskey(m, \"a\") && a > 0\n        return m[\"a\"]\n    end\n    return get(m, \"b\", 7)\nend",
+    "powershell": "function Get-Plook([hashtable]$m, [int]$a) {\n    if ($m.ContainsKey(\"a\") -and $a -gt 0) { return $m[\"a\"] }\n    if ($a -eq 0) { return $m.Count }\n    return 7\n}",
+    "cpp": "int look_(const std::map<std::string, int>& m, int a) {\n  if (m.contains(\"a\") && a > 0) { return m.at(\"a\"); }\n  return 7;\n}",
+}
+
+
+def table(p, m):
+    """A map from texts to numbers, as the language writes it."""
+    n, some = p.name, [(f'"{k}"', number(p, v)) for k, v in m.items()]
+    way = {"python": ("{", ": ", "}"), "javascript": ("new Map([", None, "])"), "java": ("java.util.Map.of(", ", ", ")"), "kotlin": ("mapOf<String, Int>(", " to ", ")"),
+           "csharp": ("new System.Collections.Generic.Dictionary<string, int>{", None, "}"), "go": ("map[string]int{", ": ", "}"), "ruby": ("{", " => ", "}"), "php": ("[", " => ", "]"),
+           "rust": ("&std::collections::HashMap::from([", None, "])"), "scala": ("Map[String, Int](", " -> ", ")"), "dart": ("<String, int>{", ": ", "}"), "julia": ("Dict{String,Int}(", " => ", ")"),
+           "powershell": ("@{", " = ", "}"), "cpp": ("std::map<std::string, int>{", None, "}")}
+    if n == "swift":
+        return "[" + (", ".join(f"{k}: {v}" for k, v in some) or ":") + "]"
+    if n == "typescript":
+        return "new Map<string, number>([" + ", ".join(f"[{k}, {v}]" for k, v in some) + "])"
+    a, mid, b = way[n]
+    pair = {"javascript": "[{}, {}]", "rust": "({}, {})"}.get(n, "{{{}, {}}}") if mid is None else "{}" + mid + "{}"
+    return a + ("; " if n == "powershell" else ", ").join(pair.format(k, v) for k, v in some) + b
+
+
 def probes(p):
     """The text of a file with one function per operator that the language has."""
     n, c = p.name, p.comment
@@ -172,8 +210,10 @@ def probes(p):
     text = "\n\n".join(say + one.format(f=k, e=var(v) if n in ("php", "perl", "powershell") else v) for k, v in ex.items())
     if n in CHOICE:
         text += "\n\n" + say + CHOICE[n]
+    if n in LOOKS:
+        text += f"\n\n{c} rattle: (m: [text: int], a: int) -> int\n" + LOOKS[n]
     names = [f"{k}_" for k in (*ex, *(['pick'] if n in CHOICE else []))]
-    head, foot = {"php": ("<?php\n", ""), "java": ("final class Probe {\n", "\n}\n"), "csharp": ("using System;\npublic static class Probe {\n", "\n}\n"), "go": ("package examples\n\n", "\n"),
+    head, foot = {"php": ("<?php\n", ""), "java": ("final class Probe {\n", "\n}\n"), "csharp": ("using System;\nusing System.Collections.Generic;\npublic static class Probe {\n", "\n}\n"), "go": ("package examples\n\n", "\n"),
                   "scala": ("object Probe {\n", "\n}\n"), "lua": ("local M = {}\n\n", "\n\nreturn M\n"), "matlab": ("1;\n\n", "\n"), "fortran": ("module probe\n  implicit none\ncontains\n\n", "\nend module\n"),
                   "ada": ("package body Probe is\n\n", "\n\nend Probe;\n"),
                   "objc": ("#import <Foundation/Foundation.h>\n\n", "\n"),
@@ -207,7 +247,7 @@ def items(p, xs):
 def program(p, stem, text, calls, d):
     """Writes the files; the command that prints one answer per line is the result."""
     n = p.name
-    args = [(f, [items(p, a) if isinstance(a, list) else number(p, a) for a in xs]) for f, xs in calls]
+    args = [(f, [items(p, a) if isinstance(a, list) else table(p, a) if isinstance(a, dict) else number(p, a) for a in xs]) for f, xs in calls]
     dot = lambda form, sep=", ": "\n".join(form.format(f=f, a=sep.join(a)) for f, a in args)
 
     def put(name, s):
@@ -246,9 +286,9 @@ def program(p, stem, text, calls, d):
     if n == "objc" and sys.platform != "darwin":
         raise FileNotFoundError("Foundation (a Mac)")
     if n in ("c", "cpp", "objc"):
-        ext, cc = {"c": ("c", "cc"), "cpp": ("cpp", "c++ -std=c++17"), "objc": ("m", "clang")}[n]
+        ext, cc = {"c": ("c", "cc"), "cpp": ("cpp", "c++ -std=c++20"), "objc": ("m", "clang")}[n]
         cc = tool(cc.split()[0]) + "".join(" " + x for x in cc.split()[1:])
-        src = put(f"t.{ext}", "#include <stdio.h>\n#include <stdlib.h>\n" + text + "\nint main(void) {\n" + dot('printf("%d\\n", {f}({a}));') + "\nreturn 0;\n}\n")
+        src = put(f"t.{ext}", "#include <stdio.h>\n#include <stdlib.h>\n" + ("#include <map>\n#include <string>\n#include <vector>\n" if n == "cpp" else "") + text + "\nint main(void) {\n" + dot('printf("%d\\n", {f}({a}));') + "\nreturn 0;\n}\n")
         return sh(f"{cc} -w -O0 -fsanitize=undefined -fno-sanitize-recover=undefined -o {d}/t {src}" + (" -framework Foundation" if n == "objc" and sys.platform == "darwin" else ""), f"{d}/t")
     if n == "go":
         put("go.mod", "module t\n\ngo 1.21\n")
@@ -358,6 +398,8 @@ def value(p, t, rnd):
         t = t[1]
     if t[0] == "text":
         return rnd.choice(("", "a", "group", "seat "))
+    if t[0] == "map":
+        return {k: value(p, t[2], rnd) for k in ("a", "b", "c") if rnd.random() < 0.5}
     if t[0] == "list":
         return [value(p, t[1], rnd) for _ in range(rnd.choice((0, 1, 1, 2, 3, 5)))]
     if t[0] == "must":

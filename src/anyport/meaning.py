@@ -26,7 +26,7 @@ OPS = {"add": lambda a, b: a + b, "sub": lambda a, b: a - b, "mul": lambda a, b:
        "truncdiv": trunc, "truncmod": lambda a, b: a - b * trunc(a, b), "bitand": lambda a, b: a & b, "bitor": lambda a, b: a | b,
        "bitxor": lambda a, b: a ^ b, "shl": lambda a, b: a << b, "ashr": lambda a, b: a >> b}
 CMP = {"eq": lambda a, b: a == b, "ne": lambda a, b: a != b, "lt": lambda a, b: a < b, "le": lambda a, b: a <= b, "gt": lambda a, b: a > b,
-       "ge": lambda a, b: a >= b, "is": lambda a, b: a is b, "is_not": lambda a, b: a is not b}
+       "ge": lambda a, b: a >= b, "in": lambda a, b: a in b, "is": lambda a, b: a is b, "is_not": lambda a, b: a is not b}
 
 
 class Run:
@@ -109,8 +109,8 @@ class Run:
     def ex(self, e, env):
         go = lambda x: self.ex(x, env)
         match e:
-            case T.Const(v=v):
-                return v
+            case T.Const(v=v):                                 # a text stands with its quotes in the tree
+                return v[1:-1] if isinstance(v, str) and len(v) > 1 and v[0] == v[-1] and v[0] in "\"'" else v
             case T.Name(id=n):
                 return env[n]
             case T.Typed(e=x) | refine.Known(e=x):
@@ -150,6 +150,10 @@ class Run:
                 return go(a) if go(c) else go(b)
             case T.Item(seq=q, i=i):
                 seq, j = go(q), go(i)
+                if isinstance(seq, dict):
+                    if j not in seq:
+                        raise Fault("key")
+                    return seq[j]
                 self.inside(seq, j)
                 return seq[j]
             case T.Reslice(seq=q, lo=lo, hi=hi):

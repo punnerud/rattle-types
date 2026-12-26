@@ -16,7 +16,7 @@ from shared import tree as T
 from shared.check import CAP, KEEP
 from shared.tree import Language, Sig
 
-from . import cobol, lower
+from . import cobol, lower, maps
 from . import sqlw
 from .profiles import ALL, BY, DIALECTS, FUNCTIONS
 from .syntax import Refused, Syntax, place, short, text, walk
@@ -320,7 +320,14 @@ class File:
                 told = next((text(c) for c in walk(n) if c.type == "variable_declaration" and re.search(rf"\b{q}\b", text(c).split("::")[-1], re.I)), "")
                 if f.sig.sizes.get(q) is None and lower.whole(t) is False and t[0] == "list" and re.search(rf"\b{q}\s*\(\s*\w+\s*\)", told, re.I):
                     raise Refused(x, f"{q} has a size in its declaration: write [int; n] in its line")
-            inner = t[1] if t[0] in ("opt", "list") else t
+            inner = t[1] if t[0] in ("opt", "list") else t[2] if t[0] == "map" else t
+            if t[0] == "map":                                  # the type of the values stands behind the one of the keys
+                if p.name not in maps.NAMES:
+                    raise Refused(x, f"maps are not read in {p.title}")
+                m = re.search(r"(?:[,\]]|(?<!:):(?!:)[^:]*:|=>)\s*([\w.]+)[^,\]]*$", told)
+                told = m[1] if m else told
+                if p.name in ("java", "scala", "kotlin"):
+                    told = {"Integer": "int", "Long": "long"}.get(told, told)
             if p.name == "ada" and t[0] == "list":             # the type of an array has a name of its own
                 kind = text(x).split(":")[-1].split()[-1]
                 m = re.search(rf"(?i)\btype\s+{re.escape(kind)}\s+is\s+array\s*\(\s*positive\s+range\s*<>\s*\)\s*of\s+(\w+)\s*;", self.data.decode("utf-8", "replace"))

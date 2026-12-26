@@ -39,25 +39,25 @@ The number is how much of the plan is done; each page says what is read and what
 [MySQL, MariaDB and SQLite](lang/sql/README.md#mysql-mariadb-and-sqlite).
 
 <!-- languages: written by src/anyport/progress.py -->
-1. [JavaScript](lang/javascript/README.md) 80%
+1. [JavaScript](lang/javascript/README.md) 85%
 2. [Python](lang/python/README.md) 90%
-3. [Java](lang/java/README.md) 80%
-4. [PHP](lang/php/README.md) 80%
-5. [C#](lang/csharp/README.md) 80%
-6. [TypeScript](lang/typescript/README.md) 80%
-7. [C++](lang/cpp/README.md) 80%
-8. [Ruby](lang/ruby/README.md) 75%
+3. [Java](lang/java/README.md) 85%
+4. [PHP](lang/php/README.md) 85%
+5. [C#](lang/csharp/README.md) 85%
+6. [TypeScript](lang/typescript/README.md) 85%
+7. [C++](lang/cpp/README.md) 85%
+8. [Ruby](lang/ruby/README.md) 80%
 9. [C](lang/c/README.md) 70%
-10. [Swift](lang/swift/README.md) 75%
-11. [Go](lang/go/README.md) 80%
+10. [Swift](lang/swift/README.md) 80%
+11. [Go](lang/go/README.md) 85%
 12. [R](lang/r/README.md) 65%
 13. [Shell](lang/shell/README.md) 65%
-14. [Kotlin](lang/kotlin/README.md) 80%
-15. [Scala](lang/scala/README.md) 70%
-16. [PowerShell](lang/powershell/README.md) 65%
-17. [Dart](lang/dart/README.md) 75%
+14. [Kotlin](lang/kotlin/README.md) 85%
+15. [Scala](lang/scala/README.md) 75%
+16. [PowerShell](lang/powershell/README.md) 70%
+17. [Dart](lang/dart/README.md) 80%
 18. [Objective-C](lang/objc/README.md) 70%
-19. [Rust](lang/rust/README.md) 75%
+19. [Rust](lang/rust/README.md) 80%
 20. [SQL](lang/sql/README.md) 65%
 21. [MATLAB](lang/matlab/README.md) 65%
 22. [Perl](lang/perl/README.md) 65%
@@ -65,7 +65,7 @@ The number is how much of the plan is done; each page says what is read and what
 24. [Object Pascal](lang/pascal/README.md) 70%
 25. [Lua](lang/lua/README.md) 70%
 26. [COBOL](lang/cobol/README.md) 60%
-27. [Julia](lang/julia/README.md) 70%
+27. [Julia](lang/julia/README.md) 75%
 28. [Zig](lang/zig/README.md) 70%
 29. [Ada](lang/ada/README.md) 70%
 30. [Neural networks](lang/neural/README.md) 42%
@@ -131,7 +131,7 @@ Run `rattle-types` after each change; 0 means proved, 1 means problems, 2 means 
 - Before you start on a function: `rattle-types claim FILE::FUNCTION --as NAME`. Before a merge: `rattle-types merge-check A B`.
 ```
 
-`switch`, `match` and `when` are read in 23 languages, and `CASE` in SQL: [what a branch may say](lang/SWITCH.md).
+`switch`, `match` and `when` are read in 23 languages, and `CASE` in SQL: [what a branch may say](lang/SWITCH.md). Maps are read in 16, written `[text: Money]`: [how](lang/MAPS.md).
 
 ## Many people or agents at once
 

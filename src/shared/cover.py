@@ -187,12 +187,19 @@ def weakly(u, units, findings, words, risk, asked):
                 errors.append((*at, broken(s, x.name, x.conds)))
         elif s["moved_to_caller"] or "by its constants" in (s["local"].get("reason") or ""):
             seen.add(key)
-            errors.append((*at, f"{risk.get(s['kind'], s['kind'])}{f' (it is not if {when(s)})' if when(s) else ''}. Test it first, also in a function that is only weakly covered"))
+            errors.append((*at, f"{said(risk, s)}{f' (it is not if {when(s)})' if when(s) else ''}. Test it first, also in a function that is only weakly covered"))
         elif key not in notes and not steady(x):
-            warnings.append((*at, f"{risk.get(s['kind'], s['kind'])}: the checker cannot tell"))
+            warnings.append((*at, f"{said(risk, s)}: the checker cannot tell"))
     for (kind, l, c), x in places.items():
         (errors if kind == "type" else warnings).append((l, c + 1, (f"not shown to be a {x.name}" if kind == "type" else risk[kind]) + ": the checker did not come to this place"))
     return errors, together(warnings + [(l, c, what) for l, c, kind, what in u.notes if not kind or (kind, l, c - 1) not in seen])
+
+
+def said(risk, s):
+    """What may go wrong here. A map has keys, and no range."""
+    if s["kind"] == "index" and "a map may lack the key" in (s["local"].get("reason") or ""):
+        return "the key may not be there"
+    return risk.get(s["kind"], s["kind"])
 
 
 def steady(x):
@@ -258,7 +265,7 @@ def problems(units, findings, words, warnings=None):
                     say([(s["line"], s["col"] + 1, broken(s, x.name, x.conds))])
             elif name in asked and not shown(s):
                 but = f" (it is not if {when(s)})" if when(s) else ""
-                say([(s["line"], s["col"] + 1, f"{risk.get(s['kind'], s['kind'])}{but}. {must}")])
+                say([(s["line"], s["col"] + 1, f"{said(risk, s)}{but}. {must}")])
         for (kind, l, c), x in places.items():
             say([(l, c + 1, (f"not shown to be a {x.name}" if kind == "type" else risk[kind]) + ": the checker did not come to this place")])
     return sorted(set(out))
