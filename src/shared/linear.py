@@ -390,8 +390,10 @@ def core(hyps, goal, weight):
 
 def never(hyps, weight, most=60):
     """Hypotheses that contradict each other, as few as that: no run comes to a place where they hold, so whatever is asked there is so.
-    None if they do not, or if there are too many to look at. `core` does not see it where they speak of other numbers than the goal."""
-    hs = [h for h in hyps if h[0][0] != "prop"]
+    None if they do not, or if there are too many to look at. `core` does not see it where they speak of other numbers than the goal.
+    What was only asked of a value ("asked"), and what a loop keeps, which may rest on that, do not count: if it was not so, the mistakes
+    that come after would not be told."""
+    hs = [h for h in hyps if h[0][0] != "prop" and h[2] != "asked" and not isinstance(h[2], tuple)]
     return fewest(hs, [], weight) if len(hs) <= most and clash([h[0] for h in hs]) else None
 
 

@@ -11,6 +11,9 @@ is in, body), ("each", name, e, body), ("return", e or None), ("break",), ("cont
 import re
 
 
+FITS_IN = ("go", "rust", "swift", "zig")      # a number that is written out takes its type from where it stands, and one that does not fit is no program
+
+
 class Refused(Exception):
     def __init__(self, n, why):
         self.at, self.why = place(n), why
@@ -55,7 +58,7 @@ ROLES = {
             "implicit_array_creation_expression list",
     "name": "this self this_expression self_expression identifier simple_identifier variable_name scalar variable name word bareword varname constant property_identifier field_identifier simple_name "
             "type_identifier command_name",
-    "int": "number integer integer_literal number_literal int_literal decimal_integer_literal literalNumber hex_integer_literal hex_literal decimal_literal",
+    "int": "number integer integer_literal number_literal int_literal decimal_integer_literal literalNumber hex_integer_literal hex_literal decimal_literal long_literal hex_literal unsigned_literal",
     "text": "string string_literal interpreted_string_literal string_content encapsed_string line_string_literal literalString character string_value "
             "interpolated_string_literal template_string interpolated_string_expression",
     "true": "true True kTrue TRUE", "false": "false False kFalse FALSE",
@@ -156,7 +159,7 @@ class Syntax:
             if self.operator(k[1]) and not text(k[0]).strip().isalpha() and text(k[0]).strip() != "-not":
                 raise Refused(n, f"{short(n)}: put parentheses around what {text(k[0])} belongs to")
             e = self.expr(k[1])
-            if op == "-" and e[0] == "int":
+            if op == "-" and e[0] == "int" and (e[1] == 0 or self.p.name in FITS_IN or text(k[1]).strip()[:1].isdigit()):
                 return "int", -e[1], n
             return ("un", op, e, n) if op != "+" else e
         if len(k) == 1 and k[0].start_byte >= n.start_byte:

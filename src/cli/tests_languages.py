@@ -349,6 +349,25 @@ def check_found_by_agents():
         got = problems({text[0]: text[1].encode()})
         if bool(got) == fine:
             out.append(f"{name}: {got or 'accepted'}")
+    # numbers that are written out are counted in the language's int, also where the result goes into a wider one
+    wide = {"A.java": "class A {\n  // rattle: (a: int) -> 0 <= self\n  static long f(int a) { return %s; }\n}\n",
+            "a.c": "// rattle: (a: int) -> 0 <= self\nlong long f(int a) { return %s; }\n", "a.cpp": "// rattle: (a: int) -> 0 <= self\nlong long f(int a) { return %s; }\n",
+            "a.cs": "class A {\n  // rattle: (a: int) -> 0 <= self\n  static long F(int a) { return %s; }\n}\n",
+            "a.kt": "// rattle: (a: int) -> 0 <= self\nfun f(a: Int): Long { return %s }\n",
+            "a.scala": "object A {\n  // rattle: (a: int) -> 0 <= self\n  def f(a: Int): Long = %s\n}\n",
+            "a.sql": "-- rattle: (a: int) -> 0 <= self\ncreate function f(a int) returns bigint language plpgsql as $$\nbegin\n  return %s;\nend; $$;\n",
+            "a.rs": "// rattle: (a: int) -> 0 <= self\nfn f(a: i32) -> i64 { %s }\n", "a.go": "package a\n\n// rattle: (a: int) -> 0 <= self\nfunc f(a int32) int64 { return %s }\n"}
+    for file, code in wide.items():
+        exact = file in ("a.rs", "a.go")
+        cases = [("1000000 * 1000000", exact), ("- (1000000) * -1000000", exact), ("1000 * 1000", True), ("3000000000", True)]
+        if not exact and file != "a.sql":
+            cases += [("1000000L * 1000000", file not in ("a.c", "a.cpp") or None), ("1000000 * 1000000 + 1L", False), ("0xFFFFFFFF", True if file == "a.kt" else False)]
+        if file in ("a.c", "a.cpp"):
+            cases += [("1000000LL * 1000000", True), ("2 - 1u", True), ("4294967295u + 1u - 1", True)]
+        for body, good in cases:
+            got = problems({file: (code % body).encode()})
+            if good is not None and good != (not got):
+                out.append(f"{file}, {body}: {got}")
     for name, body, says in (("both ends", "a // 4 + 7", "can show 0 <= self <= 19"), ("one end", "max(a, b)", "can show 0 <= self."), ("no end", "a * b", "finds no end of it")):
         got = problems({"a.py": f"# rattle: (a: 0 <= self <= 50, b: int) -> 0 <= self <= 10\ndef f(a, b):\n    return {body}\n".encode()})
         if len(got) != 1 or says not in got[0][3]:

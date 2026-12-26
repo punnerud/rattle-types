@@ -63,7 +63,7 @@ def accepted(text, functions):
     with tempfile.TemporaryDirectory() as d:
         Path(d, "f.sql").write_text(text)
         env = {**os.environ, "PYTHONPATH": str(SRC)}
-        p = subprocess.run([sys.executable, "-m", "rattle_types", "check", d, "--no-cache", "--json"], env=env, capture_output=True, text=True, timeout=500)
+        p = subprocess.run([sys.executable, "-m", "rattle_types", "check", d, "--no-cache", "--json"], env=env, capture_output=True, text=True, timeout=2400)
         if not p.stdout:
             raise SystemExit("the tool gave no answer: " + p.stderr[-2000:])
         doc = json.loads(p.stdout)

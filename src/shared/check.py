@@ -1857,7 +1857,7 @@ class Run:
         site.goals.append(Goal(tuple(refine.formula(op, n, Lin(c)) for op, c in e.conds), s.hyps, frozenset(v.tags), s.typed))
         if not n.parts:                            # a constant: the type adds nothing, and one that breaks it would hide what comes after
             return v
-        return self.as_declared(s, e, v)
+        return self.as_declared(s, e, v, "asked")
 
     def never(self, s, e):
         """Obligation of kind panic: this path cannot be taken. The goal is the opposite of one of the path's own facts,
@@ -1871,13 +1871,13 @@ class Run:
             self.site("panic", e).goals.append(Goal((goal,), s.hyps, frozenset(), s.typed))
         return V("none")
 
-    def as_declared(self, s, e, v):
+    def as_declared(self, s, e, v, why="type"):
         """v is of a declared type with a condition. What rests on that carries the declaration as an assumption."""
         n = s.number(v) if v.kind in ("int", "bool") else None
         if n is not None:
             tags = frozenset(v.tags) | {Tag(*refine.claim(e.name, e.conds, v.name or "a value"))}
             for op, c in e.conds:
-                s.add(*refine.formula(op, n, Lin(c)), tags, "type")
+                s.add(*refine.formula(op, n, Lin(c)), tags, why)
         return v
 
     def shift(self, s, e, a, b):

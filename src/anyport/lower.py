@@ -14,7 +14,7 @@ from shared import refine
 from shared import tree as T
 from shared.types import Ty
 
-from .syntax import Refused, place, short
+from .syntax import FITS_IN, Refused, place, short, text
 
 BOOL, TEXT, FLOAT, NONE, LIT = ("bool",), ("text",), ("float",), ("none",), ("lit",)
 JOINS = ("javascript", "typescript", "java", "csharp", "kotlin", "scala")      # "a" + 1 is a text there
@@ -529,7 +529,26 @@ class Lower:
         return getattr(self, "e_" + e[0])(e, env)
 
     def e_int(self, e, env):
-        return T.Const(e[1], at=self.at(e[-1])), LIT
+        return T.Const(e[1], at=self.at(e[-1])), self.literal(e)
+
+    def literal(self, e):
+        """The type of a number that is written out: LIT where it takes the one that it is put in."""
+        if self.p.name in FITS_IN or self.p.int[1] != 32:
+            return LIT
+        said = re.fullmatch(r"-?\s*(0[xX][0-9a-fA-F_']+|[0-9_']+)([uUlL]*)", text(e[-1]).strip()) if hasattr(e[-1], "start_byte") else None
+        ends = said[2].lower() if said and self.p.name != "r" else ""              # R's 5L is its usual whole number
+        low, high = limits(self.p.int)
+        if ends:
+            t = ("int", 64 if "l" in ends or abs(e[1]) >> 32 else 32, "u" not in ends)
+        elif low <= e[1] <= high:
+            return LIT
+        elif said and said[1][:2] in ("0x", "0X") and self.p.name not in ("kotlin", "powershell"):
+            raise Refused(e[-1], f"the number {said[0]}: in {self.p.title} it does not fit an int, and may be negative or unsigned. Write it with a suffix, or in decimal")
+        else:
+            t = ("int", 64, True)
+        if not limits(t)[0] <= e[1] <= limits(t)[1]:
+            raise Refused(e[-1], f"the number {e[1]} does not fit")
+        return t
 
     def e_bool(self, e, env):
         return T.Const(e[1], at=self.at(e[-1])), BOOL
@@ -687,7 +706,9 @@ class Lower:
         (a, s), (b, t) = self.number(l, env), self.number(r, env)
         if op in ("+", "-", "*"):
             if s == t == LIT and isinstance(a, T.Const) and isinstance(b, T.Const):
-                return T.Const({"+": a.v + b.v, "-": a.v - b.v, "*": a.v * b.v}[op], at=at), LIT
+                v = {"+": a.v + b.v, "-": a.v - b.v, "*": a.v * b.v}[op]
+                if self.p.name in FITS_IN or self.p.int[1] is None or limits(self.p.int)[0] <= v <= limits(self.p.int)[1]:
+                    return T.Const(v, at=at), LIT                      # else it is counted in the language's int, and does not fit there
             return self.fit(T.Op({"+": "add", "-": "sub", "*": "mul"}[op], a, b, at=at), self.widen(s, t, n), n)
         if op in ("/", "%", "//"):
             return self.divide(self.p.division.get(op), a, b, self.widen(s, t, n), n, self.has_call(l) or self.has_call(r))
@@ -884,13 +905,15 @@ class Lower:
         if t[0] == "opt":
             raise Refused(n, f"{short(n)} may be missing, and {what} is {say(want)}: test it first")
         if whole(want) and whole(t):
+            if t != LIT and e[0] == "int" and want[-2] is not None and limits(want)[0] <= e[1] <= limits(want)[1]:
+                t = LIT                                                # a number that is written out, and fits
             if t != LIT and not self.wide(t, want):
                 if self.p.name != "mysql":
                     raise Refused(n, f"{short(n)} is wider than {what}: convert it")
                 tree = T.Fits(want[-2], want[-1], tree, "overflow", at=self.at(n))      # MySQL converts by itself, and fails if it does not fit
                 t = (*t[:-2], *want[-2:])
-            if t == LIT and want[-2] is not None and e[0] == "int" and not limits(want)[0] <= e[1] <= limits(want)[1]:
-                raise Refused(n, f"{e[1]} does not fit in {what}")
+            if t == LIT and want[-2] is not None and isinstance(tree, T.Const) and not limits(want)[0] <= tree.v <= limits(want)[1]:
+                raise Refused(n, f"{tree.v} does not fit in {what}")
             if want[0] == "must" and t[:3] != want[:3]:
                 return refine.Meets(tree, want[1], want[2], at=self.at(n))
             return tree
