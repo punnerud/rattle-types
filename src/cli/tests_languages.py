@@ -257,6 +257,34 @@ def check_qualified():
     return out
 
 
+def check_methods():
+    """A method that reads fields of its object: what could change them, or call it unchecked, is refused."""
+    line = b"    # rattle: (self: {seats: 1 <= self <= 500}) -> int\n"
+    head = b"class Trip:\n    # rattle:trust it talks to the database\n    def reset(self):\n        self.seats = 0\n\n"
+    out = []
+    for what, body, fine in (("reads a field", b"    def f(self):\n        return 100 // self.seats\n", True),
+                             ("calls what is not checked, then reads", b"    def f(self):\n        self.reset()\n        return 100 // self.seats\n", False),
+                             ("sets the field", b"    def f(self):\n        self.seats = 0\n        return 100 // self.seats\n", False),
+                             ("reads a field its line lacks", b"    def f(self):\n        return 100 // self.price\n", False),
+                             ("sets self anew", b"    def f(self):\n        self = 0\n        return 100 // self.seats\n", False),
+                             ("is called from checked code", b"    def f(self):\n        return 100 // self.seats\n\n    # rattle: () -> int\n    def g(self):\n        return self.f()\n", False)):
+        got = problems({"trip.py": head + line + body})
+        if bool(got) == fine:
+            out.append(f"{what}: {got or 'accepted'}")
+    got = problems({"trip.py": line.strip() + b"\ndef f():\n    return 100 // self.seats\n"})
+    if not got:
+        out.append("a function that is no method took a self")
+    other = b"  // rattle: () -> int\n  int r() { seats = 0; return 1; }\n"
+    for ext, dot in (("java", b"."), ("cs", b"."), ("cpp", b"->")):          # here a field is also set without saying whose it is
+        for what, body, fine in (("reads", b"", True), ("sets seats", b"seats = 0; ", False), ("counts down", b"this" + dot + b"seats--; ", False),
+                                 ("loops over it", b"for (seats = 0; seats < 3; seats++) { } ", False), ("calls one that sets it", b"int a = r(); ", False)):
+            got = problems({f"Trip.{ext}": b"class Trip { int seats;\n" + other + b"  // rattle: (this: {seats: 1 <= self <= 500}) -> int\n  int f() { "
+                            + body + b"return 100 / this" + dot + b"seats; }\n};\n"[:None if ext == "cpp" else -2] + (b"" if ext == "cpp" else b"\n")})
+            if bool(got) == fine:
+                out.append(f"{ext}, {what}: {got or 'accepted'}")
+    return out
+
+
 def problems_with(types, files):
     return cli.run(sorted(files.items()), cache.Off(), None, cli.Tree({"rattle.types": types.encode(), **files}))["problems"]
 
@@ -284,6 +312,9 @@ def main(argv):
         bad = check_qualified()
         failed += len(bad)
         print(f"{'FAIL' if bad else 'ok  '}  a function called by the name of another module" + "".join("\n    " + x for x in bad))
+        bad = check_methods()
+        failed += len(bad)
+        print(f"{'FAIL' if bad else 'ok  '}  methods that read fields of their object" + "".join("\n    " + x for x in bad))
     print(f"{failed} failure(s)")
     return 1 if failed else 0
 

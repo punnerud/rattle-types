@@ -128,6 +128,8 @@ class Signature:
             return "must", s, conds, *default[1:]
         raise BadLine(f"the type `{s}` is not known: int, bool, text, [T], T?, a condition on self, or a type of rattle:type or rattle.types")
 
+    receiver = None                                            # the name of the object, if the line describes its fields
+
     def flatten(self, fold):
         """A record parameter becomes one parameter for each field, once the function's own header has been compared with the line."""
         self.shape_of = tuple(self.params)
@@ -218,6 +220,8 @@ class Lower:
         for r in sorted(self.sig.records):
             if r in assigned(body) or any(x.startswith(f"{r}__") for x in assigned(body)) or bound(body, r):
                 self.refused.append(((here[0], 0), f"the record {r} is set anew: its fields are what the line says only as long as it is not"))
+            if r == self.sig.receiver and (hit := assigned(body) & {f for f, _ in self.sig.records[r]}):      # `seats = 0` is `this.seats = 0`
+                self.refused.append(((here[0], 0), f"{min(hit)} is set, and it is a field of {r} in the line"))
         if self.p.last_value and self.sig.result != NONE and self.out is None:
             body = self.last(body)
         try:
@@ -266,6 +270,8 @@ class Lower:
 
     def s_set(self, s, env):
         _, target, e, kind, n = s
+        if s[1][0] not in ("var", "index"):
+            raise Refused(s[-1], f"a store into {short(s[-1])}")
         if target[0] == "index":
             seq, i, elem = self.place_of(target, env)
             return [T.Assign((T.Item(seq, i, at=self.at(target[-1])),), self.give(e, env, elem, "the item"), at=self.at(n))], env
@@ -733,6 +739,12 @@ class Lower:
         if self.p.calls_index and name in env and len(args) == 1:
             return self.e_index(("index", ("var", name, n), args[0], n), env)
         unit, sig = self.resolve(name, n)
+        if sig.receiver:
+            raise Refused(n, f"{name}() reads fields of its object, and a call to such a method is not read yet")
+        if self.sig.receiver and self.p.name in ("java", "csharp", "cpp", "kotlin", "swift"):
+            raise Refused(n, f"{name}() could set a field without saying whose it is, and this method reads fields of its object")
+        if self.sig.receiver and sig.trusted:
+            raise Refused(n, f"{name}() is not checked and could change the object whose fields are read here")
         if sig.records:                                        # a record is handed on field by field, and each is shown to fit
             if len(args) != len(sig.shape_of):
                 raise Refused(n, f"{name} takes {len(sig.shape_of)} arguments, and gets {len(args)}")

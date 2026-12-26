@@ -53,7 +53,7 @@ ROLES = {
     "choose": "ternary_expression conditional_expression conditional",
     "list": "array array_literal list_literal array_creation_expression collection_literal matrix table_constructor array_expression initializer_list "
             "implicit_array_creation_expression list",
-    "name": "identifier simple_identifier variable_name scalar variable name word bareword varname constant property_identifier field_identifier simple_name "
+    "name": "this self this_expression self_expression identifier simple_identifier variable_name scalar variable name word bareword varname constant property_identifier field_identifier simple_name "
             "type_identifier command_name",
     "int": "number integer integer_literal number_literal int_literal decimal_integer_literal literalNumber hex_integer_literal hex_literal decimal_literal",
     "text": "string string_literal interpreted_string_literal string_content encapsed_string line_string_literal literalString character string_value "
@@ -334,7 +334,7 @@ class Syntax:
         return "index", self.expr(a), self.expr(i[0]), n
 
     def member(self, n):
-        k = [c for c in self.kids(n) if c.is_named and c.type != "kDot"]      # Pascal names its dot
+        k = [c for c in self.kids(n) if (c.is_named or c.type == "this") and c.type != "kDot"]      # Pascal names its dot; C#'s `this` has no name
         if len(k) != 2:
             raise Refused(n, f"{short(n)}")
         whole = text(n).replace("::", ".").replace(" ", "")

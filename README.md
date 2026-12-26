@@ -131,6 +131,16 @@ around a field in a division.
 A name before a function, as in `Rules.fare(x)`, has to be where `fare` lies: its class, module, file or folder. An alias of
 an import is not followed, and such a call is refused.
 
+A method describes the fields of its object the same way, under `this` (`self` in Python, Rust and Swift; the receiver's name in
+Go). It works in Python, Rust, Go, Swift, Java, TypeScript, JavaScript, C#, Kotlin, PHP and C++:
+
+```
+# rattle: (self: {seats: Seats}, total: Money) -> int
+```
+
+The method may only read them. It may not call code that is not checked, and in Java, C#, C++, Kotlin and Swift, where a field can be set
+without naming its object, no other function of yours. Checked code may not yet call such a method.
+
 ## Neural networks
 
 Neural networks are treated as one more "language", with environments as SQL has: **PyTorch** is the only one so far.

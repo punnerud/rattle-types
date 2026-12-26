@@ -299,18 +299,22 @@ class File:
                 raise Refused(n, f"its first line must be: my ({', '.join('$' + q for q in names)}) = @_;")
             return
         params = self.parameters(n)
+        method = False
         if p.name in ("python", "rust") and params and re.fullmatch(r"self|cls|&\s*(mut\s+)?self", text(params[0])):
-            params = params[1:]                                # the object itself is not among the types
+            method, params = text(params[0]) != "cls", params[1:]      # the object itself is not among the types
+        skip = 0
+        if len(params) + 1 == len(names) and f.sig.params[0][1][0] == "record" and self.receiver(n, names[0], method):
+            f.sig.receiver, names, skip = names[0], names[1:], 1   # `self: {seats: Seats}`: the fields that a method reads
         if len(params) != len(names):
             raise Refused(n, f"its line has {len(names)} parameters and the function has {len(params)}")
-        for (q, t), x in zip(f.sig.params, params):
+        for (q, t), x in zip(f.sig.params[skip:], params):
             words = [text(c) for c in leaves(x) if re.fullmatch(r"[$@]?[A-Za-z_]\w*", text(c))]
             if p.fold(q) not in [p.fold(w.lstrip("$@")) for w in words]:
                 raise Refused(x, f"the parameter {short(x)} is called {q} in its line")
         if p.ignores_case:
             f.sig.params = [(p.fold(q), t) for q, t in f.sig.params]
             f.sig.sizes = {p.fold(k): p.fold(v) if type(v) is str else v for k, v in f.sig.sizes.items()}
-        for (q, t), x in zip(list(f.sig.params), params):
+        for (q, t), x in zip(list(f.sig.params)[skip:], params):
             told = text(x)
             if p.name == "fortran":
                 told = next((text(c) for c in walk(n) if c.type == "variable_declaration" and re.search(rf"\b{q}\b", text(c).split("::")[-1], re.I)), "")
@@ -333,6 +337,23 @@ class File:
                 else:
                     f.sig.native(q, w)
         self.result_type(f, n)
+
+    def receiver(self, n, name, method):
+        """Is `name` the object that the method `n` is called on?"""
+        p = self.p
+        if p.name in ("python", "rust"):
+            return method and name == "self"
+        if p.name == "go":
+            r = n.child_by_field_name("receiver")
+            return r is not None and name in [text(c) for c in leaves(r)][:2]
+        if name != ("self" if p.name == "swift" else "this") or re.search(r"\bstatic\b", text(n).split("(")[0]):
+            return False
+        if p.name == "cpp" and "::" in text(n).split("(")[0]:
+            return True
+        while (n := n.parent) is not None:
+            if re.search(r"class|struct|object_declaration|impl_item|enum|extension", n.type):
+                return True
+        return False
 
     def parameters(self, n):
         for f in ("parameters",):
