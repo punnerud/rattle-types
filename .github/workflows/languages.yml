@@ -69,7 +69,7 @@ jobs:
         env: {LANG_PG: "postgresql:///t"}
         run: python src/anyport/real.py --all
       - name: MySQL, with random functions
-        env: {LANG_MYSQL: "mysql -uroot -proot"}
+        env: {LANG_MYSQL: "mysql -uroot -proot", LANG_PSQL: "psql t"}
         run: sudo systemctl start mysql && SEED=7 python src/cli/tests_sql.py
       - name: Translated code gives the answers of the code it was written from
         env: {LANG_MYSQL: "mysql -uroot -proot"}

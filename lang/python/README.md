@@ -41,7 +41,7 @@ def share(total: int, n: NonZero) -> int:
 `rtcheck types src/` then fails where a value might break it, in any function of the files:
 
 ```
-shop/a.py:12:23: not shown to be a NonZero: NonZero needs self != 0. It is one only if x != 0. Test the value first
+shop/a.py:12:23: not shown to be a NonZero: NonZero needs self != 0. It is one only if x != 0. Either it can happen, or the checker cannot see why not: test the value first, or say a wider range in the line
 ```
 
 To Python, mypy and Pyright `NonZero` is `int`. Nothing is imported or run, and nothing changes at run time.

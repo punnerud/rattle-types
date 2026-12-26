@@ -721,6 +721,32 @@ def python_expression(s, n):
         return "if", s.expr(c), s.expr(a), s.expr(b), n
 
 
+def python_statement(s, n):
+    if n.type == "string" or n.type == "expression_statement" and [c.type for c in s.named(n)] == ["string"]:
+        if any(c.type == "interpolation" for c in walk(n)):
+            raise Refused(n, "a text that is worked out and not used")
+        return []                                              # the text that says what the function does
+    if n.type == "for_statement" and s.field(n, "alternative") is None:
+        who, call = s.field(n, "left"), s.field(n, "right")
+        if who.type == "pattern_list" and call.type == "call" and text(s.field(call, "function")) == "enumerate":
+            names, args = s.named(who), s.named(s.field(call, "arguments"))
+            if [c.type for c in names] != ["identifier"] * 2 or [c.type for c in args] != ["identifier"] or text(names[0]) == text(names[1]):
+                raise Refused(n, "enumerate() is read as `for i, x in enumerate(xs)`")
+            i, x, xs, body = text(names[0]), text(names[1]), s.expr(args[0]), s.block(s.field(n, "body"))
+            if any(a[0] in ("push", "do") or a[0] in ("set", "aug") and a[1][1] == xs[1] for a in every(body)):
+                raise Refused(n, "the list may change while the loop runs over it")
+            return [("range", i, ("int", 0, n), ("call", "len", (xs,), n), False, [("set", ("var", x, names[1]), ("index", xs, ("var", i, names[0]), n), None, n), *body], n)]
+    return None
+
+
+def every(body):
+    for s in body:
+        yield s
+        for part in s[1:-1]:
+            if isinstance(part, list):
+                yield from every(part)
+
+
 def python_range(s, n):
     if n.type == "call" and text(s.field(n, "function")) == "range":
         a = s.named(s.field(n, "arguments"))
@@ -815,7 +841,7 @@ def casts(table):
 MATH = {f"Math.{n}": n for n in ("trunc", "floor", "min", "max", "abs")}
 P = Profile
 C_KNOWN = {**casts(C_WIDTHS), "abs": "abs", "labs": "abs"}
-JS = dict(comment="//", int=DOUBLE, over="trap", division={"/": "float", "%": "truncmod"}, known={**MATH}, methods={"length": "len"}, pushes=("push",),
+JS = dict(comment="//", int=DOUBLE, over="trap", division={"/": "float", "%": "truncmod"}, known={**MATH, "Math.ceil": "ceil"}, methods={"length": "len"}, pushes=("push",),
           ops={"===": "==", "!==": "!="}, words={"undefined": ("none",)})
 C = dict(comment="//", int=I32, over="trap", over_unsigned="wrap", shift="within", promote=32, native=C_WIDTHS, words={"NULL": ("none",)}, text_equal=False, stops=("abort", "exit"))
 
@@ -823,7 +849,7 @@ ALL = [
     P("javascript", "JavaScript", (".js", ".mjs", ".cjs"), "javascript", **JS),
     P("python", "Python", (".py",), "python", "#", BIG, division={"/": "float", "//": "floor", "%": "floormod"}, index="from_end", ops={"//": "//"}, level=BITS,
       known={"len": "len", "min": "min", "max": "max", "abs": "abs", "int": "same"}, methods={}, pushes=("append",),
-      assigns={**C_LIKE, "//=": "//"}, hooks={"expression": python_expression, "range": python_range}),
+      assigns={**C_LIKE, "//=": "//"}, hooks={"statement": python_statement, "expression": python_expression, "range": python_range}),
     P("java", "Java", (".java",), "java", "//", I32, shift="mask", promote=32, known={**MATH, "Math.floorDiv": "divfloor", "Math.floorMod": "floormod", **casts({"int": I32, "long": I64})},
       native={"int": I32, "long": I64, "short": I16}, methods={"length": "len"}, text_equal=False, hooks={"expression": cast()}),
     P("php", "PHP", (".php",), "php", "//", I64, "trap", division={"/": "float", "%": "truncmod"}, known={"count": "len", "intdiv": "divtrunc", "min": "min", "max": "max", "abs": "abs"},
@@ -973,4 +999,6 @@ BY["mysql"] = P("mysql", "MySQL", (".sql",), "sql", int=I64, promote=64, known={
                 division={"/": "float", "%": "truncmod"}, **_SQL)
 BY["sqlite"] = P("sqlite", "SQLite", (".sql",), "sql", int=I64, promote=64, known={"abs": "abs", "min": "min", "max": "max", "div": "divtrunc", "mod": "truncmod"},
                  division={"/": "trunc", "%": "truncmod"}, **_SQL)
-DIALECTS = ("mysql", "sqlite")
+BY["plpgsql"] = P("plpgsql", "PL/pgSQL", (".sql",), "sql", int=I32, known={"abs": "abs", "min": "min", "max": "max", "div": "divtrunc", "mod": "truncmod"},
+                  division={"/": "trunc", "%": "truncmod"}, **_SQL)
+DIALECTS = ("mysql", "sqlite", "plpgsql")

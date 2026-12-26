@@ -2,7 +2,8 @@
 whole. Random functions, without all their parentheses, so that a wrong order of the operators is found too.
 
 SQLite is Python's own. MySQL or MariaDB runs where LANG_MYSQL is the command of a client that may create a database, such as
-`mysql -uroot --socket=/tmp/my.sock`; else that half is skipped, and said so.
+`mysql -uroot --socket=/tmp/my.sock`; else that half is skipped, and said so. PL/pgSQL runs where LANG_PSQL is such a client of PostgreSQL:
+there the functions are also translated to Python, and both have to give the same numbers.
 """
 import json
 import os
@@ -26,6 +27,8 @@ def expression(rnd, names, d, mysql):
     cond = lambda: f"{x()} {rnd.choice(['=', '<>', '<', '<=', '>', '>='])} {x()}"
     both = lambda: cond() if rnd.random() < 0.6 else f"{rnd.choice(['', 'not '])}{cond()} {rnd.choice(['and', 'or'])} {cond()}"
     kind = rnd.choice(["op"] * 6 + ["paren", "abs", "least", "if", "case", "neg"])
+    if mysql is None and kind == "if":                         # PostgreSQL has no if() among its functions
+        kind = "case"
     if kind == "op":
         return f"{x()} {rnd.choice(['+', '-', '*', 'div' if mysql else '/', '%'] + (['mod'] if mysql else []))} {x()}"
     if kind == "paren":
@@ -35,7 +38,7 @@ def expression(rnd, names, d, mysql):
     if kind == "abs":
         return f"abs({x()})"
     if kind == "least":
-        return f"{rnd.choice(['least', 'greatest'] if mysql else ['min', 'max'])}({x()}, {x()})"
+        return f"{rnd.choice(['least', 'greatest'] if mysql is not False else ['min', 'max'])}({x()}, {x()})"
     if kind == "if":
         return f"{'if' if mysql else 'iif'}({both()}, {x()}, {x()})"
     return f"case when {both()} then {x()} else {x()} end"
@@ -114,6 +117,71 @@ def run_mysql(client, functions, ok_ones, rnd):
     return len(got)
 
 
+def statements(rnd, names, own, depth, loops):
+    """Some statements that set the variables in `own`."""
+    e = lambda d=2: expression(rnd, [*names, *own], d, None)
+    # in parentheses: PostgreSQL ends the condition of an IF at the first THEN, also at that of a CASE
+    cond = lambda: f"({e(1)}) {rnd.choice(['=', '<>', '<', '<=', '>', '>='])} ({e(1)})"
+    out, pad = [], "  " * (4 - depth)
+    for _ in range(rnd.randint(1, 3)):
+        kind = rnd.choice(["set"] * 4 + ["if"] * 3 + ["for", "while"] * (depth > 1)) if depth > 0 else "set"
+        inner = lambda more=(): "".join(statements(rnd, [*names, *more], own, depth - 1, loops))
+        if kind == "set":
+            out.append(f"{pad}{rnd.choice(own)} {rnd.choice([':=', '='])} {rnd.choice([e(), f'least(greatest({e()}, -100), 100)'])};\n")
+        elif kind == "if":
+            out.append(f"{pad}IF {cond()} THEN\n{inner()}" + (f"{pad}ELSIF {cond()} THEN\n{inner()}" if rnd.random() < 0.5 else "") + (f"{pad}ELSE\n{inner()}" if rnd.random() < 0.5 else "") + f"{pad}END IF;\n")
+        elif kind == "for":
+            loops.append(1)
+            i = f"i{len(loops)}"
+            stop = f"{pad}  EXIT WHEN {cond()};\n" if rnd.random() < 0.4 else f"{pad}  CONTINUE WHEN {cond()};\n" if rnd.random() < 0.3 else ""
+            out.append(f"{pad}FOR {i} IN {rnd.randint(-2, 3)}..{rnd.randint(0, 6)} LOOP\n{stop}{inner((i,))}{pad}END LOOP;\n")
+        else:
+            loops.append(1)
+            k = f"k{len(loops)}"
+            out.append(f"{pad}{k} := 0;\n{pad}WHILE {k} < {rnd.randint(0, 5)} LOOP\n{pad}  {k} := {k} + 1;\n{inner((k,))}{pad}END LOOP;\n")
+    return out
+
+
+def pg_make(rnd, i):
+    ranges = [rnd.choice(RANGES) for _ in range(rnd.randint(1, 3))]
+    names = ["a", "b", "c"][:len(ranges)]
+    loops, own = [], ["x", "y"]
+    inside = "".join(statements(rnd, names, own, 2, loops))
+    line = ", ".join(f"{n}: {lo} <= self <= {hi}" for n, (lo, hi) in zip(names, ranges))
+    local = "".join(f"  {n} {rnd.choice(['integer', 'int', 'bigint'])} {rnd.choice([':=', 'default'])} {rnd.choice(['0', '1', rnd.choice(names)])};\n" for n in own)
+    local += "".join(f"  k{n + 1} int := 0;\n" for n in range(len(loops)) if f"k{n + 1} :=" in inside)
+    code = f"CREATE FUNCTION f{i}({', '.join(f'{n} integer' for n in names)}) RETURNS bigint AS $$\nDECLARE\n{local}BEGIN\n{inside}  RETURN {expression(rnd, [*names, *own], 2, None)};\nEND;\n$$ LANGUAGE plpgsql;"
+    return f"-- rattle: ({line}) -> int\n{code}\n", names, ranges, code
+
+
+def run_postgres(client, functions, ok_ones, rnd):
+    """Every accepted function in the database, against its own translation to Python."""
+    sys.path[:0] = [str(SRC), str(SRC / "cli")]
+    from anyport import cli, translate
+    with tempfile.TemporaryDirectory() as d:
+        path = os.path.join(d, "f.sql")
+        Path(path).write_text("\n".join(functions[i][0] for i in ok_ones))
+        new, _, done = translate.translate(path, "python", cli.Judge({}))
+    here = {}
+    exec(new, here)
+    script, asked = ["\\set ON_ERROR_STOP on", "begin;", "create schema rattle_t;", "set search_path = rattle_t;"], []
+    for i in ok_ones:
+        script.append(functions[i][3])
+        for xs in inputs(rnd, functions[i][2]):
+            asked.append((i, xs))
+            script.append(f"select f{i}({', '.join(map(str, xs))});")
+    p = subprocess.run([*shlex.split(client), "-q", "-A", "-t", "-X"], input="\n".join([*script, "rollback;"]), capture_output=True, text=True, timeout=900)
+    got = p.stdout.split("\n")[:-1]
+    if p.returncode or len(got) != len(asked):
+        i, xs = asked[min(len(got), len(asked) - 1)] if asked else (0, [])
+        failed.append(f"postgresql: stops after {len(got)} of {len(asked)}, at `{functions[i][3]}` with {xs}: {p.stderr[-400:]}")
+    for (i, xs), v in zip(asked, got):
+        if not v or f"f{i}" in done and here[f"f{i}"](*xs) != int(v):
+            failed.append(f"postgresql: {functions[i][3]} with {xs} gives {v or 'NULL'}" + (f", and in Python {here[f'f{i}'](*xs)}" if f"f{i}" in done else ""))
+    print(f"      {len(done)} of them translated to Python, with the same numbers")
+    return len(got)
+
+
 def main():
     seed, many = int(os.environ.get("SEED", "1")), int(os.environ.get("MANY", "1500"))
     for mysql in (True, False):
@@ -130,6 +198,16 @@ def main():
         print("ok  " if good else "FAIL", f"{name}: {len(ok_ones)} of {many} random functions accepted, {ran} calls, none with an error, NULL or a fraction" if good else f"{name}: {len(ok_ones)} accepted, {ran} calls")
         if not good and not any(f.startswith(name) for f in failed):
             failed.append(f"{name}: too few were accepted or run")
+    if client := os.environ.get("LANG_PSQL"):
+        rnd = random.Random(seed + 7)
+        functions = [pg_make(rnd, i) for i in range(many // 2)]
+        ok_ones = accepted("\n".join(c for c, *_ in functions), functions)
+        ran = run_postgres(client, functions, ok_ones, rnd)
+        if len(ok_ones) < many // 40:
+            failed.append(f"postgresql: only {len(ok_ones)} were accepted")
+        print("FAIL" if any(f.startswith("postgresql") for f in failed) else "ok  ", f"postgresql: {len(ok_ones)} of {many // 2} random PL/pgSQL functions accepted, {ran} calls")
+    else:
+        print("SKIPPED: postgresql: set LANG_PSQL")
     for f in failed[:8]:
         print("FAIL", f[:600])
     print(f"{len(failed)} failure(s)")

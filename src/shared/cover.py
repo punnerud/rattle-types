@@ -78,14 +78,23 @@ def when(site):
     return text if text and len(text) <= 80 else ""
 
 
+HELP = "Either it can happen, or the checker cannot see why not: test the value first, or say a wider range in the line"
+
+
 def broken(site, name, conds):
     """What to say of a value that is not shown to meet the condition of its type."""
     need, r = f"{name} needs {refine.shown(conds)}", site["local"]
+    if re.search(r"\bself\b", name):                          # the range stands in the line itself: it is not said twice
+        need = refine.shown(conds)
+        if site["status"] == "unknown" and "by its constants" in (r.get("reason") or ""):
+            return f"this value breaks its type: {need}"
+        only = f" It is so only if {when(site)}." if site["moved_to_caller"] and when(site) else ""
+        return f"not shown: {need}.{only} {HELP}"
     if site["status"] == "unknown" and "by its constants" in (r.get("reason") or ""):
         return f"this value breaks its type: {need}"
     if site["moved_to_caller"] and when(site):
-        return f"not shown to be a {name}: {need}. It is one only if {when(site)}. Test the value first"
-    return f"not shown to be a {name}: {need}. Test the value first"
+        return f"not shown to be a {name}: {need}. It is one only if {when(site)}. {HELP}"
+    return f"not shown to be a {name}: {need}. {HELP}"
 
 
 def covered(units):

@@ -502,7 +502,11 @@ class Syntax:
                 raise Refused(n, "a for without a start, a test or a step")
             return [*self.stmt(first), ("while", self.expr(test), self.block(body), self.stmt(step), n)]
         # for x in a..b, for x in xs
-        if "in" in texts or any(c.type in ("foreach_statement", "for_range_loop", "enhanced_for_statement") for c in (n,)) or "=" in texts:
+        if self.p.name in ("javascript", "typescript"):
+            of = any(c.type == "of" for c in n.children)
+            if not of or "await" in texts:
+                raise Refused(n, "for ... in runs over the keys, as texts: write for ... of for the items" if "in" in texts else f"the loop {short(n)}")
+        if "in" in texts or self.p.name in ("javascript", "typescript") or any(c.type in ("foreach_statement", "for_range_loop", "enhanced_for_statement") for c in (n,)) or "=" in texts:
             named = [c for c in k if c.is_named]
             body = body if body is not None else named[-1]
             head = [c for c in named if c.end_byte <= body.start_byte and self.p.keeps(c)]

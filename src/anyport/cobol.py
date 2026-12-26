@@ -268,8 +268,13 @@ class Reader(Words):
     def sentences(self):
         out = []
         while self.i < len(self.w):
-            if not self.take("."):
-                out += self.statement()
+            if self.take("."):
+                continue
+            # the name of a paragraph: nothing can jump to it (GO TO and PERFORM of one are refused), so control only runs on through it
+            if self.peek(1) == "." and self.peek().upper() not in STATEMENTS and (self.i == 0 or self.peek(-1) == "."):
+                self.i += 2
+                continue
+            out += self.statement()
         return out
 
     def statement(self):

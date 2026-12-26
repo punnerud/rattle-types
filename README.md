@@ -33,6 +33,47 @@ strict src/money/**
 Each language has its own parser. From there on all languages share one small tree, with the language's own rules written into it, and one prover.
 Rattle types makes no bytecode: your program is built as before, and nothing is added at run time.
 
+## Languages
+
+The number is how much of the plan is done; each page says what is read and what is not. SQL is PostgreSQL, PL/pgSQL,
+[MySQL, MariaDB and SQLite](lang/sql/README.md#mysql-mariadb-and-sqlite).
+
+<!-- languages: written by src/anyport/progress.py -->
+1. [JavaScript](lang/javascript/README.md) 80%
+2. [Python](lang/python/README.md) 90%
+3. [Java](lang/java/README.md) 80%
+4. [PHP](lang/php/README.md) 80%
+5. [C#](lang/csharp/README.md) 80%
+6. [TypeScript](lang/typescript/README.md) 80%
+7. [C++](lang/cpp/README.md) 80%
+8. [Ruby](lang/ruby/README.md) 75%
+9. [C](lang/c/README.md) 70%
+10. [Swift](lang/swift/README.md) 75%
+11. [Go](lang/go/README.md) 80%
+12. [R](lang/r/README.md) 65%
+13. [Shell](lang/shell/README.md) 65%
+14. [Kotlin](lang/kotlin/README.md) 80%
+15. [Scala](lang/scala/README.md) 70%
+16. [PowerShell](lang/powershell/README.md) 65%
+17. [Dart](lang/dart/README.md) 75%
+18. [Objective-C](lang/objc/README.md) 70%
+19. [Rust](lang/rust/README.md) 75%
+20. [SQL](lang/sql/README.md) 65%
+21. [MATLAB](lang/matlab/README.md) 65%
+22. [Perl](lang/perl/README.md) 65%
+23. [Fortran](lang/fortran/README.md) 65%
+24. [Object Pascal](lang/pascal/README.md) 70%
+25. [Lua](lang/lua/README.md) 70%
+26. [COBOL](lang/cobol/README.md) 60%
+27. [Julia](lang/julia/README.md) 70%
+28. [Zig](lang/zig/README.md) 70%
+29. [Ada](lang/ada/README.md) 70%
+30. [Neural networks](lang/neural/README.md) 42%
+<!-- end -->
+
+At 60% own types, division, lists, overflow, loops, calls, strict files, merges and the cache work, and every example gives the same answers
+as the language's own compiler. What remains is text, decimals, maps, objects, functions as values, and a place in the language's own build.
+
 ## What it covers
 
 In a function with a rattle line, and in all that it calls:
@@ -75,6 +116,47 @@ rattle-types run -- make test     # checks, and only then builds or tests, in an
 - **Fast again and again.** Answers are kept by a fingerprint of the function. Only what changed is checked, also in GitHub Actions.
 - **It works alone.** No account and no server. Nothing is sent.
 
+## For a coding agent
+
+Put this in `AGENTS.md` or `CLAUDE.md`:
+
+```
+Run `rattle-types` after each change; 0 means proved, 1 means problems, 2 means it could not be answered.
+- Above a function: `rattle: (name: RANGE, flag: bool, xs: [RANGE]) -> RANGE`, where RANGE is `0 <= self <= 100` or a type in rattle.types.
+- The names are those of the parameters. `[RANGE; 1]` is a list with at least one item. A line cannot relate two parameters.
+- "not shown" means that it can happen, or that the checker cannot see why not. If the number is wrong for the domain, correct the
+  code. If not, narrow a parameter, widen the result, or test the value before it is used. Do not add a test that hides a real mistake.
+- A sum over a list has no upper end that is known: give the result as `int`, or cap the sum inside the loop.
+- "does not read" names the line. Write it with plain `if`, loops and variables: no callbacks, no `map` or `filter`.
+- Before you start on a function: `rattle-types claim FILE::FUNCTION --as NAME`. Before a merge: `rattle-types merge-check A B`.
+```
+
+## Many people or agents at once
+
+Git merges lines. This merges functions, and then checks the result:
+
+| Two branches | |
+|---|---|
+| change two functions, or add one each at the same place | goes through, also where git gives up |
+| change the same function | stops |
+| one narrows a type, the other calls the function with something that no longer fits | stops, and names the line |
+
+```sh
+rattle-types merge-check A B                          # would they collide?
+rattle-types merge B                                  # merge, if they do not
+rattle-types claim src/shop.py::each --as agent-1     # nobody else takes this function now
+rattle-types claims                                   # who works on what, in all worktrees
+```
+
+`merge-check` also stops if one of the two is broken by itself, and says so. A claim is for a whole function or file, not for lines in it.
+`init` tells git to use `rattle-types` in this clone; where the command is not found, git merges lines as before.
+
+On GitHub the workflow from `init` compares each pull request with the open ones before it. Those that overlap stop, the others go through.
+
+The check reports; it does not by itself lock the merge button. To have GitHub refuse the merge, open **Settings → Branches**, add a
+rule for your main branch, turn on **Require status checks to pass before merging** and pick `types`. GitHub offers this for public
+repositories, and for private ones on a paid plan.
+
 ## The full check, as we recommend it
 
 Every answer above comes from a small prover of its own. With `--full`, [Rattle](https://github.com/punnerud/rattle-mpe)'s proof checker AnTT has to
@@ -94,162 +176,15 @@ The first `--full` fetches AnTT (48 MB, pinned by its SHA-256) and its libraries
 rattle-types translate shop.py --to go --out shop.go
 ```
 
-The functions of a file are written in Python, JavaScript, TypeScript, Java, C or Go, from a file in one of them, or in SQL:
-PostgreSQL, MySQL, MariaDB and SQLite. A list that SQL counts from 1 is counted from 0 where it arrives. Names and comments follow,
-and so does the `rattle:` line. An `int` without bounds is the new language's `int`; a range that does not fit in it is refused. **Only what is safe to translate is written:**
+From any language in the list to Python, JavaScript, TypeScript, Java, C or Go. Names, comments and the `rattle:` line follow. Only a proved
+function is written, and it is proved again as code of the new language. What cannot be translated safely is named, with the reason.
+[What is translated, and how](lang/TRANSLATE.md).
 
-- the function must be proved: no division by 0, no index outside a list, no number that leaves its range;
-- how a quotient and a rest round is written out where the two languages differ (`-7 // 2` is -4 in Python, `-7 / 2` is -3 in Go);
-- what is written is checked again as code of the new language, and is left out if it is not proved there too.
+## Records, methods, caught errors and neural networks
 
-There is often more than one right way to write a function. The tool picks the cheapest of those it knows, as an optimizer does:
-the proof is what must hold, and the cost is what is made small. By default that is fewest imports, then fewest functions, lines and
-characters; `--cost lines,characters` changes what counts first. The shorter forms are `if`/`else` as one value and a loop over the
-items instead of over their places. A form is used only if every function is still proved. Where a language has no `min` and `max`, they
-are written in the line, not as one more function.
-
-A function that cannot be translated is named, with its line and the reason, and the command ends with 1. Today that is whole numbers,
-true and false, lists of numbers, `if`, loops and calls within one file. Text, records, objects, maps, errors that are thrown and lists
-that grow are not translated, and neither is a class, a `package` or an `import`: the result is the functions, not the program.
-
-[src/cli/tests_translate.py](src/cli/tests_translate.py) translates random functions, and translates them back, and compares the
-answers with each language's own compiler.
-
-## Records
-
-Works in 21 languages: each has a `records` file in its `lang/<name>/examples/`. A parameter that holds several values is described field by field in the line, and each field read is a value of its own in the proof:
-
-```
-// rattle: (seat: {price: Money, count: 1 <= self <= 10}) -> int
-```
-
-A function may only read the fields. Setting one, setting the parameter anew or calling a method of it is refused, and a record is
-handed on only to a checked function, where every field is shown to fit. A field is taken to be a plain value: if it is a property
-that runs code, the line is a promise that nothing checks. Fields are whole numbers, true or false, or text. Dart needs parentheses
-around a field in a division.
-
-A name before a function, as in `Rules.fare(x)`, has to be where `fare` lies: its class, module, file or folder. An alias of
-an import is not followed, and such a call is refused.
-
-A method describes the fields of its object the same way, under `this` (`self` in Python, Rust and Swift; the receiver's name in
-Go). It works in Python, Rust, Go, Swift, Java, TypeScript, JavaScript, C#, Kotlin, PHP and C++:
-
-```
-# rattle: (self: {seats: Seats}, total: Money) -> int
-```
-
-The method may only read them. It may not call code that is not checked, and in Java, C#, C++, Kotlin and Swift, where a field can be set
-without naming its object, no other function of yours. Checked code may not yet call such a method.
-
-## Errors that are caught
-
-`try` and `catch` are read in Python, JavaScript, TypeScript, Java, C#, C++, PHP, Kotlin, Dart and Ruby:
-
-```python
-# rattle: (total: Money, seats: int) -> int
-def each(total, seats):
-    try:
-        n = read_seats(seats)      # rattle:trust it reads a file, and may raise
-        return total // n
-    except ValueError:
-        return 0
-```
-
-Nobody knows how far a `try` came when it was cut short, so a handler may not use what the `try` sets. A mistake that the check finds,
-such as a division by zero, is still a mistake inside a `try`: test the number first. `finally`, `else`, filters and resources are refused.
-
-## Neural networks
-
-Neural networks are treated as one more "language", with environments as SQL has: **PyTorch** is the only one so far.
-[More on its page](lang/neural/README.md).
-
-```
-rattle-types translate fare.py --to neural --out fare_net.py
-```
-
-A proved function is written as a PyTorch network of `Linear` and `ReLU` layers **that computes it exactly**. Nothing is trained: the
-weights are worked out from the program. The written file has, for each network:
-
-| | |
-|---|---|
-| `net_fare()` | the network |
-| `prove(net, RANGES_fare, PROMISE_fare)` | does the answer stay within what the `rattle:` line promises, for every input? Shown from the weights, without running all inputs |
-| `verify(net, fare, RANGES_fare)` | tries every input against the function itself, where there are few enough |
-| `program(net)` | the network written back as Python, one function per neuron |
-
-- **Kept**: with `cache=True` (or a folder), `prove()` answers at once for a network it has proved: its name is a fingerprint of the weights,
-  ranges and promise. After more training it starts from the way the ranges were cut before and computes every bound anew. The folder
-  is local and is believed; the shared cache server does not take networks.
-- **Exact** within the ranges of the line, for whole numbers: `+`, `-`, `*` by a constant, comparisons, `min`, `max`, `abs`, `if`,
-  loops of a known length, calls, and division by a constant. Two values multiplied with each other are refused.
-- **After training** the construction guarantees nothing. `prove()` can still show the promise of the line, "proved", "wrong" with an
-  input that breaks it, or "not proved". That is a bound on the answer, not that the answer is the right one.
-- `program()` needs no ranges, but whole weights. A network with other weights has no exact program and is refused.
-- Small programs and small networks: both the number of neurons and the work of `prove()` grow quickly.
-
-## Many people or agents at once
-
-Git merges lines. This merges functions, and then checks the result:
-
-| Two branches | |
-|---|---|
-| change two functions, or add one each at the same place | goes through, also where git gives up |
-| change the same function | stops |
-| one narrows a type, the other calls the function with something that no longer fits | stops, and names the line |
-
-```sh
-rattle-types merge-check A B                          # would they collide?
-rattle-types merge B                                  # merge, if they do not
-rattle-types claim src/shop.py::each --as agent-1     # nobody else takes this function now
-rattle-types claims                                   # who works on what, in all worktrees
-```
-
-On GitHub the workflow from `init` compares each pull request with the open ones before it. Those that overlap stop, the others go through.
-
-The check reports; it does not by itself lock the merge button. To have GitHub refuse the merge, open **Settings → Branches**, add a
-rule for your main branch, turn on **Require status checks to pass before merging** and pick `types`. GitHub offers this for public
-repositories, and for private ones on a paid plan.
-
-## Languages
-
-The number is how much of the plan is done. 60% means: own types, division, lists, overflow, loops, calls, strict files, merges and the cache
-work, and every example gives the same answers as the language's own compiler. What remains is text, decimals, records, maps, objects,
-caught errors, functions as values, and a place in the language's own build.
-
-SQL is PostgreSQL, [MySQL, MariaDB and SQLite](lang/sql/README.md#mysql-mariadb-and-sqlite).
-
-<!-- languages: written by src/anyport/progress.py -->
-1. [JavaScript](lang/javascript/README.md) 80%
-2. [Python](lang/python/README.md) 90%
-3. [Java](lang/java/README.md) 80%
-4. [PHP](lang/php/README.md) 80%
-5. [C#](lang/csharp/README.md) 80%
-6. [TypeScript](lang/typescript/README.md) 80%
-7. [C++](lang/cpp/README.md) 80%
-8. [Ruby](lang/ruby/README.md) 75%
-9. [C](lang/c/README.md) 70%
-10. [Swift](lang/swift/README.md) 75%
-11. [Go](lang/go/README.md) 80%
-12. [R](lang/r/README.md) 65%
-13. [Shell](lang/shell/README.md) 65%
-14. [Kotlin](lang/kotlin/README.md) 80%
-15. [Scala](lang/scala/README.md) 70%
-16. [PowerShell](lang/powershell/README.md) 65%
-17. [Dart](lang/dart/README.md) 75%
-18. [Objective-C](lang/objc/README.md) 70%
-19. [Rust](lang/rust/README.md) 75%
-20. [SQL](lang/sql/README.md) 65%
-21. [MATLAB](lang/matlab/README.md) 65%
-22. [Perl](lang/perl/README.md) 65%
-23. [Fortran](lang/fortran/README.md) 65%
-24. [Object Pascal](lang/pascal/README.md) 70%
-25. [Lua](lang/lua/README.md) 70%
-26. [COBOL](lang/cobol/README.md) 60%
-27. [Julia](lang/julia/README.md) 70%
-28. [Zig](lang/zig/README.md) 70%
-29. [Ada](lang/ada/README.md) 70%
-30. [Neural networks](lang/neural/README.md) 42%
-<!-- end -->
+- [Records and methods](lang/RECORDS.md): `(seat: {price: Money, count: 1 <= self <= 10}) -> int` says it field by field.
+- [`try` and `catch`](lang/RECORDS.md#errors-that-are-caught) are read in ten languages.
+- [Neural networks](lang/neural/README.md): a proved function written as an exact PyTorch network, and networks proved within a range.
 
 ## More
 

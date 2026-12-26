@@ -43,6 +43,12 @@ Run it with the Python that has your model: `pip install git+https://github.com/
   are cut into parts until the promise is settled, and large ones end in "not proved".
 - Sums of floats differ in their last digits, so a promise is held to within one part in a thousand million.
 
+## Kept between runs
+
+With `cache=True` (or a folder), `prove()` answers at once for a network it has proved: its name is a fingerprint of the weights, ranges and
+promise. After more training it starts from the way the ranges were cut before and computes every bound anew. The folder is local and is
+believed; the shared cache server does not take networks.
+
 ## What holds
 
 - The network is exact for every whole number within the ranges of the `rattle:` line, and means nothing outside them.

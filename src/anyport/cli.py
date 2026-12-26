@@ -24,6 +24,7 @@ Status 0: nothing to say. 1: something is wrong, or the branches collide. 2: the
 """
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -245,6 +246,7 @@ def cmd_merge_check(args, opts):
     kept = keeper(opts)
     os.chdir(git("rev-parse", "--show-toplevel").decode().rstrip("\n"))
     got = collide(*args, kept)
+    alone, got["stop"] = not got["stop"], [*got["stop"], *got["broken"]]
     if "--json" in opts:
         print(json.dumps({"stop": got["stop"], "through": got["through"]}, indent=1))
     else:
@@ -252,7 +254,7 @@ def cmd_merge_check(args, opts):
             print(f"stop: {x}")
         for x in got["through"]:
             print(f"goes through: {x}")
-        print("they collide" if got["stop"] else "ok: they can be merged")
+        print("ok: they can be merged" if not got["stop"] else "they do not collide, but one of them is broken by itself: correct it first" if alone else "they collide")
     return 1 if got["stop"] else 0
 
 
@@ -323,6 +325,9 @@ def cmd_claim(args, opts):
     top, d = common()
     args = [inside(top, a) for a in args]
     os.chdir(top)
+    for a in args:
+        if part := re.search(r"::(.+?)[:#@]L?\d+(-L?\d+)?$", a):
+            raise Usage(f"{a}: a part of a function is not claimed: claim {a.partition('::')[0]}::{part[1]}")
     made, warn = agents.claim(d, who(opts), args, opts.get("--note", ""), float(opts.get("--hours", agents.HOURS)))
     for c in made:
         print(f"{c['who']} has {c['target']}")
@@ -379,6 +384,7 @@ def cmd_prs(args, opts):
     for ref, name in [("base", f"`{pr['base']['ref']}`"), *((str(x["number"]), f"#{x['number']}") for x in sorted(others, key=lambda x: x["number"]))]:
         got = collide(f"refs/rattle/{pr['number']}", f"refs/rattle/{ref}", kept)
         bad |= bool(got["stop"])
+        got["through"] += got["broken"]                        # one of the two fails its own check: that stops it there, and not the other one here
         lines += [f"{'STOP' if got['stop'] else 'ok'}: with {name}", *(f"  - {x}" for x in [*got["stop"], *(f"goes through: {y}" for y in got["through"])])]
     print("\n".join(lines))
     if os.environ.get("GITHUB_STEP_SUMMARY"):
@@ -439,7 +445,8 @@ def cmd_init(args, opts):
             f.write(("" if not old or old.endswith("\n") else "\n") + "\n".join(more) + "\n")
         print(f"wrote {len(more)} line(s) in .gitattributes")
     git("config", "merge.rattle.name", "rattle-types, by function")
-    git("config", "merge.rattle.driver", "rattle-types merge-file %O %A %B %P")
+    # a program (an editor, say) that does not find the command gets git's own merge, with its marks, and not half a file
+    git("config", "merge.rattle.driver", "if command -v rattle-types >/dev/null 2>&1; then rattle-types merge-file %O %A %B %P; else git merge-file -L ours -L base -L theirs %A %O %B; fi")
     print("git merges by function in this clone (others run `rattle-types init` once in theirs)")
     return 0
 
@@ -463,10 +470,12 @@ def cmd_translate(args, opts):
     out = opts.get("--out")
     if out and os.path.exists(out):
         raise Usage(f"{out} is there already: nothing is written over")
-    if to == "pytorch":
-        text, refused, done = translate.network(args[0], Judge(opts))
-    else:
-        text, refused, done = translate.translate(args[0], to, Judge(opts), order or translate.COSTS)
+    if not os.path.isfile(args[0]):
+        raise Usage(f"{args[0]} is no file")
+    try:
+        text, refused, done = translate.network(args[0], Judge(opts)) if to == "pytorch" else translate.translate(args[0], to, Judge(opts), order or translate.COSTS)
+    except translate.Refused as e:
+        raise Usage(e.why) from None
     for line, name, why in refused:
         print(f"not translated: {args[0]}:{line}: {name}: {why}", file=sys.stderr)
     if done:

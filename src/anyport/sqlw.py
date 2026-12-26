@@ -1,6 +1,7 @@
-"""MySQL (and MariaDB) functions and SQLite queries. tree-sitter's SQL is PostgreSQL's and does not read them, so the words are read here.
+"""MySQL (and MariaDB) functions, SQLite queries and PL/pgSQL. tree-sitter's SQL does not read them, so the words are read here.
 
   MySQL    create function f(a int, b int) returns int deterministic return a div b;        or with begin ... end
+  PL/pgSQL create function f(a int, b int) returns int language plpgsql as $$ declare ... begin ... end; $$;
   SQLite   has no functions in SQL: a query with named parameters, `-- name: f` above `select :a / :b;`
 
 What is not known is Refused. `find` gives the functions of a file, `header` holds a rattle line against one, `body` reads it.
@@ -12,6 +13,10 @@ from .words import Words
 
 TOKEN = re.compile(r"""(?P<space>\s+)|(?P<comment>--(?=\s|$)[^\n]*|\#[^\n]*|/\*.*?\*/)|(?P<text>'(?:[^'\\]|\\.|'')*'|"(?:[^"\\]|\\.|"")*")|(?P<quoted>`[^`]*`)
     |(?P<param>[:@$][A-Za-z_]\w*)|(?P<word>[A-Za-z_]\w*)|(?P<number>\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|0[xX][0-9a-fA-F]+)|(?P<op><=>|<<|>>|<=|>=|<>|!=|==|&&|\|\||:=|\$\$|//|.)""", re.S | re.X)
+# PostgreSQL: `#` is an operator, `--` needs no space after it, a backslash in a text is a backslash, and a body may stand in $tag$
+TOKEN_PG = re.compile(r"""(?P<space>\s+)|(?P<comment>--[^\n]*|/\*.*?\*/)|(?P<text>'(?:[^']|'')*'|"(?:[^"]|"")*")|(?P<dollar>\$(?:[A-Za-z_]\w*)?\$)|(?P<param>\$\d+)
+    |(?P<word>[A-Za-z_]\w*)|(?P<number>\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)|(?P<op><<|>>|<=|>=|<>|!=|::|:=|\.\.|\|\||.)""", re.S | re.X)
+PG_WIDTH = {"int": 32, "integer": 32, "int4": 32, "bigint": 64, "int8": 64}
 WIDTH = {"tinyint": 8, "smallint": 16, "mediumint": 24, "int": 32, "integer": 32, "bigint": 64}
 RESERVED = "and or not case when then else end if is between like in from where select null true false div mod".split()
 
@@ -27,10 +32,10 @@ class Tok:
         self.kind, self.text, self.start_byte, self.end_byte, self.start_point, self.end_point, self.type = kind, text, start, end, at, to, type_
 
 
-def words(data, comments=False):
+def words(data, comments=False, dialect=None):
     s = data.decode("utf-8", "replace")
     out, line, col, byte = [], 0, 0, 0
-    for m in TOKEN.finditer(s):
+    for m in (TOKEN_PG if dialect == "plpgsql" else TOKEN).finditer(s):
         t, raw = m[0], m[0].encode("utf-8", "replace")
         at = line, col
         if "\n" in t:
@@ -140,6 +145,63 @@ def mysql_units(data):
     return out
 
 
+def plpgsql_units(data):
+    """Functions of a file with PL/pgSQL in it. Those in SQL itself are read if they are one `return`."""
+    w = words(data, dialect="plpgsql")
+    t = [low(x) if x.kind in ("word", "op", "dollar") else "" for x in w]
+    out, i = [], 0
+    while i < len(w):
+        j = i + 1 + 2 * (t[i + 1:i + 3] == ["or", "replace"])
+        if t[i] != "create" or t[j:j + 1] != ["function"]:
+            i += 1
+            continue
+        k = j + 1
+        while k + 2 < len(w) and t[k + 1] == ".":
+            k += 2
+        if k + 1 >= len(w) or t[k + 1] != "(":
+            i = j
+            continue
+        u = Unit(low(w[k]), None, w[i].start_point[0] + 1)
+        b = closing(w, k + 1)
+        part, depth = [], 0
+        for x in w[k + 2:b]:
+            depth += {"(": 1, ")": -1}.get(text(x), 0)
+            if text(x) == "," and not depth:
+                u.params.append(part)
+                part = []
+            else:
+                part.append(x)
+        u.params += [part] if part else []
+        # up to the `;` that ends it: one inside the dollars does not
+        end, tag, opened = b, None, None
+        while end < len(w) and (t[end] != ";" or tag):
+            if w[end].kind == "dollar" and tag in (None, text(w[end])):
+                opened = (opened or end)
+                tag = None if tag else text(w[end])
+                closed = end
+            end += 1
+        end = min(end, len(w) - 1)
+        outside = t[b + 1:opened] + t[closed + 1:end] if opened else t[b + 1:end]
+        language = next((outside[q + 1] for q in range(len(outside) - 1) if outside[q] == "language"), "")
+        returns = b + 1 if t[b + 1:b + 2] == ["returns"] else None
+        if returns is None or t[returns + 2:returns + 3] not in (["as"], ["language"], ["immutable"], ["stable"], ["volatile"], ["strict"], ["return"], ["parallel"], ["called"], ["cost"], ["security"], ["leakproof"], ["returns"]):
+            u.why = "its result is not one plain type"
+        else:
+            u.result = w[returns + 1:returns + 2]
+        if language == "plpgsql" and opened and tag is None:
+            u.code = w[opened + 1:closed]
+        elif language == "sql" and not opened and "return" in outside:
+            u.code = w[t.index("return", b):end + 1]
+        else:
+            u.why = f"a body in {language or 'an unknown language'} that is no PL/pgSQL in $$ and no `return`"
+        if any(x.name == u.name for x in out):
+            u.why = f"{u.name} is there twice, with other parameters or as a new version"
+        u.node = span(w[i], w[end], "create_function")
+        out.append(u)
+        i = end + 1
+    return out
+
+
 def sqlite_units(data):
     lines = data.decode("utf-8", "replace").split("\n")
     named = {n: m[1].lower() for n, l in enumerate(lines) if (m := re.match(r"\s*--\s*name\s*:\s*([A-Za-z_]\w*)", l))}
@@ -159,24 +221,29 @@ def sqlite_units(data):
     return out
 
 
-def root(data):
+def root(data, dialect=None):
     """The words and comments of a file as the leaves of a tree: what a merge compares, and where the rattle lines are found."""
     out = Tok("root", b"", 0, len(data), (0, 0), (data.count(b"\n"), 0), "program")
-    out.children = words(data, True)
+    out.children = words(data, True, dialect)
     return out
 
 
 def find(dialect, data):
-    return (mysql_units if dialect == "mysql" else sqlite_units)(data)
+    return {"mysql": mysql_units, "plpgsql": plpgsql_units}.get(dialect, sqlite_units)(data)
 
 
 def width(dialect, ws, n):
     ts = [low(x) for x in ws if x.kind == "word"]
     if "unsigned" in ts:
         raise Refused(n, "UNSIGNED is not read")
-    if not ts or ts[0] not in WIDTH:
-        raise Refused(n, f"the type {' '.join(ts) or '?'} is no whole number that is known here")
-    return "int", WIDTH[ts[0]], True
+    known = PG_WIDTH if dialect == "plpgsql" else WIDTH
+    if not ts or ts[0] not in known or dialect == "plpgsql" and len(ws) != 1:
+        raise Refused(n, f"the type {' '.join(map(text, ws)) or '?'} is no whole number that is known here")
+    return "int", known[ts[0]], True
+
+
+def yes_or_no(ws):
+    return len(ws) == 1 and low(ws[0]) in ("boolean", "bool")
 
 
 def header(dialect, f, sig, whole):
@@ -203,11 +270,15 @@ def header(dialect, f, sig, whole):
             raise Refused(u.node, f"the parameter {low(ws[0]) if ws else '?'} is called {q} in its line")
         if whole(t):
             sig.native(q, width(dialect, ws[1:], u.node))
+        elif dialect == "plpgsql" and not (t == ("bool",) and yes_or_no(ws[1:])):
+            raise Refused(u.node, f"the parameter {q}: whole numbers and booleans are read here, and its line has to say the same as the function")
+    if dialect == "plpgsql" and sig.result == ("bool",) and yes_or_no(u.result):
+        return
     if whole(sig.result):
         w = width(dialect, u.result[:1] + [x for x in u.result if low(x) == "unsigned"], u.node)
         sig.result = ("must", *sig.result[1:3], *w[1:]) if sig.result[0] == "must" else w
     else:
-        raise Refused(u.node, "a function here gives a whole number")
+        raise Refused(u.node, "a function here gives a whole number" + (" or a boolean" if dialect == "plpgsql" else ""))
 
 
 class Sql(Words):
@@ -244,7 +315,7 @@ class Sql(Words):
             r = self.one()
             if op in ("div", "mod") or op == "%":
                 e = "call", "div" if op == "div" else "mod", (e, r), self.span(start)
-            elif op == "/":
+            elif op == "/":                                    # PostgreSQL does the same
                 e = "call", "div", (e, r), self.span(start)      # of two whole numbers, SQLite cuts towards 0
             else:
                 e = "bin", op, e, r, self.span(start)
@@ -321,7 +392,7 @@ class Sql(Words):
         at = self.span(start)
         if t in ("if", "iif") and len(args) == 3 and (t == "if") == (self.dialect == "mysql"):
             return "if", args[0], args[1], args[2], at
-        names = {"least": "min", "greatest": "max"} if self.dialect == "mysql" else {"min": "min", "max": "max"}
+        names = {"least": "min", "greatest": "max"} if self.dialect in ("mysql", "plpgsql") else {"min": "min", "max": "max"}
         if t in names and len(args) >= 2:
             e = args[0]
             for x in args[1:]:
@@ -329,11 +400,101 @@ class Sql(Words):
             return e
         if t == "abs" and len(args) == 1:
             return "call", "abs", tuple(args), at
-        if t == "mod" and len(args) == 2 and self.dialect == "mysql":
+        if t == "mod" and len(args) == 2 and self.dialect in ("mysql", "plpgsql"):
             return "call", "mod", tuple(args), at
         if self.dialect == "sqlite" or t in ("min", "max", "floor", "truncate", "round", "coalesce", "ifnull"):
             raise Refused(n, f"{t}() is not read")
         return "call", t, tuple(args), at
+
+    # ---- statements of a PL/pgSQL function
+    def program(self):
+        """declare ... begin ... end: (the statements, {variable: its type})."""
+        out, kinds = [], {}
+        if self.take("declare"):
+            while self.peek() != "begin":
+                start, x = self.i, self.next()
+                if x.kind != "word" or low(x) in kinds:
+                    raise Refused(x, f"`{text(x)[:30]}` is not read as a declaration")
+                self.take("constant")
+                ty = [self.next()]
+                kinds[low(x)] = ("bool",) if yes_or_no(ty) else width(self.dialect, ty, x)
+                if self.take("not"):
+                    self.need("null")
+                if self.take(":=") or self.take("=") or self.take("default"):
+                    e = self.either()
+                    out.append(("set", ("var", low(x), x), e, None, self.span(start)))
+                self.need(";")                                 # without a value it is NULL: reading it then is found as a name that is not set
+        self.need("begin")
+        out += self.several("end")
+        self.need("end")
+        self.take(";")
+        if self.i < len(self.w):
+            raise Refused(self.here(), f"`{text(self.here())[:30]}` is not understood here")
+        return out, kinds
+
+    def several(self, *ends):
+        out = []
+        while self.i < len(self.w) and self.peek() not in ends:
+            out += self.pg()
+        return out
+
+    def pg(self):
+        start, n = self.i, self.here()
+        at = lambda: self.span(start)
+        if self.take("return"):
+            e = self.either()
+            self.need(";")
+            return [("return", e, at())]
+        if self.take("null"):
+            self.need(";")
+            return []
+        if self.take("raise", "exception"):
+            while self.peek() != ";":
+                self.next()
+            self.need(";")
+            return [("stop", at())]
+        if self.take("if"):
+            arms = []
+            while True:
+                c = self.either()
+                self.need("then")
+                arms.append((c, self.several("elsif", "elseif", "else", "end")))
+                if not (self.take("elsif") or self.take("elseif")):
+                    break
+            other = self.several("end") if self.take("else") else []
+            self.need("end", "if", ";")
+            for c, then in reversed(arms):
+                other = [("if", c, then, other, at())]
+            return other
+        if self.take("while"):
+            c = self.either()
+            return [("while", c, self.turns(), [], at())]
+        if self.take("for"):
+            x = self.next()
+            self.need("in")
+            if x.kind != "word" or self.peek() == "reverse":
+                raise Refused(x, "a loop that runs backwards")
+            a = self.either()
+            self.need("..")
+            b = self.either()
+            return [("range", low(x), a, b, True, self.turns(), at())]
+        for w, s in (("exit", "break"), ("continue", "continue")):
+            if self.take(w):
+                c = self.either() if self.take("when") else None
+                self.need(";")
+                return [("if", c, [(s, at())], [], at())] if c else [(s, at())]
+        x = self.next()
+        if x.kind != "word" or not (self.take(":=") or self.take("=")):
+            raise Refused(n, f"`{text(n)[:30]}` is not read as a statement")
+        e = self.either()
+        self.need(";")
+        return [("set", ("var", low(x), x), e, None, at())]
+
+    def turns(self):
+        self.need("loop")
+        inside = self.several("end")
+        self.need("end", "loop", ";")
+        return inside
 
     # ---- statements of a MySQL function
     def until(self, *ends):
@@ -426,10 +587,18 @@ def body(dialect, f):
         if r.i < len(r.w):
             raise Refused(r.here(), f"`{text(r.here())[:30]}`: a query that only computes from its parameters is read")
         return [("return", e, r.span(start))]
-    out = r.statement()
+    kinds = declared(dialect, f) if dialect == "mysql" else {}
+    if dialect == "plpgsql" and low(u.code[0]) != "return":
+        out, kinds = r.program()
+        given = dict(f.sig.params)
+        if again := next((x for x in kinds if x in given), None):
+            raise Refused(u.node, f"{again} is a parameter and a variable")
+        if again := next((s for s in every(out) if s[0] == "range" and (s[1] in kinds or s[1] in given)), None):
+            raise Refused(again[-1], f"{again[1]} is a variable already, and the loop makes another one of that name")
+    else:
+        out = r.statement()
     if r.i < len(r.w) and text(r.here()) != ";":
         raise Refused(r.here(), f"`{text(r.here())[:30]}` is not understood here")
-    kinds = declared(dialect, f)
 
     def typed(stmts):
         for s in stmts:
@@ -438,18 +607,37 @@ def body(dialect, f):
             elif s[0] == "set":
                 if s[1][1] not in kinds:
                     raise Refused(s[-1], f"{s[1][1]} has no DECLARE")
-                s = (*s[:3], kinds[s[1][1]], s[4])
+                kind, yes = kinds[s[1][1]], truth(s[2])
+                if dialect == "plpgsql" and yes is not None and yes != (kind == ("bool",)):
+                    raise Refused(s[-1], f"{s[1][1]} is declared as another type than it gets")
+                s = (*s[:3], None if kind == ("bool",) else kind, s[4])
             elif s[0] == "if":
                 s = (s[0], s[1], list(typed(s[2])), list(typed(s[3])), s[4])
             elif s[0] == "while":
                 s = (s[0], s[1], list(typed(s[2])), s[3], s[4])
+            elif s[0] == "range":
+                s = (*s[:5], list(typed(s[5])), s[6])
             yield s
     return list(typed(out))
 
 
-def calls(data):
+def every(body):
+    for s in body:
+        yield s
+        for part in s[1:-1]:
+            if isinstance(part, list):
+                yield from every(part)
+
+
+def truth(e):
+    """Is the value true or false (True), a number (False), or is that not seen here (None)?"""
+    return True if e[0] in ("and", "or", "bool") or e[0] == "un" and e[1] == "!" or e[0] == "bin" and e[1] in ("==", "!=", "<", "<=", ">", ">=") \
+        else truth(e[2]) if e[0] == "if" else None if e[0] in ("var", "call", "none") else False
+
+
+def calls(data, dialect=None):
     """(name, line, column) of everything that is written `name(`: for the calls from code that has no rattle line."""
-    w = words(data)
+    w = words(data, dialect=dialect)
     return [(low(a), a.start_point[0] + 1, a.start_point[1], a.start_byte) for a, b in zip(w, w[1:]) if a.kind in ("word", "quoted") and text(b) == "("]
 
 
@@ -457,8 +645,10 @@ def dialect(data):
     """Which SQL a file is, by what it says."""
     s = data.decode("utf-8", "replace")
     if m := re.search(r"(?im)^\s*(?:--|#)\s*rattle\s*:\s*dialect\s+(mysql|mariadb|sqlite|postgresql|postgres)\s*$", s):
-        return {"mysql": "mysql", "mariadb": "mysql", "sqlite": "sqlite"}.get(m[1].lower(), "sql")
+        return {"mysql": "mysql", "mariadb": "mysql", "sqlite": "sqlite"}.get(m[1].lower()) or ("plpgsql" if re.search(r"(?i)\blanguage\s+plpgsql\b", s) else "sql")
     bare = re.sub(r"--[^\n]*|\#[^\n]*|/\*.*?\*/|'(?:[^']|'')*'", " ", s, flags=re.S).lower()
+    if re.search(r"\blanguage\s+plpgsql\b", bare):
+        return "plpgsql"
     if re.search(r"\blanguage\s+(sql|plpgsql)\b|\$\w*\$\s*(declare|begin)\b", bare):
         return "sql"
     if re.search(r"\bcreate\s+(?:or\s+replace\s+)?(?:definer\s*=\s*\S+\s+)?function\b", bare):

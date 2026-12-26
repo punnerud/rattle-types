@@ -42,7 +42,7 @@ func Share(total int, n NonZero) int {
 `go build` then stops where a value might break it:
 
 ```
-shop/a.go:12:9: not shown to be a NonZero: NonZero needs self != 0. It is one only if x != 0. Test the value first
+shop/a.go:12:9: not shown to be a NonZero: NonZero needs self != 0. It is one only if x != 0. Either it can happen, or the checker cannot see why not: test the value first, or say a wider range in the line
 ```
 
 To plain Go the line is a comment and `NonZero` an `int`. The compiled program is the same, and nothing is added at run time.

@@ -385,8 +385,18 @@ def core(hyps, goal, weight):
         return next(([h] for h in sorted(hyps, key=weight) if h[0] == goal), None)
     if not follows(hyps, goal):
         return None
-    no = negate(goal)
-    hs = sorted(relevant([h for h in hyps if h[0][0] != "prop"], goal), key=weight, reverse=True)
+    return fewest(relevant([h for h in hyps if h[0][0] != "prop"], goal), negate(goal), weight)
+
+
+def never(hyps, weight, most=60):
+    """Hypotheses that contradict each other, as few as that: no run comes to a place where they hold, so whatever is asked there is so.
+    None if they do not, or if there are too many to look at. `core` does not see it where they speak of other numbers than the goal."""
+    hs = [h for h in hyps if h[0][0] != "prop"]
+    return fewest(hs, [], weight) if len(hs) <= most and clash([h[0] for h in hs]) else None
+
+
+def fewest(hs, no, weight):
+    hs = sorted(hs, key=weight, reverse=True)
     size = max(1, len(hs) // 2)
     while True:
         i = 0

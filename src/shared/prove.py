@@ -21,7 +21,7 @@ import time
 from dataclasses import dataclass, field
 from . import project as boundary
 from .check import WEIGHT, check, weight
-from .linear import Lin, atoms, clash, core, corners, facts, follows, inside, lin, negate
+from .linear import never, Lin, atoms, clash, core, corners, facts, follows, inside, lin, negate
 
 HEADER = """-- Written by shared/prove.py. Every theorem is one obligation on one path, or a fact that one rests on.
 from Prim.Native.Nat use ℕ
@@ -209,6 +209,8 @@ def proof(run, goal):
     used = []
     for f in goal.formulas:
         got = core(goal.hyps, f, weight)
+        if got is None and getattr(run, "refined", False):
+            got = never(goal.hyps, weight)
         if got is None:
             return None
         used += [h for h in got if h not in used]

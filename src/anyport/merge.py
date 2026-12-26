@@ -313,7 +313,7 @@ def three(o, a, b, problems):
         if got is not None:
             files[path] = got
     if stop:
-        return {"stop": stop, "through": through, "files": files}
+        return {"stop": stop, "through": through, "files": files, "broken": []}
     again = []
     T = "rattle.types"
     many = [languages(s) for s in (a, b, files)]
@@ -330,7 +330,12 @@ def three(o, a, b, problems):
                 what = read.split("::")[1].replace(REST + ".", "") if read else "something"
                 again.append((path, line, name, what, covered))
     was = {(q, w) for s in (a, b) for q, _, _, w in problems(s)}
-    new = [x for x in problems(files) if (x[0], x[3]) not in was]
+    now = problems(files)
+    new = [x for x in now if (x[0], x[3]) not in was]
+    old = [x for x in now if (x[0], x[3]) in was]
+    before = {(q, w) for q, _, _, w in problems(o)} if old else set()
+    broken = [f"{q}:{l}: {w} (" + ("it was there before both" if (q, w) in before else "already so on one side, before the merge") + ")" for q, l, _, w in old]
+    broken = [x for x, y in zip(broken, old) if (y[0], y[3]) not in before], [x for x, y in zip(broken, old) if (y[0], y[3]) in before]
     stop += [f"{q}:{l}: {w} (in the merge, and on neither side)" for q, l, _, w in new]
     for path, line, name, what, covered in again:
         if covered:
@@ -338,4 +343,4 @@ def three(o, a, b, problems):
                 through.append(f"{path}:{line}: {name} uses {what}, which the other side changed. Its rattle line was checked again in the merge, and it holds")
         else:
             stop.append(f"{path}:{line}: {name} uses {what}, which the other side changed, and {name} has no rattle line, so nothing shows that they still fit")
-    return {"stop": stop, "through": through, "files": files}
+    return {"stop": stop, "through": [*through, *broken[1]], "files": files, "broken": broken[0]}

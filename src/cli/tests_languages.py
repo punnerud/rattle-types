@@ -21,7 +21,7 @@ sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(ROOT), str(ROOT / "cli")]
 from anyport import cache, check, cli, meaning, merge, real      # noqa: E402
-from anyport.profiles import ALL, BY                             # noqa: E402
+from anyport.profiles import ALL, BY, DIALECTS                   # noqa: E402
 
 LANG = ROOT.parent / "lang"
 TYPES = (LANG / "rattle.types").read_bytes()
@@ -306,6 +306,56 @@ def check_caught():
     return out
 
 
+def check_found_by_agents():
+    """What agents that had never seen the tool stumbled over, or found to be wrong."""
+    out = []
+    for f in sorted((LANG / "sql/examples").glob("*.sql")):    # the dialects are not in the table of languages: their examples are held here
+        if check.language_of(str(f), f.read_bytes()).name in DIALECTS:
+            want = {i for i, l in enumerate(f.read_text().splitlines(), 1) if re.search(r"\bwant\b\W*$", l)}
+            got = {l for _, l, _, _ in problems({f.name: f.read_bytes()})}
+            out += [f"{f.name}: wanted {sorted(want)}, got {sorted(got)}"] * (want != got or not want)
+    keys = "// rattle: (xs: [5 <= self <= 9]) -> int\nfunction f(xs) {\n  let r = 5;\n  for (const x WORD xs) {\n    r = x;\n  }\n  return r;\n}\n"
+    plpgsql = "-- rattle: (a: 0 <= self <= 9, b: 1 <= self <= 9) -> int\ncreate function f(a int, b int) returns int LANGUAGE as $$\nBODY\n$$;\n"
+    pg = lambda body, language="language plpgsql": plpgsql.replace("LANGUAGE", language).replace("BODY", body)
+    cobol = (LANG / "cobol/examples/fares.cbl").read_text()
+    for name, text, fine in (
+            ("for-of runs over the items", ("a.js", keys.replace("WORD", "of")), True),
+            ("for-in runs over the keys", ("a.js", keys.replace("WORD", "in")), False),
+            ("for-in in TypeScript", ("a.ts", keys.replace("WORD", "in").replace("(xs) {", "(xs: number[]): number {")), False),
+            ("Math.ceil", ("a.js", "// rattle: (n: 1 <= self <= 100) -> 1 <= self <= 7\nfunction f(n) {\n  return Math.ceil(n / 15);\n}\n"), True),
+            ("Math.ceil goes higher than that", ("a.js", "// rattle: (n: 1 <= self <= 100) -> 1 <= self <= 6\nfunction f(n) {\n  return Math.ceil(n / 15);\n}\n"), False),
+            ("a quotient of two that vary", ("a.js", "// rattle: (a: 0 <= self <= 50, b: 2 <= self <= 9) -> 0 <= self <= 25\nfunction f(a, b) {\n  return Math.floor(a / b);\n}\n"), True),
+            ("that quotient may be higher", ("a.js", "// rattle: (a: 0 <= self <= 50, b: 2 <= self <= 9) -> 0 <= self <= 24\nfunction f(a, b) {\n  return Math.floor(a / b);\n}\n"), False),
+            ("a count over the items", ("a.go", "package a\n\n// rattle: (xs: [int]) -> 0 <= self\nfunc f(xs []int) int {\n\tn := 0\n\tfor _, x := range xs {\n\t\tif x > 3 {\n\t\t\tn++\n\t\t}\n\t}\n\treturn n\n}\n"), True),
+            ("a branch that no run comes to", ("a.py", "# rattle: (a: int, b: 1 <= self <= 9) -> 0 <= self <= 9\ndef f(a, b):\n    if b < 1:\n        return a\n    return b\n"), True),
+            ("a branch that one run comes to", ("a.py", "# rattle: (a: int, b: 0 <= self <= 9) -> 0 <= self <= 9\ndef f(a, b):\n    if b < 1:\n        return a\n    return b\n"), False),
+            ("a division in such a branch", ("a.py", "# rattle: (a: int, b: 1 <= self <= 9) -> int\ndef f(a, b):\n    if b > 9:\n        return b // a\n    return b\n"), True),
+            ("a division after a loop that may not end so", ("a.py", "# rattle: (a: int, b: 1 <= self <= 9) -> int\ndef f(a, b):\n    while b < 5:\n        b += 1\n    if b > 4:\n        return b // a\n    return b\n"), False),
+            ("a quotient by what a local holds", ("a.go", "package a\n\n// rattle: (a: 0 <= self <= 400, b: 1 <= self <= 9) -> 0 <= self <= 400\nfunc f(a int, b int) int {\n\tc := b * 4\n\treturn a / c\n}\n"), True),
+            ("such a quotient below 0", ("a.go", "package a\n\n// rattle: (a: -1 <= self <= 400, b: 1 <= self <= 9) -> 1 <= self <= 400\nfunc f(a int, b int) int {\n\tc := b * 4\n\treturn a / c\n}\n"), False),
+            ("the text at the top of a function", ("a.py", '# rattle: (a: int) -> int\ndef f(a):\n    """What it does."""\n    return a\n'), True),
+            ("enumerate", ("a.py", "# rattle: (xs: [int; 1]) -> 0 <= self\ndef f(xs):\n    best = 0\n    for i, x in enumerate(xs):\n        if x > xs[best]:\n            best = i\n    return best\n"), True),
+            ("enumerate gives the place first", ("a.py", "# rattle: (xs: [int; 1]) -> 0 <= self\ndef f(xs):\n    best = 0\n    for i, x in enumerate(xs):\n        best = x\n    return best\n"), False),
+            ("enumerate over a list that grows", ("a.py", "# rattle: (xs: [int]) -> int\ndef f(xs):\n    n = 0\n    for i, x in enumerate(xs):\n        xs.append(i)\n    return n\n"), False),
+            ("PL/pgSQL", ("a.sql", pg("begin return a / b; end;")), True),
+            ("PL/pgSQL: the other way round", ("a.sql", pg("begin return b / a; end;")), False),
+            ("another language in the dollars", ("a.sql", pg("begin return a / b; end;", "language plpython3u") + pg("begin return a; end;").replace("function f(", "function g(")), False),
+            ("PL/pgSQL: # is an operator", ("a.sql", pg("begin return a # b; end;")), False),
+            ("PL/pgSQL: a variable without a value", ("a.sql", pg("declare x int; begin return x; end;")), False),
+            ("PL/pgSQL: a parameter declared again", ("a.sql", pg("declare a int := 0; begin return b / 1; end;")), False),
+            ("PL/pgSQL: the loop's own variable", ("a.sql", pg("declare i int := 0; begin for i in 1..3 loop null; end loop; return i; end;")), False),
+            ("PL/pgSQL: a function that is there twice", ("a.sql", pg("begin return a; end;") * 2), False),
+            ("PL/pgSQL: an error that is raised", ("a.sql", pg("begin raise exception 'no'; end;")), False)):
+        got = problems({text[0]: text[1].encode()})
+        if bool(got) == fine:
+            out.append(f"{name}: {got or 'accepted'}")
+    first = next(l for l in cobol.splitlines() if re.search(r"(?i)procedure division", l))
+    named = cobol.replace(first, first + "\n       MAIN-PARA.", 1) if first.rstrip().endswith(".") else cobol
+    if {w for *_, w in problems({"fares.cbl": named.encode()})} != {w for *_, w in problems({"fares.cbl": cobol.encode()})}:
+        out.append("COBOL: the name of a paragraph changes what is said")
+    return out
+
+
 def problems_with(types, files):
     return cli.run(sorted(files.items()), cache.Off(), None, cli.Tree({"rattle.types": types.encode(), **files}))["problems"]
 
@@ -339,6 +389,9 @@ def main(argv):
         bad = check_caught()
         failed += len(bad)
         print(f"{'FAIL' if bad else 'ok  '}  errors that are caught" + "".join("\n    " + x for x in bad))
+        bad = check_found_by_agents()
+        failed += len(bad)
+        print(f"{'FAIL' if bad else 'ok  '}  what agents found" + "".join("\n    " + x for x in bad))
     print(f"{failed} failure(s)")
     return 1 if failed else 0
 

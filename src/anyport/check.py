@@ -139,7 +139,7 @@ class File:
         self.syntax = Syntax(p)
         self.functions = []
         if p.name in DIALECTS:                                 # its words are read by sqlw.py
-            self.tree = sqlw.root(data)
+            self.tree = sqlw.root(data, p.name)
             for u in sqlw.find(p.name, data):
                 f = Function(u.node, u.name, u.line)
                 f.unit = u
@@ -612,7 +612,7 @@ class Checked:
         """Calls of functions with a rattle line from code that has none: nobody shows that the arguments fit."""
         inside = [(g.node.start_byte, (g.body or g.node).end_byte) for g in f.functions if g.sig and not g.why and not g.trust]
         if self.p.name in DIALECTS:
-            for name, line, col, byte in sqlw.calls(f.data):
+            for name, line, col, byte in sqlw.calls(f.data, self.p.name):
                 got = self.by.get(name, [])
                 if len(got) == 1 and got[0][1].sig and not any(a <= byte < b for a, b in [*inside, *((g.node.start_byte, g.node.start_byte + len(g.node.text.split(b" ... ")[0])) for g in f.functions)]) \
                         and any(t[0] == "must" for _, t in got[0][1].sig.params) and not any(g.node.start_byte <= byte and g.name == name and g.line == line for g in f.functions):

@@ -444,7 +444,13 @@ class Lower:
         self.steps.pop()
         self.same(env, after, n)
         env.pop(x, None)
-        return [T.For(T.Name(x, "local", at=self.at(n)), seq, inner, (), at=self.at(n))], env
+        at = self.at(n)
+        if e[0] == "var" and isinstance(seq, T.Name):          # by its places: a counter in the loop is held against the length
+            i = T.Name(f"{x} at", "local", at=at)
+            size = refine.Known(T.Prim("len", (seq,), at=at), "a length", (("ge", 0), ("le", LONGEST)), at=at)
+            first = T.Assign((T.Name(x, "local", at=at),), T.Item(seq, i, at=at), at=at)
+            return [T.For(i, T.Prim("range", (T.Const(0, at=at), size), at=at), type(inner)([first, *inner]), (), at=at)], env
+        return [T.For(T.Name(x, "local", at=at), seq, inner, (), at=at)], env
 
     def result(self, env, n):
         if self.out is None:
@@ -710,13 +716,13 @@ class Lower:
             tree = T.Choose(zero("lt", b, 0), T.Op("floormod", a, T.Un("neg", b, at=at), at=at), T.Op("floormod", a, b, at=at), at=at)
             return (tree if not isinstance(b, T.Const) else T.Op("floormod", a, T.Const(abs(b.v), at=at), at=at)), t if t != LIT else self.p.int
         if how in ("floor", "floormod"):
-            tree = T.Op("floordiv" if how == "floor" else "floormod", a, b, at=at)
+            tree = signs(T.Op("floordiv" if how == "floor" else "floormod", a, b, at=at), at)
         else:
             tree = T.Op("truncdiv" if how == "trunc" else "truncmod", a, b, at=at)
             if (between(a)[0] or -1) >= 0 and (between(b)[0] or 0) > 0 or between(a)[0] == 0 and (between(b)[0] or 0) > 0:
-                tree = T.Op("floordiv" if how == "trunc" else "floormod", a, b, at=at)
+                tree = signs(T.Op("floordiv" if how == "trunc" else "floormod", a, b, at=at), at)
             elif not twice:                                    # the two ways of rounding agree here, and more is known of the first
-                tree = T.Choose(T.Logic("and_value", (zero("ge", a, 0), zero("gt", b, 0)), at=at), T.Op("floordiv" if how == "trunc" else "floormod", a, b, at=at), tree, at=at)
+                tree = T.Choose(T.Logic("and_value", (zero("ge", a, 0), zero("gt", b, 0)), at=at), within(T.Op("floordiv" if how == "trunc" else "floormod", a, b, at=at), at), tree, at=at)
         w = t if t != LIT and t[1] is not None else self.p.int
         rest = how in ("floormod", "truncmod")
         if ("%" if rest else "/") in self.p.edge and w[1] is not None and w[2] and not (isinstance(b, T.Const) and b.v != -1) \
@@ -725,7 +731,7 @@ class Lower:
                 raise Refused(n, f"{short(n)}: a call inside a division: give its result a name first")
             minus = T.Fits(w[1], w[2], T.Un("neg", a, at=at), at=at)      # the least number by -1 stops the program, also for the rest
             return T.Choose(zero("eq", b, -1), T.Op("floormod", minus, T.Const(1, at=at), at=at) if rest else minus, tree, at=at), t if t != LIT else self.p.int
-        if rest or self.p.int[1] is None or isinstance(b, T.Const) and b.v != -1:
+        if rest or self.p.int[1] is None or isinstance(b, T.Const) and b.v != -1 or (between(b)[0] or -1) >= 0 or between(b)[0] == 0:
             return tree, t if t != LIT else self.p.int
         if (self.p.over if t[-1] or t == LIT else "wrap") == "wrap":
             return self.fit(tree, t, n)
@@ -824,8 +830,13 @@ class Lower:
                 raise Refused(n, f"{short(n)}: the length of {say(t)}")
             size = refine.Known(T.Prim("len", (seq,), at=at), "a length", (("ge", 0), ("le", LONGEST)), at=at)
             return (size if how == "len" else T.Op("sub", size, T.Const(1, at=at), at=at)), self.p.len
-        if how in ("trunc", "floor") and len(args) == 1:
+        if how in ("trunc", "floor", "ceil") and len(args) == 1:
             q, t = self.ex(args[0], env)
+            if t == FLOAT and q[0] == "quotient" and how == "ceil":
+                _, a, b, t, m, twice = q                       # a / b rounded up is (a + b - 1) / b rounded down, for a b that is a number
+                if not isinstance(b, T.Const) or b.v < 1:
+                    raise Refused(n, f"{short(n)}: rounding up is read for a division by a positive number that stands there")
+                return self.divide("floor", T.Op("add", a, T.Const(b.v - 1, at=at), at=at), b, t, m, twice)
             if t == FLOAT and q[0] == "quotient":
                 return self.divide(how, *q[1:])
             if whole(t):
@@ -926,6 +937,21 @@ def between(e):
         if e.op == "floordiv" and None not in (a, c) and a >= 0 and c > 0:
             return 0, None if b is None else b // c
     return none
+
+
+def within(e, at):
+    """a / b for a >= 0 and b > 0, written as the same number between 0 and a: so the prover sees both ends, and nothing is taken on trust."""
+    if e.op != "floordiv" or isinstance(e.r, T.Const):
+        return e
+    return T.Prim("max", (T.Const(0, at=at), T.Prim("min", (e, e.l), at=at)), at=at)
+
+
+def signs(e, at):
+    """A quotient by something that is no constant, with what the ends of both sides say of it: the prover does not multiply unknowns."""
+    lo, hi = between(e)
+    if e.op != "floordiv" or isinstance(e.r, T.Const) or lo is None:
+        return e
+    return refine.Known(e, "a quotient", (("ge", lo), *([("le", hi)] if hi is not None else [])), at=at)
 
 
 def flat(body):

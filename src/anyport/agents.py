@@ -89,6 +89,8 @@ def claim(common, who, targets, note, hours=HOURS):
         warn, bad = [], []
         for path, name in want:
             uses = neighbours(path, name)
+            if name and not print_of(path, name):
+                warn.append(f"there is no {name} in {path} yet: the name is held for whoever writes it")
             for c in claims:
                 if c["who"] == who:
                     continue
