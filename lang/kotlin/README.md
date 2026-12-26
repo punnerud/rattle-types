@@ -39,7 +39,7 @@ fun share(total: Int, n: NonZero): Int = total / n.v   // cannot divide by zero
 `NonZero(x)` is the only way to make one, and `rtcheck types` fails where `x` might not fit:
 
 ```
-shop/a.kt:6:20: not shown to be a NonZero: NonZero needs self != 0. [...] Either it can happen, or the checker cannot see why not: test the value first, or say a wider range in the line
+shop/a.kt:6:20: not shown to be a NonZero: NonZero needs self != 0. [...] If the rest cannot happen, test the value first, or say a wider range in the line
 ```
 
 To Kotlin the line is a comment. The compiled program is the same, and nothing is added at run time. A `typealias` is not a type

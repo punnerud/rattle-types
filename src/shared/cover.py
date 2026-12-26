@@ -78,7 +78,20 @@ def when(site):
     return text if text and len(text) <= 80 else ""
 
 
-HELP = "Either it can happen, or the checker cannot see why not: test the value first, or say a wider range in the line"
+HELP = "If the rest cannot happen, test the value first, or say a wider range in the line"
+
+
+def shows(known, conds):
+    """The range that was shown, where another one was asked for."""
+    low, high = [], []
+    for k, (op, c) in zip(known, conds):
+        if k is not None and op in ("ge", "gt"):
+            low.append(c + (op == "gt") - k)
+        elif k is not None and op in ("le", "lt"):
+            high.append(c - (op == "lt") + k)
+    if not low and not high:
+        return "finds no end of it, up or down" if known and {op for op, _ in conds} <= {"ge", "gt", "le", "lt"} else ""
+    return f"can show {f'{max(low)} <= ' if low else ''}self{f' <= {min(high)}' if high else ''}"
 
 
 def broken(site, name, conds):
@@ -88,6 +101,8 @@ def broken(site, name, conds):
         need = refine.shown(conds)
         if site["status"] == "unknown" and "by its constants" in (r.get("reason") or ""):
             return f"this value breaks its type: {need}"
+        if known := shows(r.get("known") or (), conds):
+            return f"not shown: {need}. The checker {known}. {HELP}"
         only = f" It is so only if {when(site)}." if site["moved_to_caller"] and when(site) else ""
         return f"not shown: {need}.{only} {HELP}"
     if site["status"] == "unknown" and "by its constants" in (r.get("reason") or ""):

@@ -124,7 +124,7 @@ Put this in `AGENTS.md` or `CLAUDE.md`:
 Run `rattle-types` after each change; 0 means proved, 1 means problems, 2 means it could not be answered.
 - Above a function: `rattle: (name: RANGE, flag: bool, xs: [RANGE]) -> RANGE`, where RANGE is `0 <= self <= 100` or a type in rattle.types.
 - The names are those of the parameters. `[RANGE; 1]` is a list with at least one item. A line cannot relate two parameters.
-- "not shown" means that it can happen, or that the checker cannot see why not. If the number is wrong for the domain, correct the
+- "not shown: self <= 100. The checker can show 0 <= self <= 109" means that 109 can happen, or that the checker cannot see why not. If the number is wrong for the domain, correct the
   code. If not, narrow a parameter, widen the result, or test the value before it is used. Do not add a test that hides a real mistake.
 - A sum over a list has no upper end that is known: give the result as `int`, or cap the sum inside the loop.
 - "does not read" names the line. Write it with plain `if`, loops and variables: no callbacks, no `map` or `filter`.

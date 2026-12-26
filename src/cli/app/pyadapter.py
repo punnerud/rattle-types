@@ -127,6 +127,8 @@ def judge_words(r, antt, planner, detail):
     if antt is not None and r.status in ("proved", "moved"):
         local["status"] = "proved (local)"
         local["judged_by"] = "AnTT " + str(getattr(antt, "build", "") or "")
+    if r.known:
+        local["known"] = list(r.known)
     if r.status == "moved":
         local["moved_to_caller"] = True
         local["preconditions"] = list(r.preconditions)

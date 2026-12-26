@@ -170,6 +170,7 @@ class Result:
     facts: tuple = ()                   # the loop facts that the proof rests on, as check.py's keys
     requires: tuple = ()                # of a moved one: the requirements on the callers (boundary.Req) that it holds under
     about: tuple = ()                   # of a site at a call or a return: what is asked there (check.Site.about)
+    known: tuple = ()                   # of a type's conditions that were not shown: how far from each one can come, None for no end
     rests: tuple = ()                   # the declarations of parameters and of results of calls that the proof rests on,
                                         # by where they stand (boundary.rests): what boundary.Ledger may find checked
 
@@ -186,6 +187,8 @@ class Result:
             out["reason"] = self.reason
         if self.attempts:
             out["attempts"] = [list(x) for x in self.attempts]
+        if self.known:
+            out["known"] = list(self.known)
         if self.status == "not tried":
             out["reason"] = self.reason
         if self.settled:
@@ -225,6 +228,22 @@ def proof(run, goal):
 
 
 LATER = object()
+
+
+def short_of(hyps, f, most=2 ** 53):
+    """The least k for which t <= k is shown, where t <= 0 was asked: 0 if it holds, None if there is no end below `most`. Only told to people."""
+    holds_at = lambda k: follows(hyps, ("le", f[1] - k)) or never(hyps, weight) is not None
+    if f[0] != "le" or holds_at(0):
+        return 0 if f[0] == "le" else None
+    if not holds_at(most):
+        return None
+    low, high = 0, 1
+    while not holds_at(high):
+        low, high = high, high * 8
+    while high - low > 1:
+        mid = (low + high) // 2
+        low, high = (low, mid) if holds_at(mid) else (mid, high)
+    return high
 
 
 class Planner:
@@ -341,6 +360,12 @@ class Planner:
 
     def plan(self, site):
         """What would be the result if AnTT accepted everything."""
+        res = self.planned(site)
+        if site.kind == "type" and res.status in ("unknown", "moved") and getattr(self.run, "refined", False) and 0 < len(site.goals) <= 12:
+            res.known = tuple(max(got, key=lambda x: (x is None, x or 0)) for got in zip(*([short_of(g.hyps, f) for f in g.formulas] for g in site.goals)))
+        return res
+
+    def planned(self, site):
         names, tags, pre, example, reqs = set(), set(), [], "", []
         res = Result(site.kind, site.at, "unknown", about=site.about)
         for t in site.void:

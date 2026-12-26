@@ -349,6 +349,10 @@ def check_found_by_agents():
         got = problems({text[0]: text[1].encode()})
         if bool(got) == fine:
             out.append(f"{name}: {got or 'accepted'}")
+    for name, body, says in (("both ends", "a // 4 + 7", "can show 0 <= self <= 19"), ("one end", "max(a, b)", "can show 0 <= self."), ("no end", "a * b", "finds no end of it")):
+        got = problems({"a.py": f"# rattle: (a: 0 <= self <= 50, b: int) -> 0 <= self <= 10\ndef f(a, b):\n    return {body}\n".encode()})
+        if len(got) != 1 or says not in got[0][3]:
+            out.append(f"what can be shown, {name}: {got}")
     first = next(l for l in cobol.splitlines() if re.search(r"(?i)procedure division", l))
     named = cobol.replace(first, first + "\n       MAIN-PARA.", 1) if first.rstrip().endswith(".") else cobol
     if {w for *_, w in problems({"fares.cbl": named.encode()})} != {w for *_, w in problems({"fares.cbl": cobol.encode()})}:

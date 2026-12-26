@@ -165,7 +165,7 @@ def cmd_check(args, opts):
     for f, l, n, why in doc["trusted"]:
         print(f"trusted, not checked: {f}:{l}: {n} ({why})")
     for name, x in doc["languages"].items():
-        print(f"{name}: {x['covered']} of {x['functions']} functions are covered")
+        print(f"{name}: {x['covered']} of {x['functions']} functions {'are covered' if not doc['problems'] else 'are looked at'}")
     if not doc["languages"]:
         print("no function here has a rattle line")
     by = ", every proof judged by AnTT" if opts.get("--antt") else ""

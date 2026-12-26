@@ -42,7 +42,7 @@ static int share(int total, NonZero n) {
 `rtcheck types` then fails where a value might break it:
 
 ```
-src/main/java/App.java:3:32: not shown to be a NonZero: NonZero needs self != 0. It is one only if people != 0. Either it can happen, or the checker cannot see why not: test the value first, or say a wider range in the line
+src/main/java/App.java:3:32: not shown to be a NonZero: NonZero needs self != 0. It is one only if people != 0. If the rest cannot happen, test the value first, or say a wider range in the line
 ```
 
 To Java the line is a comment and `NonZero` a record. The compiled program is the same, and nothing is added at run time.
