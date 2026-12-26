@@ -202,16 +202,16 @@ caught errors, functions as values, and a place in the language's own build.
 SQL is PostgreSQL, [MySQL, MariaDB and SQLite](lang/sql/README.md#mysql-mariadb-and-sqlite).
 
 <!-- languages: written by src/anyport/progress.py -->
-1. [JavaScript](lang/javascript/README.md) 70%
+1. [JavaScript](lang/javascript/README.md) 75%
 2. [Python](lang/python/README.md) 90%
 3. [Java](lang/java/README.md) 75%
-4. [PHP](lang/php/README.md) 70%
-5. [C#](lang/csharp/README.md) 70%
-6. [TypeScript](lang/typescript/README.md) 70%
-7. [C++](lang/cpp/README.md) 70%
-8. [Ruby](lang/ruby/README.md) 65%
+4. [PHP](lang/php/README.md) 75%
+5. [C#](lang/csharp/README.md) 75%
+6. [TypeScript](lang/typescript/README.md) 75%
+7. [C++](lang/cpp/README.md) 75%
+8. [Ruby](lang/ruby/README.md) 70%
 9. [C](lang/c/README.md) 70%
-10. [Swift](lang/swift/README.md) 70%
+10. [Swift](lang/swift/README.md) 75%
 11. [Go](lang/go/README.md) 80%
 12. [R](lang/r/README.md) 65%
 13. [Shell](lang/shell/README.md) 65%
@@ -219,18 +219,18 @@ SQL is PostgreSQL, [MySQL, MariaDB and SQLite](lang/sql/README.md#mysql-mariadb-
 15. [Scala](lang/scala/README.md) 70%
 16. [PowerShell](lang/powershell/README.md) 65%
 17. [Dart](lang/dart/README.md) 70%
-18. [Objective-C](lang/objc/README.md) 65%
-19. [Rust](lang/rust/README.md) 70%
+18. [Objective-C](lang/objc/README.md) 70%
+19. [Rust](lang/rust/README.md) 75%
 20. [SQL](lang/sql/README.md) 65%
 21. [MATLAB](lang/matlab/README.md) 65%
 22. [Perl](lang/perl/README.md) 65%
 23. [Fortran](lang/fortran/README.md) 65%
-24. [Object Pascal](lang/pascal/README.md) 65%
-25. [Lua](lang/lua/README.md) 65%
+24. [Object Pascal](lang/pascal/README.md) 70%
+25. [Lua](lang/lua/README.md) 70%
 26. [COBOL](lang/cobol/README.md) 60%
 27. [Julia](lang/julia/README.md) 70%
 28. [Zig](lang/zig/README.md) 70%
-29. [Ada](lang/ada/README.md) 65%
+29. [Ada](lang/ada/README.md) 70%
 30. [Neural networks](lang/neural/README.md) 42%
 <!-- end -->
 
